@@ -28,5 +28,11 @@ export const queryKeys = {
   attendanceRecords: (workspaceId: string, filters?: Record<string, any>) =>
     [...queryKeys.attendance(workspaceId), 'records', filters || {}] as const,
 
+  notifications: (workspaceId: string) => [...queryKeys.all(workspaceId), 'notifications'] as const,
+  notificationList: (workspaceId: string, filters?: Record<string, any>) =>
+    [...queryKeys.notifications(workspaceId), 'list', filters || {}] as const,
+  notificationUnreadCount: (workspaceId: string) =>
+    [...queryKeys.notifications(workspaceId), 'unreadCount'] as const,
+
   workspaces: () => ['workspaces'] as const,
 };

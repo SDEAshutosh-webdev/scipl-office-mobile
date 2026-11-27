@@ -25,6 +25,7 @@ export interface AssignTaskScreenProps {
   onBack: () => void;
   onSuccess: (taskId: string) => void;
   onSwitchToBulk?: () => void;
+  onSwitchToRecurring?: () => void;
 }
 
 export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
@@ -32,6 +33,7 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
   onBack,
   onSuccess,
   onSwitchToBulk,
+  onSwitchToRecurring,
 }) => {
   const { theme } = useAppTheme();
   const queryClient = useQueryClient();
@@ -112,13 +114,22 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
             <AppText variant="h3" weight="700">
               Assign Task
             </AppText>
-            {onSwitchToBulk && (
-              <Pressable onPress={onSwitchToBulk} hitSlop={8}>
-                <AppText variant="label" color={theme.primary} weight="600">
-                  Bulk
-                </AppText>
-              </Pressable>
-            )}
+            <View style={styles.headerActions}>
+              {onSwitchToBulk && (
+                <Pressable onPress={onSwitchToBulk} hitSlop={8}>
+                  <AppText variant="label" color={theme.primary} weight="600">
+                    Bulk
+                  </AppText>
+                </Pressable>
+              )}
+              {onSwitchToRecurring && (
+                <Pressable onPress={onSwitchToRecurring} hitSlop={8}>
+                  <AppText variant="label" color={theme.primary} weight="600">
+                    Recurring
+                  </AppText>
+                </Pressable>
+              )}
+            </View>
           </View>
         </View>
       }
@@ -223,5 +234,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'center',
   },
 });

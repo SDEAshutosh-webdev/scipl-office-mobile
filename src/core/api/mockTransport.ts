@@ -5,11 +5,14 @@ import {
   mockProjects,
   mockEmployees,
   mockWorkspaces,
+  mockNotifications,
 } from './mockFixtures';
 import {
   TaskItem,
+  TaskActionCode,
   TaskCreateRequest,
   TaskBulkCreateRequest,
+  RecurringTaskCreateRequest,
   TaskActionRequest,
   TaskComment,
   TimelineEvent,
@@ -17,10 +20,12 @@ import {
   TaskKpis,
   AttendanceKpis,
   AttendanceRecord,
+  NotificationItem,
 } from '@/contracts/models';
 
 class MockTransportService {
   private tasks: TaskItem[] = [...initialMockTasks];
+  private notifications: NotificationItem[] = [...mockNotifications];
   private comments: Record<string, TaskComment[]> = {
     tsk_101: [
       {
@@ -219,6 +224,36 @@ class MockTransportService {
     );
   }
 
+  public createRecurringTasks(req: RecurringTaskCreateRequest): {
+    scheduleId: string;
+    message: string;
+    occurrencesGenerated: number;
+    tasks: TaskItem[];
+  } {
+    const scheduleId = `sched_${Date.now()}`;
+    const generatedTasks = req.recipients.map((rec) => {
+      return this.createTask({
+        title: `[${req.schedule.frequency}] ${req.title}`,
+        description: req.description,
+        priority: req.priority,
+        dueAtUtc: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+        estimatedDurationMinutes: req.estimatedDurationMinutes,
+        recipient: rec,
+        recurrence: {
+          frequency: req.schedule.frequency === 'Weekdays' ? 'Weekly' : req.schedule.frequency,
+          interval: req.schedule.interval || 1,
+        },
+      });
+    });
+
+    return {
+      scheduleId,
+      message: `Recurring schedule activated with ${req.schedule.frequency} cadence. First occurrence dispatched.`,
+      occurrencesGenerated: generatedTasks.length,
+      tasks: generatedTasks,
+    };
+  }
+
   public executeTaskAction(taskId: string, req: TaskActionRequest): TaskItem {
     const task = this.tasks.find((t) => t.id === taskId);
     if (!task) {
@@ -379,6 +414,55 @@ class MockTransportService {
       checkOutTime: undefined,
       status: e.todayAttendance,
     }));
+  }
+
+  // Notifications
+  public listNotifications(filters?: { unreadOnly?: boolean; actionableOnly?: boolean }): NotificationItem[] {
+    let result = [...this.notifications];
+    if (filters?.unreadOnly) {
+      result = result.filter((n) => !n.isRead);
+    }
+    if (filters?.actionableOnly) {
+      result = result.filter((n) => n.actionable);
+    }
+    return result;
+  }
+
+  public getUnreadNotificationCount(): number {
+    return this.notifications.filter((n) => !n.isRead).length;
+  }
+
+  public markNotificationAsRead(id: string): NotificationItem {
+    const notif = this.notifications.find((n) => n.id === id);
+    if (notif) {
+      notif.isRead = true;
+    }
+    return notif || this.notifications[0];
+  }
+
+  public markAllNotificationsAsRead(): { count: number } {
+    let count = 0;
+    this.notifications.forEach((n) => {
+      if (!n.isRead) {
+        n.isRead = true;
+        count++;
+      }
+    });
+    return { count };
+  }
+
+  public executeNotificationAction(
+    id: string,
+    actionCode: TaskActionCode
+  ): { notification: NotificationItem; task: TaskItem } {
+    const notif = this.markNotificationAsRead(id);
+    if (!notif) {
+      throw new Error(`Notification ${id} not found`);
+    }
+    const task = this.executeTaskAction(notif.entityId, { code: actionCode });
+    notif.actionable = false;
+    notif.allowedActions = [];
+    return { notification: notif, task };
   }
 }
 

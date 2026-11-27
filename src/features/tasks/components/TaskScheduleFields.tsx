@@ -1,0 +1,174 @@
+import React from 'react';
+import { View, StyleSheet, Pressable } from 'react-native';
+import { AppText } from '@/design-system/primitives/AppText';
+import { useAppTheme } from '@/design-system/themes/ThemeContext';
+import { RecurrenceFrequency, RecurrenceSchedule } from '@/contracts/models';
+
+export interface TaskScheduleFieldsProps {
+  schedule: RecurrenceSchedule;
+  onChange: (schedule: RecurrenceSchedule) => void;
+}
+
+const FREQUENCIES: Array<{ key: RecurrenceFrequency; label: string }> = [
+  { key: 'Daily', label: 'Daily' },
+  { key: 'Weekly', label: 'Weekly' },
+  { key: 'Weekdays', label: 'Weekdays (Mon-Fri)' },
+  { key: 'Monthly', label: 'Monthly' },
+];
+
+const WEEKDAYS = [
+  { day: 1, label: 'M' },
+  { day: 2, label: 'T' },
+  { day: 3, label: 'W' },
+  { day: 4, label: 'T' },
+  { day: 5, label: 'F' },
+  { day: 6, label: 'S' },
+  { day: 0, label: 'S' },
+];
+
+export const TaskScheduleFields: React.FC<TaskScheduleFieldsProps> = ({
+  schedule,
+  onChange,
+}) => {
+  const { theme, radius } = useAppTheme();
+
+  const handleFrequencyChange = (freq: RecurrenceFrequency) => {
+    onChange({
+      ...schedule,
+      frequency: freq,
+    });
+  };
+
+  const toggleWeekday = (day: number) => {
+    const current = schedule.daysOfWeek || [1, 2, 3, 4, 5];
+    const exists = current.includes(day);
+    const updated = exists ? current.filter((d) => d !== day) : [...current, day];
+    onChange({
+      ...schedule,
+      daysOfWeek: updated.sort(),
+    });
+  };
+
+  return (
+    <View style={styles.container}>
+      <AppText variant="captionMedium" tone="muted">
+        RECURRENCE FREQUENCY
+      </AppText>
+
+      <View style={styles.freqRow}>
+        {FREQUENCIES.map((f) => {
+          const isSelected = schedule.frequency === f.key;
+          return (
+            <Pressable
+              key={f.key}
+              onPress={() => handleFrequencyChange(f.key)}
+              style={[
+                styles.freqChip,
+                {
+                  borderRadius: radius.md,
+                  borderColor: isSelected ? theme.primary : theme.border,
+                  backgroundColor: isSelected ? theme.primaryLight : theme.surface,
+                },
+              ]}
+            >
+              <AppText
+                variant="caption"
+                weight={isSelected ? '600' : '400'}
+                tone={isSelected ? 'primary' : 'default'}
+              >
+                {f.label}
+              </AppText>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* Weekday Selection for Weekly recurrence */}
+      {schedule.frequency === 'Weekly' && (
+        <View style={styles.weekdaysSection}>
+          <AppText variant="captionMedium" tone="muted">
+            RUN ON DAYS
+          </AppText>
+          <View style={styles.daysRow}>
+            {WEEKDAYS.map((w, idx) => {
+              const isSelected = (schedule.daysOfWeek || [1]).includes(w.day);
+              return (
+                <Pressable
+                  key={idx}
+                  onPress={() => toggleWeekday(w.day)}
+                  style={[
+                    styles.dayCircle,
+                    {
+                      borderColor: isSelected ? theme.primary : theme.border,
+                      backgroundColor: isSelected ? theme.primary : theme.surface,
+                    },
+                  ]}
+                >
+                  <AppText
+                    variant="label"
+                    weight="700"
+                    style={{ color: isSelected ? '#FFFFFF' : theme.text }}
+                  >
+                    {w.label}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
+      {/* Dispatch Time info */}
+      <View
+        style={[
+          styles.infoBox,
+          { backgroundColor: theme.surfaceElevated, borderRadius: radius.md },
+        ]}
+      >
+        <AppText variant="caption" tone="muted">
+          ⏰ Occurrences will be automatically generated at{' '}
+          <AppText variant="caption" weight="700">
+            {schedule.startTime || '09:00 AM IST'}
+          </AppText>{' '}
+          by the background worker.
+        </AppText>
+      </View>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    gap: 12,
+  },
+  freqRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  freqChip: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+  },
+  weekdaysSection: {
+    gap: 8,
+    marginTop: 4,
+  },
+  daysRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  dayCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  infoBox: {
+    padding: 10,
+    marginTop: 4,
+  },
+});

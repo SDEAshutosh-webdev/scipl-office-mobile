@@ -145,6 +145,14 @@ class ApiClient {
       return mockTransport.listWorkspaces() as unknown as T;
     }
 
+    if (url === '/notifications') {
+      return mockTransport.listNotifications(config?.params) as unknown as T;
+    }
+
+    if (url === '/notifications/unread-count') {
+      return { count: mockTransport.getUnreadNotificationCount() } as unknown as T;
+    }
+
     throw new AppError({
       title: 'Not Found',
       status: 404,
@@ -174,6 +182,24 @@ class ApiClient {
 
     if (url === '/tasks/bulk') {
       return mockTransport.bulkCreateTasks(data) as unknown as T;
+    }
+
+    if (url === '/tasks/recurring') {
+      return mockTransport.createRecurringTasks(data) as unknown as T;
+    }
+
+    if (url === '/notifications/read-all') {
+      return mockTransport.markAllNotificationsAsRead() as unknown as T;
+    }
+
+    if (url.startsWith('/notifications/') && url.endsWith('/read')) {
+      const parts = url.split('/');
+      return mockTransport.markNotificationAsRead(parts[2]) as unknown as T;
+    }
+
+    if (url.startsWith('/notifications/') && url.endsWith('/action')) {
+      const parts = url.split('/');
+      return mockTransport.executeNotificationAction(parts[2], data.actionCode) as unknown as T;
     }
 
     if (url.startsWith('/tasks/') && url.endsWith('/actions')) {

@@ -240,3 +240,55 @@ export interface ProblemDetails {
   errors?: Record<string, string[]>;
   traceId?: string;
 }
+
+export type RecurrenceFrequency = 'Once' | 'Daily' | 'Weekly' | 'Monthly' | 'Weekdays';
+
+export interface RecurrenceSchedule {
+  frequency: RecurrenceFrequency;
+  interval?: number;
+  daysOfWeek?: number[]; // 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat, 0=Sun
+  startTime: string; // "HH:mm" in IST
+  endDateUtc?: string;
+}
+
+export interface RecurringTaskCreateRequest {
+  title: string;
+  description: string;
+  priority: TaskPriority;
+  recipients: Array<{
+    employeeId: string;
+    divisionId?: string;
+    teamId?: string;
+    projectId?: string;
+  }>;
+  schedule: RecurrenceSchedule;
+  estimatedDurationMinutes?: number;
+}
+
+export type NotificationType =
+  | 'TaskAssigned'
+  | 'ReviewRequired'
+  | 'QARequired'
+  | 'TaskReopened'
+  | 'TaskDueSoon'
+  | 'CommentAdded';
+
+export interface NotificationItem {
+  id: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  entityType: 'Task' | 'Attendance' | 'Division';
+  entityId: string;
+  createdAtUtc: string;
+  isRead: boolean;
+  actionable?: boolean;
+  allowedActions?: TaskActionCode[];
+}
+
+export interface SignalREvent {
+  eventName: 'TaskCreated' | 'TaskUpdated' | 'AttendanceRecorded' | 'NotificationReceived';
+  workspaceId: string;
+  entityId: string;
+  payload?: any;
+}

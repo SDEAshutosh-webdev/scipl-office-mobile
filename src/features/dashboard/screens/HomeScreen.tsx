@@ -17,6 +17,7 @@ import { apiClient } from '@/core/api/client';
 import { queryKeys } from '@/core/query/keys';
 import { useSessionStore } from '@/engines/session/session.service';
 import { TaskItem, DivisionItem, EmployeeItem } from '@/contracts/models';
+import { useNotificationStore } from '@/engines/notifications/notification.service';
 
 export interface HomeScreenProps {
   onNavigateAssign: () => void;
@@ -25,6 +26,7 @@ export interface HomeScreenProps {
   onSelectDivision: (divisionId: string) => void;
   onSelectEmployee?: (employeeId: string) => void;
   onNavigateAttendance: () => void;
+  onNavigateNotifications?: () => void;
   onOpenVoiceModal?: () => void;
 }
 
@@ -35,10 +37,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectDivision,
   onSelectEmployee,
   onNavigateAttendance,
+  onNavigateNotifications,
   onOpenVoiceModal,
 }) => {
   const { theme, radius } = useAppTheme();
   const { activeWorkspaceId, user } = useSessionStore();
+  const { unreadCount } = useNotificationStore();
   const [period, setPeriod] = useState<PeriodPreset>('today');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -100,8 +104,29 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             {user?.name || 'Managing Director'}
           </AppText>
         </View>
-        <View style={[styles.avatarBadge, { backgroundColor: theme.primaryLight }]}>
-          <AppText variant="h3">🏢</AppText>
+        <View style={styles.headerRight}>
+          {onNavigateNotifications && (
+            <Pressable
+              onPress={onNavigateNotifications}
+              style={[
+                styles.bellButton,
+                { backgroundColor: theme.surface, borderColor: theme.border },
+              ]}
+              hitSlop={8}
+            >
+              <AppText variant="h3">🔔</AppText>
+              {unreadCount > 0 && (
+                <View style={[styles.bellBadge, { backgroundColor: theme.danger }]}>
+                  <AppText variant="caption" weight="700" style={{ color: '#FFFFFF', fontSize: 10 }}>
+                    {unreadCount}
+                  </AppText>
+                </View>
+              )}
+            </Pressable>
+          )}
+          <View style={[styles.avatarBadge, { backgroundColor: theme.primaryLight }]}>
+            <AppText variant="h3">🏢</AppText>
+          </View>
         </View>
       </View>
 
@@ -256,6 +281,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 8,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  bellButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  bellBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
   },
   avatarBadge: {
     width: 44,
