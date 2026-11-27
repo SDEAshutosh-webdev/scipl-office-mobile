@@ -1,0 +1,166 @@
+{
+  "status": "proposed",
+  "workflowCode": "standard",
+  "version": 1,
+  "states": [
+    "Assigned",
+    "InProgress",
+    "Hold",
+    "InReview",
+    "QA",
+    "QAPassed",
+    "Closed",
+    "Reopened"
+  ],
+  "initialState": "Assigned",
+  "closedStates": [
+    "Closed"
+  ],
+  "transitions": [
+    {
+      "code": "start",
+      "fromStates": [
+        "Assigned",
+        "Reopened"
+      ],
+      "toState": "InProgress",
+      "permission": "tasks.update_progress",
+      "requiresReason": false,
+      "requiresConfirmation": false
+    },
+    {
+      "code": "progress",
+      "fromStates": [
+        "InProgress",
+        "Hold"
+      ],
+      "toState": "same",
+      "permission": "tasks.update_progress",
+      "requiresReason": false,
+      "requiresConfirmation": false
+    },
+    {
+      "code": "block",
+      "fromStates": [
+        "InProgress"
+      ],
+      "toState": "Hold",
+      "permission": "tasks.hold",
+      "requiresReason": true,
+      "requiresConfirmation": false
+    },
+    {
+      "code": "resume",
+      "fromStates": [
+        "Hold"
+      ],
+      "toState": "InProgress",
+      "permission": "tasks.hold",
+      "requiresReason": false,
+      "requiresConfirmation": false
+    },
+    {
+      "code": "submit",
+      "fromStates": [
+        "InProgress"
+      ],
+      "toState": "InReview",
+      "permission": "tasks.submit",
+      "requiresReason": false,
+      "requiresConfirmation": false
+    },
+    {
+      "code": "approveReview",
+      "fromStates": [
+        "InReview"
+      ],
+      "toState": "QA",
+      "permission": "tasks.review",
+      "requiresReason": false,
+      "requiresConfirmation": false
+    },
+    {
+      "code": "rejectReview",
+      "fromStates": [
+        "InReview"
+      ],
+      "toState": "Reopened",
+      "permission": "tasks.review",
+      "requiresReason": true,
+      "requiresConfirmation": true
+    },
+    {
+      "code": "passQA",
+      "fromStates": [
+        "QA"
+      ],
+      "toState": "QAPassed",
+      "permission": "tasks.qa",
+      "requiresReason": false,
+      "requiresConfirmation": false
+    },
+    {
+      "code": "failQA",
+      "fromStates": [
+        "QA"
+      ],
+      "toState": "Reopened",
+      "permission": "tasks.qa",
+      "requiresReason": true,
+      "requiresConfirmation": true
+    },
+    {
+      "code": "close",
+      "fromStates": [
+        "QAPassed"
+      ],
+      "toState": "Closed",
+      "permission": "tasks.close",
+      "requiresReason": false,
+      "requiresConfirmation": true
+    },
+    {
+      "code": "requestChanges",
+      "fromStates": [
+        "QAPassed"
+      ],
+      "toState": "Reopened",
+      "permission": "tasks.reopen",
+      "requiresReason": true,
+      "requiresConfirmation": true
+    },
+    {
+      "code": "reopen",
+      "fromStates": [
+        "Closed"
+      ],
+      "toState": "Reopened",
+      "permission": "tasks.reopen",
+      "requiresReason": true,
+      "requiresConfirmation": true
+    },
+    {
+      "code": "reassign",
+      "fromStates": [
+        "Assigned",
+        "InProgress",
+        "Hold",
+        "InReview",
+        "QA",
+        "QAPassed",
+        "Reopened"
+      ],
+      "toState": "same",
+      "permission": "tasks.reassign",
+      "requiresReason": true,
+      "requiresConfirmation": true
+    }
+  ],
+  "invariants": [
+    "Server derives actor and verifies active workspace, resource access and current assignment/actor relation.",
+    "If-Match rowversion required for all actions.",
+    "close requires progress 100 and QAPassed; reopen clears current completed date but retains history.",
+    "Progress updates do not automatically close a task.",
+    "Overdue is derived, not a workflow state."
+  ]
+}

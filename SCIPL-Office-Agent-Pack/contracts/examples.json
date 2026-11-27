@@ -1,0 +1,92 @@
+{
+  "note": "Synthetic illustrative data. Not live and not production seed. Dates are illustrative; tests should inject a clock and generate relative dates. Hold count is illustrative, not validated from prototype.",
+  "workspace": {
+    "workspaceId": "42",
+    "roleCode": "TeamLead",
+    "roleLabel": "Team Lead",
+    "scopeKind": "Team",
+    "scopeId": "15",
+    "permissionVersion": "3",
+    "capabilities": [
+      "dashboard.read",
+      "tasks.read",
+      "tasks.assign",
+      "tasks.review",
+      "attendance.read_scope"
+    ],
+    "dashboardWidgets": [
+      "quickAssignment",
+      "taskKpis",
+      "dailySummary",
+      "teamAttendance",
+      "myPeople"
+    ]
+  },
+  "taskKpis": {
+    "total": 1259,
+    "open": 702,
+    "closed": 557,
+    "hold": 140,
+    "reopened": 0,
+    "completionPercentage": 44
+  },
+  "attendanceKpis": {
+    "totalRecords": 1050,
+    "uniqueEmployeeCount": 1050,
+    "present": 822,
+    "late": 137,
+    "absent": 46,
+    "leave": 45,
+    "off": 0,
+    "unknown": 0,
+    "unit": "employees"
+  },
+  "dailySummary": {
+    "assignedToday": 1259,
+    "dueToday": 529,
+    "myActions": 2
+  },
+  "createTask": {
+    "title": "Validate ward reconciliation",
+    "description": "Verify assigned records and attach checklist.",
+    "priority": "Normal",
+    "dueAtUtc": "2026-11-27T11:30:00Z",
+    "estimatedDurationMinutes": 30,
+    "attachmentIds": [],
+    "recipient": {
+      "employeeId": "125",
+      "divisionId": "2",
+      "teamId": "15",
+      "projectId": "19"
+    }
+  },
+  "taskAction": {
+    "code": "reopen",
+    "reason": "Additional verification required."
+  },
+  "recurrenceRequest": {
+    "title": "Daily review",
+    "priority": "Normal",
+    "recipients": [
+      {
+        "employeeId": "125",
+        "divisionId": "2",
+        "teamId": "15",
+        "projectId": "19"
+      }
+    ],
+    "frequency": "Daily",
+    "interval": 1,
+    "startLocalDate": "2026-11-27",
+    "startLocalTime": "09:00",
+    "timeZone": "Asia/Kolkata",
+    "dueOffsetMinutes": 480,
+    "estimatedDurationMinutes": 30
+  },
+  "problemDetails": {
+    "title": "Task changed",
+    "status": 412,
+    "detail": "Refresh the task before submitting the action.",
+    "traceId": "example-trace"
+  }
+}

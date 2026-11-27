@@ -1,0 +1,117 @@
+import { apiClient } from '@/core/api/client';
+import { TaskItem, TaskCreateRequest } from '@/contracts/models';
+
+describe('API Client & Mock Transport Integration', () => {
+  test('GET /dashboard/home returns complete executive summary', async () => {
+    const data = await apiClient.get<any>('/dashboard/home');
+
+    expect(data).toBeDefined();
+    expect(data.taskKpis).toBeDefined();
+    expect(data.taskKpis.total).toBeGreaterThan(0);
+    expect(data.taskKpis.open + data.taskKpis.closed).toBe(data.taskKpis.total);
+    expect(data.dailySummary).toBeDefined();
+    expect(data.attendanceKpis).toBeDefined();
+    expect(data.divisions.length).toBeGreaterThan(0);
+  });
+
+  test('POST /tasks creates a new task and returns TaskItem', async () => {
+    const req: TaskCreateRequest = {
+      title: 'Inspect pipeline joint at Shivaji Nagar',
+      description: 'Check pressure valve and photograph seal',
+      priority: 'High',
+      dueAtUtc: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+      recipient: {
+        employeeId: 'emp_101',
+      },
+    };
+
+    const task = await apiClient.post<TaskItem>('/tasks', req);
+
+    expect(task.id).toMatch(/^tsk_/);
+    expect(task.title).toBe(req.title);
+    expect(task.status).toBe('Assigned');
+    expect(task.priority).toBe('High');
+    expect(task.assignedTo.name).toBe('Mahesh Gaikwad');
+    expect(task.allowedActions).toContain('start');
+  });
+
+  test('POST /tasks/{id}/actions progresses workflow states', async () => {
+    // 1. Create a fresh task
+    const task = await apiClient.post<TaskItem>('/tasks', {
+      title: 'Workflow state machine verification',
+      description: 'Verify sequential state progression',
+      priority: 'Normal',
+      dueAtUtc: new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
+      recipient: { employeeId: 'emp_102' },
+    });
+
+    expect(task.status).toBe('Assigned');
+
+    // 2. Start -> InProgress
+    const inProgressTask = await apiClient.post<TaskItem>(
+      `/tasks/${task.id}/actions`,
+      { code: 'start' }
+    );
+    expect(inProgressTask.status).toBe('InProgress');
+    expect(inProgressTask.allowedActions).toContain('block');
+    expect(inProgressTask.allowedActions).toContain('submit');
+
+    // 3. Block -> Hold
+    const holdTask = await apiClient.post<TaskItem>(
+      `/tasks/${task.id}/actions`,
+      { code: 'block', reason: 'Waiting for material approval' }
+    );
+    expect(holdTask.status).toBe('Hold');
+    expect(holdTask.allowedActions).toContain('resume');
+
+    // 4. Resume -> InProgress
+    const resumedTask = await apiClient.post<TaskItem>(
+      `/tasks/${task.id}/actions`,
+      { code: 'resume' }
+    );
+    expect(resumedTask.status).toBe('InProgress');
+
+    // 5. Submit -> InReview
+    const inReviewTask = await apiClient.post<TaskItem>(
+      `/tasks/${task.id}/actions`,
+      { code: 'submit' }
+    );
+    expect(inReviewTask.status).toBe('InReview');
+
+    // 6. ApproveReview -> QA
+    const qaTask = await apiClient.post<TaskItem>(
+      `/tasks/${task.id}/actions`,
+      { code: 'approveReview' }
+    );
+    expect(qaTask.status).toBe('QA');
+
+    // 7. QAPass -> Closed
+    const closedTask = await apiClient.post<TaskItem>(
+      `/tasks/${task.id}/actions`,
+      { code: 'qaPass' }
+    );
+    expect(closedTask.status).toBe('Closed');
+    expect(closedTask.allowedActions).toContain('reopen');
+  });
+
+  test('POST /tasks/{id}/comments posts comment and updates count', async () => {
+    const task = await apiClient.post<TaskItem>('/tasks', {
+      title: 'Comment test task',
+      description: 'Verifying comment functionality',
+      priority: 'Low',
+      dueAtUtc: new Date().toISOString(),
+      recipient: { employeeId: 'emp_101' },
+    });
+
+    const comment = await apiClient.post<any>(`/tasks/${task.id}/comments`, {
+      content: 'Site inspection completed successfully.',
+    });
+
+    expect(comment.id).toMatch(/^c_/);
+    expect(comment.content).toBe('Site inspection completed successfully.');
+
+    const comments = await apiClient.get<any[]>(`/tasks/${task.id}/comments`);
+    expect(comments.length).toBe(1);
+    expect(comments[0].content).toBe('Site inspection completed successfully.');
+  });
+});

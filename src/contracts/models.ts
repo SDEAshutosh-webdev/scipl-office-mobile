@@ -1,0 +1,242 @@
+export type TaskStatus =
+  | 'Assigned'
+  | 'InProgress'
+  | 'Hold'
+  | 'InReview'
+  | 'QA'
+  | 'QAPassed'
+  | 'Closed'
+  | 'Reopened';
+
+export type TaskPriority = 'Low' | 'Normal' | 'High' | 'Urgent';
+
+export type TaskActionCode =
+  | 'start'
+  | 'progress'
+  | 'block'
+  | 'resume'
+  | 'submit'
+  | 'approveReview'
+  | 'rejectReview'
+  | 'qaPass'
+  | 'qaFail'
+  | 'close'
+  | 'reopen'
+  | 'reassign';
+
+export interface Workspace {
+  workspaceId: string;
+  roleCode: string;
+  roleLabel: string;
+  scopeKind: 'Global' | 'Division' | 'Team' | 'Project';
+  scopeId?: string;
+  permissionVersion: string;
+  capabilities: string[];
+  dashboardWidgets: string[];
+}
+
+export interface TaskKpis {
+  total: number;
+  open: number;
+  closed: number;
+  hold: number;
+  reopened: number;
+  completionPercentage: number;
+}
+
+export interface AttendanceKpis {
+  totalRecords: number;
+  uniqueEmployeeCount: number;
+  present: number;
+  late: number;
+  absent: number;
+  leave: number;
+  off: number;
+  unknown: number;
+  unit: 'employees' | 'employee-days';
+}
+
+export interface DailySummary {
+  assignedToday: number;
+  dueToday: number;
+  myActions: number;
+}
+
+export interface TaskActor {
+  id: string;
+  name: string;
+  designation?: string;
+  avatarUrl?: string;
+}
+
+export interface TaskRecipient {
+  employeeId: string;
+  employeeName: string;
+  divisionId?: string;
+  divisionName?: string;
+  teamId?: string;
+  teamName?: string;
+  projectId?: string;
+  projectName?: string;
+}
+
+export interface TaskItem {
+  id: string;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  progressPercentage: number;
+  assignedBy: TaskActor;
+  assignedTo: TaskActor;
+  teamName?: string;
+  projectName?: string;
+  divisionName?: string;
+  dueAtUtc: string;
+  assignedAtUtc: string;
+  estimatedDurationMinutes?: number;
+  allowedActions: TaskActionCode[];
+  attachmentsCount: number;
+  commentsCount: number;
+  rowVersion: string;
+  isQueued?: boolean;
+}
+
+export interface TaskCreateRequest {
+  title: string;
+  description: string;
+  priority: TaskPriority;
+  dueAtUtc: string;
+  estimatedDurationMinutes?: number;
+  attachmentIds?: string[];
+  recipient: {
+    employeeId: string;
+    divisionId?: string;
+    teamId?: string;
+    projectId?: string;
+  };
+  recurrence?: {
+    frequency: 'Once' | 'Daily' | 'Weekly' | 'Monthly';
+    interval?: number;
+  };
+}
+
+export interface TaskBulkCreateRequest {
+  title: string;
+  description: string;
+  priority: TaskPriority;
+  dueAtUtc: string;
+  estimatedDurationMinutes?: number;
+  attachmentIds?: string[];
+  recipients: Array<{
+    employeeId: string;
+    divisionId?: string;
+    teamId?: string;
+    projectId?: string;
+  }>;
+}
+
+export interface TaskActionRequest {
+  code: TaskActionCode;
+  reason?: string;
+  progressPercentage?: number;
+  newAssigneeId?: string;
+}
+
+export interface TimelineEvent {
+  id: string;
+  taskId: string;
+  action: string;
+  actor: TaskActor;
+  timestampUtc: string;
+  details?: string;
+}
+
+export interface TaskComment {
+  id: string;
+  taskId: string;
+  author: TaskActor;
+  content: string;
+  createdAtUtc: string;
+}
+
+export interface TaskAttachment {
+  id: string;
+  taskId: string;
+  name: string;
+  sizeBytes: number;
+  mimeType: string;
+  scanStatus: 'PendingScan' | 'Ready' | 'Rejected';
+  downloadUrl?: string;
+  uploadedAtUtc: string;
+}
+
+export interface DivisionItem {
+  id: string;
+  name: string;
+  code: string;
+  peopleCount: number;
+  teamsCount: number;
+  projectsCount: number;
+  taskKpis: TaskKpis;
+  attendanceKpis: AttendanceKpis;
+  leader: TaskActor;
+}
+
+export interface TeamItem {
+  id: string;
+  name: string;
+  divisionId: string;
+  divisionName: string;
+  lead: TaskActor;
+  memberCount: number;
+  openTasksCount: number;
+}
+
+export interface ProjectItem {
+  id: string;
+  name: string;
+  divisionId: string;
+  divisionName: string;
+  manager: TaskActor;
+  memberCount: number;
+  completionPercentage: number;
+}
+
+export interface EmployeeItem {
+  id: string;
+  employeeCode: string;
+  name: string;
+  designation: string;
+  divisionId: string;
+  divisionName: string;
+  teamId?: string;
+  teamName?: string;
+  todayAttendance: 'Present' | 'Late' | 'Absent' | 'Leave' | 'Off';
+  openTasksCount: number;
+  closedTasksCount: number;
+  phone?: string;
+  email?: string;
+}
+
+export interface AttendanceRecord {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  employeeCode: string;
+  teamName: string;
+  divisionName: string;
+  businessDate: string;
+  checkInTime?: string;
+  checkOutTime?: string;
+  status: 'Present' | 'Late' | 'Absent' | 'Leave' | 'Off';
+}
+
+export interface ProblemDetails {
+  title: string;
+  status: number;
+  detail?: string;
+  instance?: string;
+  errors?: Record<string, string[]>;
+  traceId?: string;
+}

@@ -1,0 +1,61 @@
+{
+  "status": "reference base palette plus proposed extensions",
+  "light": {
+    "background": "#FBFAF7",
+    "surface": "#FFFFFF",
+    "text": "#22231F",
+    "textSecondary": "#696B65",
+    "border": "#E8E6DF",
+    "primary": "#24674C",
+    "onPrimary": "#FFFFFF",
+    "success": "#327857",
+    "danger": "#A74432",
+    "warning": "#986422",
+    "info": "#254E73"
+  },
+  "darkProposal": {
+    "background": "#161A17",
+    "surface": "#222722",
+    "text": "#F1F2EF",
+    "textSecondary": "#B6BDB5",
+    "border": "#3B443D",
+    "primary": "#7CC39A",
+    "onPrimary": "#122B1D",
+    "success": "#7CC39A",
+    "danger": "#FF9C92",
+    "warning": "#F1BF75",
+    "info": "#A0C9F5"
+  },
+  "spacing": {
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "xxl": 32
+  },
+  "radius": {
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "pill": 999
+  },
+  "fontSize": {
+    "caption": 11,
+    "label": 12,
+    "body": 14,
+    "section": 16,
+    "title": 24,
+    "metric": 20
+  },
+  "motionMs": {
+    "press": 100,
+    "normal": 180,
+    "sheet": 260
+  },
+  "minimumTarget": {
+    "iosPt": 44,
+    "androidDp": 48
+  },
+  "notes": "Validate contrast, Dynamic Type, localization, accessibility and approved brand before locking. Do not set fixed font scaling."
+}

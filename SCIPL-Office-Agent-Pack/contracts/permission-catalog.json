@@ -1,0 +1,153 @@
+{
+  "status": "proposed",
+  "permissions": [
+    {
+      "code": "dashboard.read",
+      "description": "Read scoped dashboard"
+    },
+    {
+      "code": "employees.read",
+      "description": "Read scoped employee directory"
+    },
+    {
+      "code": "employees.create",
+      "description": "Onboard employee"
+    },
+    {
+      "code": "employees.update",
+      "description": "Update employee/deactivate"
+    },
+    {
+      "code": "divisions.read",
+      "description": "Read permitted divisions"
+    },
+    {
+      "code": "divisions.manage",
+      "description": "Manage divisions"
+    },
+    {
+      "code": "teams.read",
+      "description": "Read teams"
+    },
+    {
+      "code": "teams.create",
+      "description": "Create teams"
+    },
+    {
+      "code": "teams.manage_members",
+      "description": "Manage team memberships"
+    },
+    {
+      "code": "projects.read",
+      "description": "Read projects"
+    },
+    {
+      "code": "projects.create",
+      "description": "Create projects"
+    },
+    {
+      "code": "projects.manage_members",
+      "description": "Manage project memberships"
+    },
+    {
+      "code": "organisation.manage_reporting",
+      "description": "Manage reporting relationships"
+    },
+    {
+      "code": "tasks.read",
+      "description": "Read tasks"
+    },
+    {
+      "code": "tasks.assign",
+      "description": "Assign task"
+    },
+    {
+      "code": "tasks.assign_bulk",
+      "description": "Bulk assign task"
+    },
+    {
+      "code": "tasks.update_progress",
+      "description": "Start/update task progress"
+    },
+    {
+      "code": "tasks.hold",
+      "description": "Report blocker/resume"
+    },
+    {
+      "code": "tasks.submit",
+      "description": "Submit for review"
+    },
+    {
+      "code": "tasks.review",
+      "description": "Approve/reject review"
+    },
+    {
+      "code": "tasks.qa",
+      "description": "QA pass/fail"
+    },
+    {
+      "code": "tasks.close",
+      "description": "Close QA-passed task"
+    },
+    {
+      "code": "tasks.reopen",
+      "description": "Reopen or request changes"
+    },
+    {
+      "code": "tasks.reassign",
+      "description": "Reassign task"
+    },
+    {
+      "code": "tasks.comment",
+      "description": "Add task comment"
+    },
+    {
+      "code": "tasks.attach",
+      "description": "Attach file"
+    },
+    {
+      "code": "tasks.manage_recurrence",
+      "description": "Create/edit/pause recurring schedules"
+    },
+    {
+      "code": "attendance.read_self",
+      "description": "Read own attendance"
+    },
+    {
+      "code": "attendance.read_scope",
+      "description": "Read permitted attendance scope"
+    },
+    {
+      "code": "roles.read",
+      "description": "Read roles"
+    },
+    {
+      "code": "roles.create",
+      "description": "Create custom roles"
+    },
+    {
+      "code": "roles.assign",
+      "description": "Assign role within delegation"
+    },
+    {
+      "code": "permissions.manage",
+      "description": "Manage delegable permissions"
+    },
+    {
+      "code": "admins.create",
+      "description": "Create delegated admins"
+    },
+    {
+      "code": "notifications.read",
+      "description": "Read own inbox"
+    },
+    {
+      "code": "preferences.manage",
+      "description": "Manage own preferences"
+    },
+    {
+      "code": "audit.read",
+      "description": "Read authorized audit history"
+    }
+  ]
+}
