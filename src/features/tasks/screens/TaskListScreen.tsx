@@ -14,16 +14,18 @@ import { useSessionStore } from '@/engines/session/session.service';
 import { TaskItem } from '@/contracts/models';
 
 export interface TaskListScreenProps {
+  initialTab?: 'all' | 'assignedByMe' | 'assignedToMe';
   onSelectTask: (taskId: string) => void;
   onNavigateAssign?: () => void;
 }
 
 export const TaskListScreen: React.FC<TaskListScreenProps> = ({
+  initialTab = 'all',
   onSelectTask,
   onNavigateAssign,
 }) => {
   const { activeWorkspaceId } = useSessionStore();
-  const [activeTab, setActiveTab] = useState<'all' | 'assignedByMe' | 'assignedToMe'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'assignedByMe' | 'assignedToMe'>(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
   const statusFilter = undefined;
 

@@ -9,6 +9,7 @@ export interface QuickActionCardProps {
   onMicPress: () => void;
   onAssignPress: () => void;
   onMyTasksPress: () => void;
+  myTasksLabel?: string;
   myTasksCount?: number;
 }
 
@@ -18,6 +19,7 @@ export const QuickActionCard: React.FC<QuickActionCardProps> = ({
   onMicPress,
   onAssignPress,
   onMyTasksPress,
+  myTasksLabel = 'My tasks',
   myTasksCount = 4,
 }) => {
   return (
@@ -36,7 +38,7 @@ export const QuickActionCard: React.FC<QuickActionCardProps> = ({
           style={styles.btn}
         />
         <AppButton
-          label={`My tasks (${myTasksCount})`}
+          label={`${myTasksLabel} (${myTasksCount})`}
           variant="secondary"
           onPress={onMyTasksPress}
           style={styles.btn}

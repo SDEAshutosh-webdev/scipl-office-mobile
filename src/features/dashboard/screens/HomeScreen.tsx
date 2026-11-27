@@ -20,7 +20,7 @@ import { TaskItem, DivisionItem, EmployeeItem } from '@/contracts/models';
 
 export interface HomeScreenProps {
   onNavigateAssign: () => void;
-  onNavigateTasks: () => void;
+  onNavigateTasks: (tab?: 'all' | 'assignedByMe' | 'assignedToMe') => void;
   onSelectTask: (taskId: string) => void;
   onSelectDivision: (divisionId: string) => void;
   onSelectEmployee?: (employeeId: string) => void;
@@ -111,7 +111,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         onSearchChange={setSearchQuery}
         onMicPress={onOpenVoiceModal ? onOpenVoiceModal : () => {}}
         onAssignPress={onNavigateAssign}
-        onMyTasksPress={onNavigateTasks}
+        onMyTasksPress={() =>
+          onNavigateTasks(activeWorkspaceId === 'ws_md' ? 'assignedByMe' : 'assignedToMe')
+        }
+        myTasksLabel={activeWorkspaceId === 'ws_md' ? 'Assigned by me' : 'Assigned to me'}
         myTasksCount={homeData?.dailySummary?.myActions || 3}
       />
 

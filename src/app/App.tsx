@@ -37,6 +37,7 @@ const AppContent: React.FC = () => {
   const { currentToast, emit, dismissToast } = useFeedbackStore();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  const [taskInitialTab, setTaskInitialTab] = useState<'all' | 'assignedByMe' | 'assignedToMe'>('all');
   const [modal, setModal] = useState<ActiveModal>(null);
 
   // 1. Unauthenticated state
@@ -119,7 +120,10 @@ const AppContent: React.FC = () => {
         {activeTab === 'home' && (
           <HomeScreen
             onNavigateAssign={() => setModal({ type: 'assignTask' })}
-            onNavigateTasks={() => setActiveTab('tasks')}
+            onNavigateTasks={(tab) => {
+              setTaskInitialTab(tab || 'all');
+              setActiveTab('tasks');
+            }}
             onSelectTask={(taskId) => setModal({ type: 'taskDetail', taskId })}
             onSelectDivision={(divisionId) =>
               setModal({ type: 'divisionDetail', divisionId })
@@ -130,6 +134,7 @@ const AppContent: React.FC = () => {
 
         {activeTab === 'tasks' && (
           <TaskListScreen
+            initialTab={taskInitialTab}
             onSelectTask={(taskId) => setModal({ type: 'taskDetail', taskId })}
             onNavigateAssign={() => setModal({ type: 'assignTask' })}
           />
