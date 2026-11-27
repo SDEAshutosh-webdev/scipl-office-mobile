@@ -5,3 +5,4 @@ export * from './DetailLayout';
 export * from './FormLayout';
 export * from './SettingsLayout';
 export * from './AuthenticationLayout';
+export * from './BottomSheetLayout';

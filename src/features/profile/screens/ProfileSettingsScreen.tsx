@@ -10,10 +10,12 @@ import { useFeedbackStore } from '@/engines/feedback/feedback.service';
 
 export interface ProfileSettingsScreenProps {
   onSwitchWorkspace: () => void;
+  onOpenPlayground?: () => void;
 }
 
 export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
   onSwitchWorkspace,
+  onOpenPlayground,
 }) => {
   const { theme, isDark, setMode } = useAppTheme();
   const { user, signOut, lockApp } = useSessionStore();
@@ -126,6 +128,21 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
           onPress={signOut}
         />
       </View>
+
+      {/* 5. Developer & Design System Tools */}
+      {onOpenPlayground && (
+        <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <AppText variant="captionMedium" tone="muted">
+            DESIGN SYSTEM & DEVELOPER TOOLS
+          </AppText>
+          <AppButton
+            label="🎨 Open Component Playground"
+            variant="secondary"
+            onPress={onOpenPlayground}
+            style={{ marginTop: 8 }}
+          />
+        </View>
+      )}
     </SettingsLayout>
   );
 };

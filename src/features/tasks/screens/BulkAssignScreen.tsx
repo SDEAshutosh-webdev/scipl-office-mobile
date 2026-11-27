@@ -20,6 +20,7 @@ import { TaskItem, TaskPriority } from '@/contracts/models';
 export interface BulkAssignScreenProps {
   onBack: () => void;
   onSuccess: (count: number) => void;
+  onSwitchToSingle?: () => void;
 }
 
 export const BulkAssignScreen: React.FC<BulkAssignScreenProps> = ({

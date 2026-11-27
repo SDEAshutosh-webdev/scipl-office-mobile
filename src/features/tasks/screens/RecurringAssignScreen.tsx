@@ -21,6 +21,7 @@ import {
 export interface RecurringAssignScreenProps {
   onBack: () => void;
   onSuccess: (scheduleId: string, count: number) => void;
+  onSwitchToSingle?: () => void;
 }
 
 export const RecurringAssignScreen: React.FC<RecurringAssignScreenProps> = ({

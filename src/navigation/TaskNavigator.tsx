@@ -1,0 +1,97 @@
+import React from 'react';
+import { createNativeStackNavigator, NativeStackScreenProps } from '@react-navigation/native-stack';
+import { TasksStackParamList } from './navigation.types';
+import { TaskListScreen } from '@/features/tasks/screens/TaskListScreen';
+import { TaskDetailScreen } from '@/features/tasks/screens/TaskDetailScreen';
+import { AssignTaskScreen } from '@/features/tasks/screens/AssignTaskScreen';
+import { BulkAssignScreen } from '@/features/tasks/screens/BulkAssignScreen';
+import { RecurringAssignScreen } from '@/features/tasks/screens/RecurringAssignScreen';
+import { useFeedbackStore } from '@/engines/feedback/feedback.service';
+
+const Stack = createNativeStackNavigator<TasksStackParamList>();
+
+export const TaskNavigator: React.FC = () => {
+  const { emit } = useFeedbackStore();
+
+  return (
+    <Stack.Navigator
+      screenOptions={{
+        headerShown: false,
+        animation: 'slide_from_right',
+      }}
+    >
+      <Stack.Screen name="TaskList">
+        {(props: NativeStackScreenProps<TasksStackParamList, 'TaskList'>) => (
+          <TaskListScreen
+            initialTab={props.route.params?.initialTab || 'all'}
+            onSelectTask={(taskId) => props.navigation.navigate('TaskDetail', { taskId })}
+            onNavigateAssign={() => props.navigation.navigate('AssignTask', {})}
+          />
+        )}
+      </Stack.Screen>
+
+      <Stack.Screen name="TaskDetail">
+        {(props: NativeStackScreenProps<TasksStackParamList, 'TaskDetail'>) => (
+          <TaskDetailScreen
+            taskId={props.route.params.taskId}
+            onBack={() => props.navigation.goBack()}
+            onActionComplete={(action) => {
+              emit('task.closed', {
+                message: `Task action '${action}' completed successfully.`,
+              });
+            }}
+          />
+        )}
+      </Stack.Screen>
+
+      <Stack.Screen name="AssignTask">
+        {(props: NativeStackScreenProps<TasksStackParamList, 'AssignTask'>) => (
+          <AssignTaskScreen
+            initialRecipientId={props.route.params?.recipientId}
+            onBack={() => props.navigation.goBack()}
+            onSuccess={(taskId) => {
+              props.navigation.goBack();
+              emit('task.assigned', {
+                message: 'Task assigned successfully.',
+                actionLabel: 'View',
+                onAction: () => props.navigation.navigate('TaskDetail', { taskId }),
+              });
+            }}
+            onSwitchToBulk={() => props.navigation.replace('BulkAssign')}
+            onSwitchToRecurring={() => props.navigation.replace('RecurringAssign')}
+          />
+        )}
+      </Stack.Screen>
+
+      <Stack.Screen name="BulkAssign">
+        {(props: NativeStackScreenProps<TasksStackParamList, 'BulkAssign'>) => (
+          <BulkAssignScreen
+            onBack={() => props.navigation.goBack()}
+            onSuccess={() => {
+              props.navigation.goBack();
+              emit('task.assigned', {
+                message: 'Bulk task assignments queued successfully.',
+              });
+            }}
+            onSwitchToSingle={() => props.navigation.replace('AssignTask', {})}
+          />
+        )}
+      </Stack.Screen>
+
+      <Stack.Screen name="RecurringAssign">
+        {(props: NativeStackScreenProps<TasksStackParamList, 'RecurringAssign'>) => (
+          <RecurringAssignScreen
+            onBack={() => props.navigation.goBack()}
+            onSuccess={() => {
+              props.navigation.goBack();
+              emit('task.assigned', {
+                message: 'Recurring task schedule saved.',
+              });
+            }}
+            onSwitchToSingle={() => props.navigation.replace('AssignTask', {})}
+          />
+        )}
+      </Stack.Screen>
+    </Stack.Navigator>
+  );
+};
