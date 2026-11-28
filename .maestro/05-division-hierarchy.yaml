@@ -1,0 +1,18 @@
+appId: com.sciploffice
+---
+- launchApp
+- assertVisible: "Executive Workspace"
+- scrollUntilVisible:
+    element: "Infrastructure"
+    direction: DOWN
+- tapOn: "Infrastructure"
+- assertVisible: "Division Hierarchy"
+- assertVisible: "Overview"
+- assertVisible: "Leadership"
+- assertVisible: "Attendance"
+- assertVisible: "Employees"
+- assertVisible: "Teams"
+- assertVisible: "Projects"
+- assertVisible: "Sub-divisions"
+- assertVisible: "Audit"
+- assertVisible: "Settings"

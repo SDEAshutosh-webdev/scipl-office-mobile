@@ -1,0 +1,14 @@
+---
+trigger: always_on
+description: Shared UI, native executive experience and accessibility requirements
+---
+# Design system rules
+
+- Preserve approved V51-inspired compact native experience. No unsolicited redesign, oversized decorative cards, gradients, duplicate headings or role-specific screen copies. Reuse existing theme tokens and variants; no repeated hardcoded colors, fonts, spacing, radius, shadows or motion values. Document genuine exceptions.
+- Check existing primitives before adding UI: AppText, Box, Row, Stack, AppButton, AppIconButton, AppPressable, AppIcon, Badge, Divider, ProgressBar. Shared components: KpiStrip, PeriodSelector, SearchBar, SectionHeader, HorizontalCardList, InfoGrid, StatusBadge, SegmentedTabs, AttachmentList, ConfirmationDialog, Skeleton, EmptyState, ErrorState, Avatar, Toast. Use appropriate existing components, not forced wrappers for every View.
+- Reuse ScreenLayout, DashboardLayout, DetailLayout, ListLayout, FormLayout, SettingsLayout, AuthenticationLayout, BottomSheetLayout where suitable. Centralize safe areas, keyboard handling, scrolling and common headers. Avoid nested vertical virtualized lists. Use shared form controls with React Hook Form and feature Zod schemas. Inline field errors, disabled/loading submit and draft preservation.
+- Shared components are business-neutral and accept typed variants/props. TaskCard, EmployeeCard, DivisionCard and business data belong to features. Add a playground/story and tests for shared component changes; check all affected consumers. Do not change component APIs globally without impact review.
+- Home: inline search/mic; Assign task and My tasks buttons; compact period control; Tasks heading; six KPIs in order Total, Open, Closed, Hold, Reopen, Done %. Small daily summary, attendance, priority tasks, large division cards, compact team/project cards and horizontal people rails. Preserve current allowed widget ordering and scoped data.
+- Division overview: task KPIs and tasks first, leadership, compact attendance, people, teams, projects. Manager detail defaults to Tasks with Teams and People tabs. Task detail: one compact summary with assigned by/to, dates, priority/status/progress and Overview/Timeline/Comments/Files; no duplicated metadata. Single assignment is low-click; bulk/recurring and sensitive actions retain review.
+- Use semantic feedback events: Sathi toast, native sound and haptic where available, independent preferences and reduced-motion fallback. Only confirmed server or explicit dev-mock success produces corresponding success feedback. Never play sound on scrolling or every keystroke.
+- Support EN/MR localization, text scaling, screen readers, contrast, 44pt iOS/48dp Android touch targets, safe areas and keyboard behavior. KPI strip may reflow at accessibility sizes. Test narrow phone, normal iPhone and tablet. Loading, empty, error, forbidden and offline must be distinguishable; missing data is not a genuine zero.

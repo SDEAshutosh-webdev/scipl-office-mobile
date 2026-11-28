@@ -1,0 +1,129 @@
+import { appConfig, resolveUseMockApi } from '@/core/config';
+import { NativeBiometricAdapter } from '@/native/adapters/biometric.adapter';
+import { apiClient } from '@/core/api/client';
+
+describe('Security Containment & Fail-Closed Safeguards (Task 3)', () => {
+  const originalEnv = process.env.USE_MOCK_API;
+
+  afterEach(() => {
+    if (originalEnv !== undefined) {
+      process.env.USE_MOCK_API = originalEnv;
+    } else {
+      delete process.env.USE_MOCK_API;
+    }
+  });
+
+  describe('resolveUseMockApi', () => {
+    it('evaluates string "false" as boolean false, avoiding Boolean("false") pitfall', () => {
+      // Pitfall documentation verification:
+      expect(Boolean('false')).toBe(true); // Demonstrates the fatal JS trap
+
+      process.env.USE_MOCK_API = 'false';
+      expect(resolveUseMockApi()).toBe(false);
+
+      process.env.USE_MOCK_API = '0';
+      expect(resolveUseMockApi()).toBe(false);
+
+      process.env.USE_MOCK_API = 'off';
+      expect(resolveUseMockApi()).toBe(false);
+
+      process.env.USE_MOCK_API = 'no';
+      expect(resolveUseMockApi()).toBe(false);
+    });
+
+    it('rejects unapproved or empty mock values and fails closed in release (!__DEV__)', () => {
+      expect(resolveUseMockApi('', true)).toBe(false);
+      expect(resolveUseMockApi('maybe', true)).toBe(false);
+      expect(resolveUseMockApi('2', true)).toBe(false);
+      expect(resolveUseMockApi('true', false)).toBe(false);
+      expect(resolveUseMockApi('1', false)).toBe(false);
+      expect(resolveUseMockApi(undefined, false)).toBe(false);
+    });
+
+    it('enables mock in dev only when explicitly set to true or 1 (default off when unset)', () => {
+      delete process.env.USE_MOCK_API;
+      expect(resolveUseMockApi(undefined, true)).toBe(false);
+      expect(resolveUseMockApi()).toBe(false);
+
+      process.env.USE_MOCK_API = 'true';
+      expect(resolveUseMockApi()).toBe(true);
+      expect(resolveUseMockApi('TRUE', true)).toBe(true);
+
+      process.env.USE_MOCK_API = '1';
+      expect(resolveUseMockApi()).toBe(true);
+    });
+  });
+
+  describe('NativeBiometricAdapter Production Fail-Closed', () => {
+    it('refuses authentication and returns false for isAvailable when not in development', async () => {
+      const adapter = new NativeBiometricAdapter();
+
+      // Temporarily toggle global __DEV__ to false
+      const originalDev = (global as any).__DEV__;
+      try {
+        (global as any).__DEV__ = false;
+
+        const isAvailable = await adapter.isAvailable();
+        expect(isAvailable).toBe(false);
+
+        const biometryType = await adapter.getBiometryType();
+        expect(biometryType).toBe('None');
+
+        const result = await adapter.authenticate('Test authentication');
+        expect(result.success).toBe(false);
+        expect(result.error).toContain('not linked');
+      } finally {
+        (global as any).__DEV__ = originalDev;
+      }
+    });
+
+    it('allows simulated verification in development flow', async () => {
+      const adapter = new NativeBiometricAdapter();
+      const isAvailable = await adapter.isAvailable();
+      expect(isAvailable).toBe(true);
+
+      const result = await adapter.authenticate('Dev test prompt');
+      expect(result.success).toBe(true);
+    });
+  });
+
+  describe('Authentication Contract & Dynamic Identity Resolution', () => {
+    const originalUseMock = appConfig.useMockApi;
+
+    beforeEach(() => {
+      appConfig.useMockApi = true;
+    });
+
+    afterEach(() => {
+      appConfig.useMockApi = originalUseMock;
+    });
+
+    it('returns user identity contract from /auth/otp/verify matching the employee phone', async () => {
+      // Verify Mahesh Gaikwad's phone
+      const res: any = await apiClient.post('/auth/otp/verify', {
+        phone: '9823011223',
+        otp: '123456',
+      });
+
+      expect(res).toBeDefined();
+      expect(res.accessToken).toBeDefined();
+      expect(res.user).toBeDefined();
+      expect(res.user.id).toBe('emp_101');
+      expect(res.user.name).toBe('Mahesh Gaikwad');
+      expect(res.user.designation).toBe('Assistant Engineer');
+    });
+
+    it('returns default MD user identity when default MD phone is provided', async () => {
+      const res: any = await apiClient.post('/auth/otp/verify', {
+        phone: '9822012345',
+        otp: '123456',
+      });
+
+      expect(res).toBeDefined();
+      expect(res.user).toBeDefined();
+      expect(res.user.id).toBe('emp_1');
+      expect(res.user.name).toBe('Ashok Rao');
+      expect(res.user.designation).toBe('Managing Director');
+    });
+  });
+});

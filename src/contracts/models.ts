@@ -18,11 +18,33 @@ export type TaskActionCode =
   | 'submit'
   | 'approveReview'
   | 'rejectReview'
-  | 'qaPass'
-  | 'qaFail'
+  | 'passQA'
+  | 'failQA'
   | 'close'
+  | 'requestChanges'
   | 'reopen'
   | 'reassign';
+
+export interface CursorPage<T> {
+  items: T[];
+  nextCursor: string | null;
+  asOfUtc: string;
+}
+
+export interface AuthUserIdentity {
+  id: string;
+  name: string;
+  phone?: string;
+  designation?: string;
+}
+
+export interface TokenResponse {
+  accessToken: string;
+  refreshToken: string;
+  expiresInSeconds: number;
+  workspaceSelectionRequired: boolean;
+  user?: AuthUserIdentity;
+}
 
 export interface Workspace {
   workspaceId: string;
@@ -139,8 +161,13 @@ export interface TaskBulkCreateRequest {
 export interface TaskActionRequest {
   code: TaskActionCode;
   reason?: string;
-  progressPercentage?: number;
-  newAssigneeId?: string;
+  progress?: number;
+  recipient?: {
+    employeeId: string;
+    divisionId?: string;
+    teamId?: string;
+    projectId?: string;
+  };
 }
 
 export interface TimelineEvent {
@@ -284,6 +311,32 @@ export interface NotificationItem {
   isRead: boolean;
   actionable?: boolean;
   allowedActions?: TaskActionCode[];
+}
+
+export interface DashboardResponse {
+  period: 'today' | 'week' | 'month' | 'custom';
+  asOfUtc: string;
+  taskSummary: TaskKpis;
+  attendanceSummary: AttendanceKpis;
+  dailySummary: DailySummary;
+  divisions: DivisionItem[];
+  teams: TeamItem[];
+  projects: ProjectItem[];
+  people: EmployeeItem[];
+  needsAttention: TaskItem[];
+}
+
+export interface DivisionOverviewResponse {
+  resource: DivisionItem;
+  period: 'today' | 'week' | 'month' | 'custom';
+  asOfUtc: string;
+  taskSummary: TaskKpis;
+  attendanceSummary: AttendanceKpis;
+  leaders: EmployeeItem[];
+  people: EmployeeItem[];
+  teams: TeamItem[];
+  projects: ProjectItem[];
+  tasks: TaskItem[];
 }
 
 export interface SignalREvent {

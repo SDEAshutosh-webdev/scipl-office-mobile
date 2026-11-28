@@ -9,11 +9,15 @@ import { TaskSummaryCard } from '../components/TaskSummaryCard';
 import { TaskActionBar } from '../components/TaskActionBar';
 import { TaskTimeline } from '../components/TaskTimeline';
 import { TaskComments } from '../components/TaskComments';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/core/api/client';
-import { queryKeys } from '@/core/query/keys';
-import { useSessionStore } from '@/engines/session/session.service';
-import { TaskItem, TimelineEvent, TaskComment, TaskActionCode } from '@/contracts/models';
+import { ErrorState } from '@/design-system/components/ErrorState';
+import {
+  useAddTaskCommentMutation,
+  useInfiniteTaskCommentsQuery,
+  useInfiniteTaskTimelineQuery,
+  useTaskActionMutation,
+  useTaskDetailQuery,
+} from '../hooks/useTasks';
+import { TaskActionCode, TaskComment, TimelineEvent } from '@/contracts/models';
 
 export interface TaskDetailScreenProps {
   taskId: string;
@@ -27,46 +31,68 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
   onActionComplete,
 }) => {
   const { theme } = useAppTheme();
-  const queryClient = useQueryClient();
-  const { activeWorkspaceId } = useSessionStore();
   const [activeTab, setActiveTab] = useState<'overview' | 'timeline' | 'comments' | 'files'>('overview');
 
   // Queries
-  const { data: task, refetch: refetchTask } = useQuery<TaskItem>({
-    queryKey: queryKeys.taskDetail(activeWorkspaceId, taskId),
-    queryFn: () => apiClient.get<TaskItem>(`/tasks/${taskId}`),
-  });
+  const { data: task, isError, error, refetch: refetchTask } = useTaskDetailQuery(taskId);
 
-  const { data: timeline = [] } = useQuery<TimelineEvent[]>({
-    queryKey: queryKeys.taskTimeline(activeWorkspaceId, taskId),
-    queryFn: () => apiClient.get<TimelineEvent[]>(`/tasks/${taskId}/timeline`),
-    enabled: activeTab === 'timeline',
-  });
+  const { data: timelinePages } = useInfiniteTaskTimelineQuery(
+    taskId,
+    activeTab === 'timeline'
+  );
+  const timeline: TimelineEvent[] = timelinePages?.pages.flatMap((p) => p.items) ?? [];
 
-  const { data: comments = [], refetch: refetchComments } = useQuery<TaskComment[]>({
-    queryKey: queryKeys.taskComments(activeWorkspaceId, taskId),
-    queryFn: () => apiClient.get<TaskComment[]>(`/tasks/${taskId}/comments`),
-    enabled: activeTab === 'comments',
-  });
+  const { data: commentPages } = useInfiniteTaskCommentsQuery(
+    taskId,
+    activeTab === 'comments'
+  );
+  const comments: TaskComment[] = commentPages?.pages.flatMap((p) => p.items) ?? [];
 
   // Action mutation
-  const actionMutation = useMutation({
-    mutationFn: (actionCode: TaskActionCode) =>
-      apiClient.post(`/tasks/${taskId}/actions`, { code: actionCode }),
-    onSuccess: (_, actionCode) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.tasks(activeWorkspaceId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard(activeWorkspaceId) });
-      refetchTask();
-      if (onActionComplete) {
-        onActionComplete(actionCode);
+  const actionMutation = useTaskActionMutation(taskId);
+  const addCommentMutation = useAddTaskCommentMutation(taskId);
+
+  const handleAction = (actionCode: TaskActionCode) => {
+    actionMutation.mutate(
+      { code: actionCode },
+      {
+        onSuccess: () => {
+          if (onActionComplete) {
+            onActionComplete(actionCode);
+          }
+        },
       }
-    },
-  });
+    );
+  };
 
   const handleAddComment = async (content: string) => {
-    await apiClient.post(`/tasks/${taskId}/comments`, { content });
-    refetchComments();
+    await addCommentMutation.mutateAsync(content);
   };
+
+  if (isError && !task) {
+    return (
+      <DetailLayout
+        header={
+          <View style={styles.header}>
+            <Pressable onPress={onBack} hitSlop={10} style={styles.backBtn}>
+              <AppText variant="label" color={theme.primary} weight="600">
+                ← Back
+              </AppText>
+            </Pressable>
+            <AppText variant="h3" weight="700">
+              Task Details
+            </AppText>
+          </View>
+        }
+      >
+        <ErrorState
+          title="Unable to load task"
+          message={error instanceof Error ? error.message : 'Backend connection failed.'}
+          onRetry={refetchTask}
+        />
+      </DetailLayout>
+    );
+  }
 
   if (!task) return null;
 
@@ -118,7 +144,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
       footer={
         <TaskActionBar
           allowedActions={task.allowedActions}
-          onExecuteAction={(code) => actionMutation.mutate(code)}
+          onExecuteAction={handleAction}
           loading={actionMutation.isPending}
         />
       }

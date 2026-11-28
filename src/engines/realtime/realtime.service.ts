@@ -12,6 +12,7 @@ class RealtimeService {
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 5;
   private reconnectTimer: NodeJS.Timeout | null = null;
+  private connectTimer: NodeJS.Timeout | null = null;
   private listeners: Array<(event: SignalREvent) => void> = [];
 
   public getStatus(): ConnectionStatus {
@@ -19,23 +20,36 @@ class RealtimeService {
   }
 
   public connect(workspaceId: string) {
+    if (this.connectTimer) {
+      clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
     this.currentWorkspaceId = workspaceId;
     this.status = 'Connecting';
     this.reconnectAttempts = 0;
 
     // Simulate reliable WebSocket connection
-    setTimeout(() => {
+    this.connectTimer = setTimeout(() => {
+      if (this.currentWorkspaceId !== workspaceId || this.status === 'Disconnected') {
+        return;
+      }
       this.status = 'Connected';
       this.reconnectAttempts = 0;
+      this.connectTimer = null;
     }, 150);
   }
 
   public disconnect() {
     this.status = 'Disconnected';
+    if (this.connectTimer) {
+      clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
+    this.listeners = [];
   }
 
   public subscribe(listener: (event: SignalREvent) => void) {
@@ -47,6 +61,10 @@ class RealtimeService {
 
   // Handle server invalidation events
   public handleEvent(event: SignalREvent) {
+    if (this.status === 'Disconnected' || event.workspaceId !== this.currentWorkspaceId) {
+      return;
+    }
+
     // Notify local subscribers
     this.listeners.forEach((listener) => {
       try {

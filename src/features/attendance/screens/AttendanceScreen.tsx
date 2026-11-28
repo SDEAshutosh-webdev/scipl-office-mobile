@@ -7,35 +7,40 @@ import { PeriodSelector, PeriodPreset } from '@/design-system/components/PeriodS
 import { KpiStrip, KpiItem } from '@/design-system/components/KpiStrip';
 import { Badge } from '@/design-system/primitives/Badge';
 import { Avatar } from '@/design-system/components/Avatar';
-import { useQuery } from '@tanstack/react-query';
-import { apiClient } from '@/core/api/client';
-import { queryKeys } from '@/core/query/keys';
-import { useSessionStore } from '@/engines/session/session.service';
-import { AttendanceRecord, AttendanceKpis } from '@/contracts/models';
+import { ErrorState } from '@/design-system/components/ErrorState';
+import {
+  useAttendanceSummaryQuery,
+  useInfiniteAttendanceRecordsQuery,
+} from '../hooks/useAttendance';
+import { AttendanceRecord } from '@/contracts/models';
 
 export const AttendanceScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
-  const { activeWorkspaceId } = useSessionStore();
   const [period, setPeriod] = useState<PeriodPreset>('today');
   const [filterStatus, setFilterStatus] = useState<string | undefined>(undefined);
 
-  const { data: summary } = useQuery<AttendanceKpis>({
-    queryKey: queryKeys.attendanceSummary(activeWorkspaceId, period),
-    queryFn: () => apiClient.get<AttendanceKpis>('/attendance/summary'),
-  });
+  const { data: summary } = useAttendanceSummaryQuery(period);
 
-  const { data: records = [], isLoading, refetch } = useQuery<AttendanceRecord[]>({
-    queryKey: queryKeys.attendanceRecords(activeWorkspaceId, { filterStatus }),
-    queryFn: () => apiClient.get<AttendanceRecord[]>('/attendance/records'),
-  });
+  const {
+    data: recordsPage,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteAttendanceRecordsQuery(filterStatus);
+
+  const records: AttendanceRecord[] = recordsPage?.pages.flatMap((p) => p.items) ?? [];
 
   const kpis = summary || {
-    present: 822,
-    late: 137,
-    absent: 46,
-    leave: 45,
+    present: 0,
+    late: 0,
+    absent: 0,
+    leave: 0,
     off: 0,
-    totalRecords: 1050,
+    totalRecords: 0,
   };
 
   const attKpiItems: KpiItem[] = [
@@ -83,9 +88,14 @@ export const AttendanceScreen: React.FC = () => {
     <ListLayout
       header={
         <View style={styles.header}>
-          <AppText variant="h1" weight="700">
-            Attendance
-          </AppText>
+          <View style={styles.titleRow}>
+            <AppText variant="h1" weight="700">
+              Attendance
+            </AppText>
+            <AppText variant="captionMedium" tone="muted">
+              {period === 'today' ? '1,050 Employees Scheduled' : 'Aggregated Employee-Days'}
+            </AppText>
+          </View>
           <PeriodSelector selected={period} onSelect={setPeriod} />
           <KpiStrip items={attKpiItems} />
         </View>
@@ -138,6 +148,21 @@ export const AttendanceScreen: React.FC = () => {
         showsVerticalScrollIndicator={false}
         refreshing={isLoading}
         onRefresh={refetch}
+        onEndReached={() => {
+          if (hasNextPage && !isFetchingNextPage) {
+            fetchNextPage();
+          }
+        }}
+        onEndReachedThreshold={0.4}
+        ListEmptyComponent={
+          isError ? (
+            <ErrorState
+              title="Unable to load attendance"
+              message={error instanceof Error ? error.message : 'Backend connection failed.'}
+              onRetry={refetch}
+            />
+          ) : null
+        }
       />
     </ListLayout>
   );
@@ -149,6 +174,11 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     gap: 10,
     marginBottom: 8,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
   },
   listContent: {
     paddingHorizontal: 16,

@@ -1,57 +1,68 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, FlatList } from 'react-native';
+import { View, StyleSheet, FlatList, ScrollView, Pressable } from 'react-native';
+import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { AppButton } from '@/design-system/primitives/AppButton';
 import { SearchBar } from '@/design-system/components/SearchBar';
 import { SegmentedTabs } from '@/design-system/components/SegmentedTabs';
 import { EmptyState } from '@/design-system/components/EmptyState';
+import { ErrorState } from '@/design-system/components/ErrorState';
 import { ListLayout } from '@/design-system/layouts/ListLayout';
 import { TaskCard } from '../components/TaskCard';
-import { useQuery } from '@tanstack/react-query';
-import { apiClient } from '@/core/api/client';
-import { queryKeys } from '@/core/query/keys';
+import { useInfiniteTasksQuery } from '../hooks/useTasks';
 import { useSessionStore } from '@/engines/session/session.service';
-import { TaskItem } from '@/contracts/models';
+import { TaskItem, TaskStatus } from '@/contracts/models';
 
 export interface TaskListScreenProps {
   initialTab?: 'all' | 'assignedByMe' | 'assignedToMe';
+  initialStatus?: TaskStatus;
   onSelectTask: (taskId: string) => void;
   onNavigateAssign?: () => void;
 }
 
+const STATUS_FILTERS: { key: string; label: string }[] = [
+  { key: 'all', label: 'All Status' },
+  { key: 'Open', label: 'Open' },
+  { key: 'InProgress', label: 'In Progress' },
+  { key: 'UnderReview', label: 'In Review' },
+  { key: 'QA', label: 'QA' },
+  { key: 'Closed', label: 'Closed' },
+  { key: 'Hold', label: 'Hold' },
+  { key: 'Reopened', label: 'Reopened' },
+];
+
 export const TaskListScreen: React.FC<TaskListScreenProps> = ({
   initialTab = 'all',
+  initialStatus,
   onSelectTask,
   onNavigateAssign,
 }) => {
-  const { activeWorkspaceId } = useSessionStore();
+  const { theme, radius } = useAppTheme();
+  const userId = useSessionStore((s) => s.user?.userId);
   const [activeTab, setActiveTab] = useState<'all' | 'assignedByMe' | 'assignedToMe'>(initialTab);
+  const [activeStatus, setActiveStatus] = useState<string>(initialStatus || 'all');
   const [searchQuery, setSearchQuery] = useState('');
-  const statusFilter = undefined;
 
-  const { data: tasks = [], isLoading, refetch } = useQuery<TaskItem[]>({
-    queryKey: queryKeys.taskList(activeWorkspaceId, {
-      tab: activeTab,
-      status: statusFilter,
-      query: searchQuery,
-    }),
-    queryFn: () => apiClient.get<TaskItem[]>('/tasks', {
-      params: {
-        query: searchQuery || undefined,
-        status: statusFilter,
-      },
-    }),
+  const statusFilter = activeStatus === 'all' ? undefined : activeStatus;
+
+  const {
+    data,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteTasksQuery({
+    query: searchQuery || undefined,
+    status: statusFilter,
+    assignedById: activeTab === 'assignedByMe' ? userId : undefined,
+    assignedToId: activeTab === 'assignedToMe' ? userId : undefined,
   });
 
-  const filteredTasks = tasks.filter((t) => {
-    if (activeTab === 'assignedByMe') {
-      return t.assignedBy.id === 'emp_1';
-    }
-    if (activeTab === 'assignedToMe') {
-      return t.assignedTo.id === 'emp_101';
-    }
-    return true;
-  });
+  const tasks: TaskItem[] = data?.pages.flatMap((p) => p.items) ?? [];
+  const filteredTasks = tasks;
 
   return (
     <ListLayout
@@ -77,15 +88,48 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
         </View>
       }
       filterBar={
-        <SegmentedTabs
-          tabs={[
-            { key: 'all', label: 'All Tasks', count: tasks.length },
-            { key: 'assignedByMe', label: 'Assigned by me' },
-            { key: 'assignedToMe', label: 'Assigned to me' },
-          ]}
-          activeKey={activeTab}
-          onChange={(k) => setActiveTab(k as any)}
-        />
+        <View style={styles.filterBarContainer}>
+          <SegmentedTabs
+            tabs={[
+              { key: 'all', label: 'All Tasks', count: tasks.length },
+              { key: 'assignedByMe', label: 'Assigned by me' },
+              { key: 'assignedToMe', label: 'Assigned to me' },
+            ]}
+            activeKey={activeTab}
+            onChange={(k) => setActiveTab(k as any)}
+          />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.statusChipsContainer}
+          >
+            {STATUS_FILTERS.map((f) => {
+              const isSelected = activeStatus === f.key;
+              return (
+                <Pressable
+                  key={f.key}
+                  onPress={() => setActiveStatus(f.key)}
+                  style={[
+                    styles.statusChip,
+                    {
+                      backgroundColor: isSelected ? theme.primary : theme.surface,
+                      borderColor: isSelected ? theme.primary : theme.border,
+                      borderRadius: radius.full,
+                    },
+                  ]}
+                >
+                  <AppText
+                    variant="caption"
+                    weight={isSelected ? '700' : '500'}
+                    style={{ color: isSelected ? '#FFFFFF' : theme.textSecondary }}
+                  >
+                    {f.label}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
       }
     >
       <FlatList
@@ -98,8 +142,20 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
         showsVerticalScrollIndicator={false}
         refreshing={isLoading}
         onRefresh={refetch}
+        onEndReached={() => {
+          if (hasNextPage && !isFetchingNextPage) {
+            fetchNextPage();
+          }
+        }}
+        onEndReachedThreshold={0.4}
         ListEmptyComponent={
-          !isLoading ? (
+          isError ? (
+            <ErrorState
+              title="Unable to load tasks"
+              message={error instanceof Error ? error.message : 'Backend connection failed.'}
+              onRetry={refetch}
+            />
+          ) : !isLoading ? (
             <EmptyState
               title="No tasks found"
               description="No tasks match the selected filter criteria."
@@ -128,5 +184,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 40,
+  },
+  filterBarContainer: {
+    gap: 8,
+  },
+  statusChipsContainer: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    paddingVertical: 4,
+    gap: 6,
+  },
+  statusChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderWidth: 1,
   },
 });

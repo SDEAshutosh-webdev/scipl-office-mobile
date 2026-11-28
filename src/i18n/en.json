@@ -1,0 +1,66 @@
+{
+  "common": {
+    "appName": "SCIPL Office",
+    "save": "Save",
+    "cancel": "Cancel",
+    "back": "Back",
+    "search": "Search",
+    "loading": "Loading...",
+    "retry": "Retry",
+    "done": "Done",
+    "viewAll": "View all",
+    "details": "Details",
+    "actions": "Actions"
+  },
+  "home": {
+    "greeting": "Executive Workspace",
+    "assignTask": "Assign task",
+    "myTasks": "My tasks",
+    "tasksOverview": "Tasks Overview",
+    "dailySummary": "Daily Summary",
+    "todayAttendance": "Today's Attendance",
+    "needsAttention": "Needs Attention",
+    "divisions": "Divisions",
+    "keyPersonnel": "Key Personnel"
+  },
+  "kpi": {
+    "total": "Total",
+    "open": "Open",
+    "closed": "Closed",
+    "hold": "Hold",
+    "reopen": "Reopen",
+    "donePct": "Done %"
+  },
+  "tasks": {
+    "title": "Tasks",
+    "assignTask": "Assign Task",
+    "bulkAssign": "Bulk Assign",
+    "recurringAssign": "Recurring Assign",
+    "assignedBy": "Assigned by",
+    "assignedTo": "Assigned to",
+    "due": "Due",
+    "progress": "Progress",
+    "overview": "Overview",
+    "timeline": "Timeline",
+    "comments": "Comments",
+    "files": "Files"
+  },
+  "attendance": {
+    "title": "Attendance",
+    "present": "Present",
+    "late": "Late",
+    "absent": "Absent",
+    "onLeave": "On Leave",
+    "off": "Off",
+    "checkIn": "Check-in"
+  },
+  "settings": {
+    "title": "Profile & Settings",
+    "sound": "Sound Feedback",
+    "haptics": "Haptic Feedback",
+    "lockApp": "Lock App Now",
+    "signOut": "Sign Out",
+    "workspace": "Active Workspace",
+    "language": "Language"
+  }
+}

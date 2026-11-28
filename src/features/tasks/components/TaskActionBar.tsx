@@ -32,10 +32,12 @@ export const TaskActionBar: React.FC<TaskActionBarProps> = ({
         return { label: 'Approve Review', variant: 'primary' as const };
       case 'rejectReview':
         return { label: 'Reject Review', variant: 'danger' as const };
-      case 'qaPass':
+      case 'passQA':
         return { label: 'Pass QA & Close', variant: 'primary' as const };
-      case 'qaFail':
+      case 'failQA':
         return { label: 'Fail QA', variant: 'danger' as const };
+      case 'requestChanges':
+        return { label: 'Request Changes', variant: 'danger' as const };
       case 'close':
         return { label: 'Close Task', variant: 'primary' as const };
       case 'reopen':

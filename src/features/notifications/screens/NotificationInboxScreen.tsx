@@ -8,10 +8,11 @@ import { SegmentedTabs } from '@/design-system/components/SegmentedTabs';
 import { EmptyState } from '@/design-system/components/EmptyState';
 import { Skeleton } from '@/design-system/components/Skeleton';
 import { ConfirmationDialog } from '@/design-system/components/ConfirmationDialog';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/core/api/client';
-import { queryKeys } from '@/core/query/keys';
-import { useSessionStore } from '@/engines/session/session.service';
+import {
+  useMarkAllNotificationsReadMutation,
+  useNotificationActionMutation,
+  useNotificationsQuery,
+} from '../hooks/useNotifications';
 import { useFeedbackStore } from '@/engines/feedback/feedback.service';
 import { NotificationItem, TaskActionCode } from '@/contracts/models';
 
@@ -25,8 +26,6 @@ export const NotificationInboxScreen: React.FC<NotificationInboxScreenProps> = (
   onSelectTask,
 }) => {
   const { theme, radius } = useAppTheme();
-  const queryClient = useQueryClient();
-  const { activeWorkspaceId } = useSessionStore();
   const { emit } = useFeedbackStore();
 
   const [filterTab, setFilterTab] = useState<'all' | 'unread' | 'actionable'>('all');
@@ -36,48 +35,35 @@ export const NotificationInboxScreen: React.FC<NotificationInboxScreenProps> = (
     title: string;
   } | null>(null);
 
-  const { data: notifications = [], isLoading, refetch } = useQuery<NotificationItem[]>({
-    queryKey: queryKeys.notificationList(activeWorkspaceId, { tab: filterTab }),
-    queryFn: () =>
-      apiClient.get<NotificationItem[]>('/notifications', {
-        params: {
-          unreadOnly: filterTab === 'unread',
-          actionableOnly: filterTab === 'actionable',
+  const { data: notifications = [], isLoading, refetch } = useNotificationsQuery(filterTab, {
+    unreadOnly: filterTab === 'unread',
+    actionableOnly: filterTab === 'actionable',
+  });
+
+  const markAllRead = useMarkAllNotificationsReadMutation();
+  const markAllMutation = {
+    isPending: markAllRead.isPending,
+    mutate: () =>
+      markAllRead.mutate(undefined, {
+        onSuccess: () => {
+          emit('comment.posted', { message: 'All notifications marked as read' });
         },
       }),
-  });
+  };
 
-  const markAllMutation = useMutation({
-    mutationFn: () => apiClient.post('/notifications/read-all'),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.notifications(activeWorkspaceId),
-      });
-      emit('comment.posted', { message: 'All notifications marked as read' });
-    },
-  });
-
-  const actionMutation = useMutation({
-    mutationFn: (variables: { id: string; actionCode: TaskActionCode }) =>
-      apiClient.post(`/notifications/${variables.id}/action`, {
-        actionCode: variables.actionCode,
+  const notifAction = useNotificationActionMutation();
+  const actionMutation = {
+    isPending: notifAction.isPending,
+    mutate: (variables: { id: string; actionCode: TaskActionCode }) =>
+      notifAction.mutate(variables, {
+        onSuccess: () => {
+          setConfirmAction(null);
+          emit('task.closed', {
+            message: `Action '${variables.actionCode}' processed successfully.`,
+          });
+        },
       }),
-    onSuccess: (_, vars) => {
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.notifications(activeWorkspaceId),
-      });
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.tasks(activeWorkspaceId),
-      });
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.home(activeWorkspaceId),
-      });
-      setConfirmAction(null);
-      emit('task.closed', {
-        message: `Action '${vars.actionCode}' processed successfully.`,
-      });
-    },
-  });
+  };
 
   const filteredList = notifications.filter((item) => {
     if (filterTab === 'unread') return !item.isRead;
@@ -131,17 +117,17 @@ export const NotificationInboxScreen: React.FC<NotificationInboxScreenProps> = (
         {/* Actionable buttons */}
         {item.actionable && item.allowedActions && item.allowedActions.length > 0 && (
           <View style={styles.actionRow}>
-            {item.allowedActions.map((action) => {
+            {item.allowedActions.map((action: TaskActionCode) => {
               const isPositive =
-                action === 'approveReview' || action === 'qaPass' || action === 'start';
+                action === 'approveReview' || action === 'passQA' || action === 'start';
               const label =
                 action === 'approveReview'
                   ? 'Approve'
                   : action === 'rejectReview'
                   ? 'Reject'
-                  : action === 'qaPass'
+                  : action === 'passQA'
                   ? 'Pass QA'
-                  : action === 'qaFail'
+                  : action === 'failQA'
                   ? 'Fail QA'
                   : action;
 

@@ -1,0 +1,14 @@
+---
+trigger: always_on
+description: Type safety, build recovery, regression testing and evidence-based quality gates
+---
+# Coding and verification rules
+
+- TypeScript strict; typed props, DTOs, route params and errors. Avoid `any`, unsafe assertions, ignored promises and silent catches. Validate untrusted inputs at boundaries. No new suppressions, skipped tests or weakened lint/type rules to obtain green checks.
+- Follow repository naming and formatting. Keep changes scoped; avoid giant components/services, duplicated logic and speculative abstractions. Reuse existing utilities. Clean up timers, listeners, subscriptions and native resources. Use bounded lists, server-side pagination/search, debouncing, query cancellation and appropriate memoization; measure before optimizing.
+- For build issues capture the exact command, first actionable error, environment and exit status. Distinguish Metro bundle, native compilation, signing and runtime. Inspect current Babel/Metro/TS/Jest alias config; preserve required plugin ordering. Java version detection must handle stderr and real exit status. Never blindly clear caches, delete lockfiles, alter registry, regenerate native projects or mass-upgrade packages.
+- Keep Hermes and New Architecture. Verify native package support and peer dependencies for actual RN, React, Gradle, JDK, SDK/NDK, Xcode and CocoaPods versions. Pin compatible versions and lockfile. Recover current build first; plan a supported RN upgrade separately and get approval before executing it. Do not treat RN 0.78 as an approved long-term release baseline.
+- Test behavior, not implementation trivia. Add regression cases for each bug; include error/negative paths, pagination, user/workspace switch, duplicate submissions, retry/idempotency, and mock-disabled behavior where relevant. Use synthetic fixtures and an injected clock for dates.
+- Minimum applicable checks: `npx tsc --noEmit`, `npm run lint`, existing Jest script (non-watch), architecture checks, standalone Metro bundle, Android doctor/CLI and direct Gradle debug/release. Use existing package scripts and exact project paths. Keep temporary bundles outside tracked source. Record command + exit code + relevant output. If prerequisites absent, mark BLOCKED; no fabricated results.
+- Verify Android launch and critical journeys on a device when possible; native compilation is not runtime verification. iOS build requires macOS/Xcode; actual audible sound/haptics/biometrics require physical hardware. Report debug versus release separately. Mock performance is not backend performance.
+- CI should eventually enforce type/lint/test/boundary checks, contract compatibility, release bundle and native build. Do not deploy or sign for distribution without authorization. Passing tests alone do not prove full security or production readiness.

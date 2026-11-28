@@ -9,8 +9,9 @@ import { KpiStrip, KpiItem } from '@/design-system/components/KpiStrip';
 import { SectionHeader } from '@/design-system/components/SectionHeader';
 import { HorizontalCardList } from '@/design-system/components/HorizontalCardList';
 import { Avatar } from '@/design-system/components/Avatar';
+import { ErrorState } from '@/design-system/components/ErrorState';
 import { TaskCard } from '@/features/tasks/components/TaskCard';
-import { mockDivisions, mockEmployees, mockTeams, mockProjects, initialMockTasks } from '@/core/api/mockFixtures';
+import { useDivisionOverviewQuery } from '../hooks/useDivisions';
 
 export interface DivisionDetailScreenProps {
   divisionId: string;
@@ -30,9 +31,55 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
   const [selectedManagerId, setSelectedManagerId] = useState<string | null>(null);
   const [managerTab, setManagerTab] = useState<'tasks' | 'teams' | 'people'>('tasks');
 
-  const division = mockDivisions.find((d) => d.id === divisionId) || mockDivisions[0];
+  const { data: overview, isLoading, isError, error, refetch } = useDivisionOverviewQuery(
+    divisionId,
+    period
+  );
 
-  const kpis = division.taskKpis;
+  if (isLoading && !overview) {
+    return (
+      <DetailLayout
+        header={
+          <View style={styles.header}>
+            <Pressable onPress={onBack} hitSlop={10} style={styles.backBtn}>
+              <AppText variant="label" color={theme.primary} weight="600">
+                ← Back
+              </AppText>
+            </Pressable>
+          </View>
+        }
+      >
+        <AppText variant="body" tone="muted">
+          Loading division...
+        </AppText>
+      </DetailLayout>
+    );
+  }
+
+  if (isError || !overview) {
+    return (
+      <DetailLayout
+        header={
+          <View style={styles.header}>
+            <Pressable onPress={onBack} hitSlop={10} style={styles.backBtn}>
+              <AppText variant="label" color={theme.primary} weight="600">
+                ← Back
+              </AppText>
+            </Pressable>
+          </View>
+        }
+      >
+        <ErrorState
+          title="Unable to load division"
+          message={error instanceof Error ? error.message : 'Failed to fetch division overview.'}
+          onRetry={refetch}
+        />
+      </DetailLayout>
+    );
+  }
+
+  const division = overview.resource;
+  const kpis = overview.taskSummary;
   const taskKpiItems: KpiItem[] = [
     { key: 'total', label: 'Total', value: kpis.total },
     { key: 'open', label: 'Open', value: kpis.open, tone: 'info' },
@@ -42,12 +89,10 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
     { key: 'done', label: 'Done %', value: `${kpis.completionPercentage}%`, tone: 'success' },
   ];
 
-  const divisionTasks = initialMockTasks.filter(
-    (t) => t.divisionName === division.name
-  );
-  const divisionTeams = mockTeams.filter((t) => t.divisionId === division.id);
-  const divisionProjects = mockProjects.filter((p) => p.divisionId === division.id);
-  const divisionEmployees = mockEmployees.filter((e) => e.divisionId === division.id);
+  const divisionTasks = overview.tasks;
+  const divisionTeams = overview.teams;
+  const divisionProjects = overview.projects;
+  const divisionEmployees = overview.people;
 
   return (
     <DetailLayout
@@ -195,19 +240,19 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
       >
         <View style={styles.attCol}>
           <AppText variant="metricSmall" color={theme.success} weight="700">
-            {division.attendanceKpis.present}
+            {overview.attendanceSummary.present}
           </AppText>
           <AppText variant="caption" tone="muted">Present</AppText>
         </View>
         <View style={styles.attCol}>
           <AppText variant="metricSmall" color={theme.warning} weight="700">
-            {division.attendanceKpis.late}
+            {overview.attendanceSummary.late}
           </AppText>
           <AppText variant="caption" tone="muted">Late</AppText>
         </View>
         <View style={styles.attCol}>
           <AppText variant="metricSmall" color={theme.danger} weight="700">
-            {division.attendanceKpis.absent}
+            {overview.attendanceSummary.absent}
           </AppText>
           <AppText variant="caption" tone="muted">Absent</AppText>
         </View>

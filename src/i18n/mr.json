@@ -1,0 +1,66 @@
+{
+  "common": {
+    "appName": "एससीआयपीएल कार्यालय",
+    "save": "जतन करा",
+    "cancel": "रद्द करा",
+    "back": "मागे",
+    "search": "शोधा",
+    "loading": "लोड होत आहे...",
+    "retry": "पुन्हा प्रयत्न करा",
+    "done": "पूर्ण झाले",
+    "viewAll": "सर्व पहा",
+    "details": "तपशील",
+    "actions": "कृती"
+  },
+  "home": {
+    "greeting": "कार्यकारी कार्यक्षेत्र",
+    "assignTask": "कार्य सोपवा",
+    "myTasks": "माझी कामे",
+    "tasksOverview": "कामांचे विहंगावलोकन",
+    "dailySummary": "दैनिक सारांश",
+    "todayAttendance": "आजची उपस्थिती",
+    "needsAttention": "लक्ष देणे आवश्यक",
+    "divisions": "विभाग",
+    "keyPersonnel": "मुख्य कर्मचारी"
+  },
+  "kpi": {
+    "total": "एकूण",
+    "open": "प्रलंबित",
+    "closed": "पूर्ण",
+    "hold": "स्थगित",
+    "reopen": "पुन्हा सुरू",
+    "donePct": "पूर्ण %"
+  },
+  "tasks": {
+    "title": "कामे",
+    "assignTask": "नवीन काम द्या",
+    "bulkAssign": "एकत्रित कामे द्या",
+    "recurringAssign": "नियमित कामांचे वेळापत्रक",
+    "assignedBy": "कोणी दिले",
+    "assignedTo": "कोणाला दिले",
+    "due": "अंतिम मुदत",
+    "progress": "प्रगती",
+    "overview": "विहंगावलोकन",
+    "timeline": "घटनाक्रम",
+    "comments": "टिप्पण्या",
+    "files": "संलग्न संचिका"
+  },
+  "attendance": {
+    "title": "हजेरी",
+    "present": "उपस्थित",
+    "late": "उशीरा",
+    "absent": "अनुपस्थित",
+    "onLeave": "रजेवर",
+    "off": "सुट्टी",
+    "checkIn": "आगमन वेळ"
+  },
+  "settings": {
+    "title": "प्रोफाइल आणि सेटिंग्ज",
+    "sound": "आवाज अभिप्राय",
+    "haptics": "कंपन अभिप्राय",
+    "lockApp": "अॅप लॉक करा",
+    "signOut": "बाहेर पडा",
+    "workspace": "सक्रिय कार्यक्षेत्र",
+    "language": "भाषा"
+  }
+}

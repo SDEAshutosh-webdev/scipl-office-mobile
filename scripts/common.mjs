@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { execSync } from 'node:child_process';
+import { execSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -36,20 +36,85 @@ export const colors = {
   gray: '\x1b[90m',
 };
 
-export function execSafe(cmd, options = {}) {
+export const statusBadges = {
+  PASS: `${colors.green}${colors.bright}[PASS]${colors.reset}`,
+  WARNING: `${colors.yellow}${colors.bright}[WARNING]${colors.reset}`,
+  FAIL: `${colors.red}${colors.bright}[FAIL]${colors.reset}`,
+  NOT_VERIFIED: `${colors.cyan}${colors.bright}[NOT VERIFIED]${colors.reset}`,
+};
+
+export function execCommand(cmd, options = {}) {
   try {
-    return execSync(cmd, {
+    const res = spawnSync(cmd, {
       encoding: 'utf8',
-      stdio: ['pipe', 'pipe', 'pipe'],
+      shell: true,
       timeout: 30000,
       ...options,
-    }).trim();
+    });
+    const exitCode = typeof res.status === 'number' ? res.status : (res.error ? 1 : 0);
+    const stdout = (res.stdout || '').trim();
+    const stderr = (res.stderr || '').trim();
+    const output = [stdout, stderr].filter(Boolean).join('\n').trim();
+    return {
+      success: exitCode === 0 && !res.error,
+      exitCode,
+      stdout,
+      stderr,
+      output,
+      error: res.error || null,
+    };
   } catch (err) {
-    if (err.stdout) {
-      return err.stdout.toString().trim();
-    }
+    const exitCode = typeof err.status === 'number' ? err.status : 1;
+    const stdout = err.stdout ? err.stdout.toString('utf8').trim() : '';
+    const stderr = err.stderr ? err.stderr.toString('utf8').trim() : '';
+    return {
+      success: false,
+      exitCode,
+      stdout,
+      stderr,
+      output: [stdout, stderr].filter(Boolean).join('\n').trim(),
+      error: err,
+    };
+  }
+}
+
+export function execSafe(cmd, options = {}) {
+  const result = execCommand(cmd, options);
+  // Preserve actual process exit codes:
+  // Do NOT treat failed commands as successful merely because they return output on stdout/stderr
+  if (!result.success) {
     return '';
   }
+  return result.stdout || result.stderr;
+}
+
+export function getJavaVersionInfo() {
+  const result = execCommand('java -version');
+  if (!result.success) {
+    return {
+      found: false,
+      exitCode: result.exitCode,
+      version: null,
+      rawOutput: result.output,
+      isJava17: false,
+    };
+  }
+
+  // Standard JVM runtimes write version banner to stderr
+  const rawOutput = result.stderr || result.stdout;
+  const match =
+    rawOutput.match(/(?:java|openjdk)\s+version\s+"([^"]+)"/i) ||
+    rawOutput.match(/version\s+"([^"]+)"/i);
+  const version = match ? match[1] : (rawOutput.split(/\r?\n/)[0] || 'Unknown');
+  const isJava17 = version.startsWith('17.');
+
+  return {
+    found: true,
+    exitCode: 0,
+    version,
+    rawOutput,
+    isJava17,
+  };
 }
 
 export function getAndroidSdkInfo() {

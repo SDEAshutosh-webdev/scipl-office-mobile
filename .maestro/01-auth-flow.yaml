@@ -1,0 +1,14 @@
+appId: com.sciploffice
+---
+- launchApp:
+    clearState: true
+- assertVisible: "SCIPL Office"
+- assertVisible: "Mobile Number"
+- tapOn: "Mobile Number"
+- inputText: "9822012345"
+- tapOn: "Send OTP"
+- assertVisible: "Enter 6-digit OTP"
+- tapOn: "Enter 6-digit OTP"
+- inputText: "123456"
+- tapOn: "Verify & Proceed"
+- assertVisible: "Executive Workspace"

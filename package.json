@@ -12,8 +12,10 @@
     "android:clean": "node scripts/clean.mjs",
     "android:recover": "node scripts/recover.mjs",
     "android:device": "node scripts/device.mjs",
-    "android:doctor": "node scripts/doctor.js",
-    "doctor": "node scripts/doctor.js",
+    "android:doctor": "node scripts/doctor.mjs",
+    "android:logs": "node scripts/logs.mjs",
+    "logs": "node scripts/logs.mjs",
+    "doctor": "node scripts/doctor.mjs",
     "devices": "adb devices -l",
     "adb:reverse": "node scripts/adb-reverse.js",
     "adb:restart": "adb kill-server && adb start-server && adb devices -l",
@@ -24,7 +26,8 @@
     "test": "jest",
     "test:coverage": "jest --coverage",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint \"src/**/*.{ts,tsx}\" \"tests/**/*.{ts,tsx}\""
+    "lint": "eslint \"src/**/*.{ts,tsx}\" \"tests/**/*.{ts,tsx}\"",
+    "generate:contracts": "node scripts/generate-contracts.js"
   },
   "dependencies": {
     "@react-navigation/bottom-tabs": "^7.0.14",
@@ -53,6 +56,7 @@
     "@types/react-test-renderer": "^19.0.0",
     "@typescript-eslint/eslint-plugin": "^8.20.0",
     "@typescript-eslint/parser": "^8.20.0",
+    "babel-plugin-module-resolver": "^5.0.3",
     "eslint": "^9.18.0",
     "eslint-plugin-react": "^7.37.4",
     "eslint-plugin-react-hooks": "^5.1.0",

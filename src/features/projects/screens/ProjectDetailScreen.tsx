@@ -1,0 +1,158 @@
+import React from 'react';
+import { View, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
+import { useRoute, useNavigation } from '@react-navigation/native';
+import { useProjectDetailQuery } from '../hooks/useProjects';
+import { useTasksQuery } from '@/features/tasks/hooks/useTasks';
+import { useAppTheme } from '@/design-system/themes/ThemeContext';
+import { AppText } from '@/design-system/primitives/AppText';
+import { Badge } from '@/design-system/primitives/Badge';
+import { AppButton } from '@/design-system/primitives/AppButton';
+import { AppIcon } from '@/design-system/primitives/AppIcon';
+import { TaskSummaryCard } from '@/features/tasks/components/TaskSummaryCard';
+import { EmptyState } from '@/design-system/components/EmptyState';
+import { TaskItem } from '@/contracts/models';
+
+export const ProjectDetailScreen: React.FC = () => {
+  const { theme, radius } = useAppTheme();
+  const route = useRoute<any>();
+  const navigation = useNavigation<any>();
+  const projectId = route.params?.projectId;
+
+  const { data: project, isLoading } = useProjectDetailQuery(projectId);
+  const { data: allTasks } = useTasksQuery();
+
+  const projectTasks = allTasks?.filter((t) => t.projectName === project?.name) || [];
+
+  if (isLoading) {
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator color={theme.primary} size="large" />
+      </View>
+    );
+  }
+
+  if (!project) {
+    return <EmptyState title="Project not found" description="The requested project does not exist" />;
+  }
+
+  return (
+    <ScrollView style={[styles.container, { backgroundColor: theme.background }]}>
+      <View
+        style={[
+          styles.headerCard,
+          {
+            backgroundColor: theme.surface,
+            borderColor: theme.border,
+            borderRadius: radius.md,
+          },
+        ]}
+      >
+        <View style={styles.titleRow}>
+          <AppText variant="h3" weight="700" style={{ flex: 1 }}>
+            {project.name}
+          </AppText>
+          <Badge
+            label={`${project.completionPercentage}% Done`}
+            tone={project.completionPercentage >= 75 ? 'success' : 'info'}
+          />
+        </View>
+
+        <AppText variant="body" tone="secondary" style={{ marginTop: 4 }}>
+          {project.divisionName}
+        </AppText>
+
+        <View style={[styles.metaRow, { borderTopColor: theme.border }]}>
+          <View style={styles.metaItem}>
+            <AppIcon name="User" size={16} color={theme.textMuted} />
+            <View style={{ marginLeft: 8 }}>
+              <AppText variant="caption" tone="muted">Project Manager</AppText>
+              <AppText variant="label" weight="700">
+                {project.manager.name}
+              </AppText>
+            </View>
+          </View>
+
+          <View style={styles.metaItem}>
+            <AppIcon name="Users" size={16} color={theme.textMuted} />
+            <View style={{ marginLeft: 8 }}>
+              <AppText variant="caption" tone="muted">Team Members</AppText>
+              <AppText variant="label" weight="700">
+                {project.memberCount} Staff
+              </AppText>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.actionRow}>
+          <AppButton
+            label="Create Task for Project"
+            onPress={() => navigation.navigate('AssignTask', { divisionId: project.divisionId })}
+            variant="primary"
+          />
+        </View>
+      </View>
+
+      {/* Associated Tasks Section */}
+      <View style={styles.section}>
+        <AppText variant="label" weight="700" style={styles.sectionTitle}>
+          Project Tasks ({projectTasks.length})
+        </AppText>
+        {projectTasks.length > 0 ? (
+          projectTasks.map((task: TaskItem) => (
+            <Pressable
+              key={task.id}
+              onPress={() => navigation.navigate('TaskDetail', { taskId: task.id })}
+              style={{ marginBottom: 10 }}
+            >
+              <TaskSummaryCard task={task} />
+            </Pressable>
+          ))
+        ) : (
+          <EmptyState title="No active tasks" description="No tasks logged under this project" />
+        )}
+      </View>
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  headerCard: {
+    margin: 16,
+    padding: 16,
+    borderWidth: 1,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    marginTop: 14,
+    paddingTop: 12,
+  },
+  metaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  actionRow: {
+    marginTop: 16,
+  },
+  section: {
+    paddingHorizontal: 16,
+    marginBottom: 20,
+  },
+  sectionTitle: {
+    marginBottom: 8,
+  },
+  centered: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+});

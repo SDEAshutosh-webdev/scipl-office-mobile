@@ -15,6 +15,7 @@ describe('Realtime Service (SignalR Client)', () => {
   });
 
   it('broadcasts server events to active subscribers', () => {
+    realtimeService.connect('1');
     const mockListener = jest.fn();
     const unsubscribe = realtimeService.subscribe(mockListener);
 

@@ -46,12 +46,18 @@ try {
 
 // 2. Java / JDK
 try {
-  const javaOut = execSync('java -version 2>&1', { encoding: 'utf8' });
-  const firstLine = javaOut.split('\n')[0].trim();
-  if (firstLine.includes('17.') || firstLine.includes('21.')) {
-    pass('Java Development Kit (JDK)', firstLine);
+  const { spawnSync } = require('child_process');
+  const res = spawnSync('java', ['-version'], { encoding: 'utf8' });
+  if (res.status === 0 && !res.error) {
+    const output = (res.stderr || res.stdout || '').trim();
+    const firstLine = output.split('\n')[0].trim();
+    if (firstLine.includes('17.') || firstLine.includes('21.')) {
+      pass('Java Development Kit (JDK)', firstLine);
+    } else {
+      warn('Java Development Kit (JDK)', `${firstLine} (JDK 17 LTS recommended)`);
+    }
   } else {
-    warn('Java Development Kit (JDK)', `${firstLine} (JDK 17 LTS recommended)`);
+    fail('Java Development Kit (JDK)', `Java execution failed with exit code ${res.status}`);
   }
 } catch (e) {
   fail('Java Development Kit (JDK)', 'Java not found in PATH. Please install JDK 17 LTS.');

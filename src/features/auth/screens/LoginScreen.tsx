@@ -6,9 +6,9 @@ import { AppButton } from '@/design-system/primitives/AppButton';
 import { FormTextInput } from '@/design-system/forms/FormTextInput';
 import { FormError } from '@/design-system/forms/FormError';
 import { AuthenticationLayout } from '@/design-system/layouts/AuthenticationLayout';
-import { apiClient } from '@/core/api/client';
+import { appConfig } from '@/core/config';
+import { useRequestOtpMutation, useVerifyOtpMutation } from '../hooks/useAuth';
 import { useSessionStore } from '@/engines/session/session.service';
-import { Workspace } from '@/contracts/models';
 
 export interface LoginScreenProps {
   onLoginSuccess?: () => void;
@@ -17,10 +17,12 @@ export interface LoginScreenProps {
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const { theme, radius } = useAppTheme();
   const setUserSession = useSessionStore((s) => s.setUserSession);
+  const requestOtpMutation = useRequestOtpMutation();
+  const verifyOtpMutation = useVerifyOtpMutation();
 
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
-  const [phone, setPhone] = useState('9822012345');
-  const [otp, setOtp] = useState('123456');
+  const [phone, setPhone] = useState(appConfig.useMockApi ? '9822012345' : '');
+  const [otp, setOtp] = useState(appConfig.useMockApi ? '123456' : '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,7 +34,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
     setError(null);
     setLoading(true);
     try {
-      await apiClient.post('/auth/otp/request', { phone });
+      await requestOtpMutation.mutateAsync(phone);
       setStep('otp');
     } catch (err: any) {
       setError(err.message || 'Failed to send OTP');
@@ -49,14 +51,24 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
     setError(null);
     setLoading(true);
     try {
-      const data: any = await apiClient.post('/auth/otp/verify', { phone, otp });
-      const workspaces: Workspace[] = await apiClient.get('/me/workspaces');
+      const { tokenResponse: data, workspaces } = await verifyOtpMutation.mutateAsync({
+        phone,
+        otp,
+      });
 
-      setUserSession(
+      const userPayload = data?.user;
+      const userId = userPayload?.id;
+      const userName = userPayload?.name;
+
+      if (!userId || !userName) {
+        throw new Error('Authentication response did not contain valid user identity claims');
+      }
+
+      await setUserSession(
         {
-          userId: 'emp_1',
-          name: 'Ashok Rao',
-          phone,
+          userId,
+          name: userName,
+          phone: userPayload?.phone || phone,
           accessToken: data.accessToken,
           refreshToken: data.refreshToken,
         },

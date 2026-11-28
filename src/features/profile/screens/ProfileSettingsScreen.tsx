@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import { View, StyleSheet, Pressable } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { AppButton } from '@/design-system/primitives/AppButton';
@@ -7,18 +7,23 @@ import { FormSwitch } from '@/design-system/forms/FormSwitch';
 import { SettingsLayout } from '@/design-system/layouts/SettingsLayout';
 import { useSessionStore } from '@/engines/session/session.service';
 import { useFeedbackStore } from '@/engines/feedback/feedback.service';
+import { usePreferencesStore } from '@/engines/preferences/preferences.service';
+import { SECTION_LABELS } from '@/engines/preferences/preferences.types';
 
 export interface ProfileSettingsScreenProps {
   onSwitchWorkspace: () => void;
   onOpenPlayground?: () => void;
+  onOpenAdmin?: () => void;
 }
 
 export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
   onSwitchWorkspace,
   onOpenPlayground,
+  onOpenAdmin,
 }) => {
   const { theme, isDark, setMode } = useAppTheme();
-  const { user, signOut, lockApp } = useSessionStore();
+  const { user, signOut, lockApp, can } = useSessionStore();
+  const canAccessAdmin = can('roles.read') || can('admins.manage_delegations');
   const {
     soundEnabled,
     setSoundEnabled,
@@ -28,6 +33,13 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
     setHapticEnabled,
     emit,
   } = useFeedbackStore();
+
+  const {
+    homeSectionOrder,
+    moveSectionUp,
+    moveSectionDown,
+    resetDefaultSections,
+  } = usePreferencesStore();
 
   const handleTestAudio = () => {
     emit('task.assigned', { message: 'Audible sound check: Sathi notification chime verified.' });
@@ -111,7 +123,49 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
         />
       </View>
 
-      {/* 4. Security & App Lock */}
+      {/* 4. Home Screen Customization */}
+      <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <AppText variant="captionMedium" tone="muted">
+          HOME SCREEN CUSTOMIZATION
+        </AppText>
+        <AppText variant="caption" tone="secondary" style={{ marginBottom: 8 }}>
+          Reorder secondary sections to suit your daily executive workflow:
+        </AppText>
+        {homeSectionOrder.map((key, idx) => (
+          <View key={key} style={[styles.orderRow, { borderColor: theme.border }]}>
+            <AppText variant="captionMedium" weight="600" style={{ flex: 1 }}>
+              {SECTION_LABELS[key]}
+            </AppText>
+            <View style={styles.arrowGroup}>
+              <Pressable
+                onPress={() => moveSectionUp(idx)}
+                disabled={idx === 0}
+                style={[styles.arrowBtn, { opacity: idx === 0 ? 0.3 : 1 }]}
+                hitSlop={6}
+              >
+                <AppText variant="caption">▲</AppText>
+              </Pressable>
+              <Pressable
+                onPress={() => moveSectionDown(idx)}
+                disabled={idx === homeSectionOrder.length - 1}
+                style={[styles.arrowBtn, { opacity: idx === homeSectionOrder.length - 1 ? 0.3 : 1 }]}
+                hitSlop={6}
+              >
+                <AppText variant="caption">▼</AppText>
+              </Pressable>
+            </View>
+          </View>
+        ))}
+        <AppButton
+          label="Reset to Default Order"
+          variant="ghost"
+          size="sm"
+          onPress={resetDefaultSections}
+          style={{ marginTop: 8 }}
+        />
+      </View>
+
+      {/* 5. Security & App Lock */}
       <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <AppText variant="captionMedium" tone="muted">
           SECURITY & PRIVACY
@@ -125,11 +179,26 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
         <AppButton
           label="Sign Out"
           variant="danger"
-          onPress={signOut}
+          onPress={() => signOut()}
         />
       </View>
 
-      {/* 5. Developer & Design System Tools */}
+      {/* 6. Administration & Governance */}
+      {canAccessAdmin && onOpenAdmin && (
+        <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <AppText variant="captionMedium" tone="muted">
+            ADMINISTRATION & GOVERNANCE
+          </AppText>
+          <AppButton
+            label="🛡️ Capability Matrix & Audit Trail"
+            variant="secondary"
+            onPress={onOpenAdmin}
+            style={{ marginTop: 8 }}
+          />
+        </View>
+      )}
+
+      {/* 7. Developer & Design System Tools */}
       {onOpenPlayground && (
         <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <AppText variant="captionMedium" tone="muted">
@@ -168,5 +237,23 @@ const styles = StyleSheet.create({
   },
   lockBtn: {
     marginBottom: 8,
+  },
+  orderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderWidth: 1,
+    borderRadius: 8,
+    marginBottom: 4,
+  },
+  arrowGroup: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  arrowBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
 });

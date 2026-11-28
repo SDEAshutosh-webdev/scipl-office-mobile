@@ -8,10 +8,8 @@ import { FormTextArea } from '@/design-system/forms/FormTextArea';
 import { FormLayout } from '@/design-system/layouts/FormLayout';
 import { ConfirmationDialog } from '@/design-system/components/ConfirmationDialog';
 import { TaskScheduleFields } from '../components/TaskScheduleFields';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/core/api/client';
-import { queryKeys } from '@/core/query/keys';
-import { useSessionStore } from '@/engines/session/session.service';
+import { useEmployeesQuery } from '@/features/employees/hooks/useEmployees';
+import { useCreateRecurringTasksMutation } from '../hooks/useTasks';
 import {
   TaskPriority,
   RecurrenceSchedule,
@@ -29,8 +27,8 @@ export const RecurringAssignScreen: React.FC<RecurringAssignScreenProps> = ({
   onSuccess,
 }) => {
   const { theme, radius } = useAppTheme();
-  const queryClient = useQueryClient();
-  const { activeWorkspaceId } = useSessionStore();
+  const { data: employees = [] } = useEmployeesQuery();
+  const createRecurringMutation = useCreateRecurringTasksMutation();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -43,39 +41,24 @@ export const RecurringAssignScreen: React.FC<RecurringAssignScreenProps> = ({
   });
   const [showReview, setShowReview] = useState(false);
 
-  // Default target assignees for recurring tasks
-  const recipients = [
-    {
-      employeeId: 'emp_101',
-      employeeName: 'Mahesh Gaikwad',
-      divisionId: 'div_1',
-      teamId: 'team_1',
-    },
-    {
-      employeeId: 'emp_102',
-      employeeName: 'Sunita Patil',
-      divisionId: 'div_2',
-      teamId: 'team_2',
-    },
-  ];
+  const recipients = employees.slice(0, 2).map((emp) => ({
+    employeeId: emp.id,
+    employeeName: emp.name,
+    divisionId: emp.divisionId,
+    teamId: emp.teamId,
+  }));
 
-  const mutation = useMutation({
-    mutationFn: (req: RecurringTaskCreateRequest) =>
-      apiClient.post<{ scheduleId: string; occurrencesGenerated: number }>(
-        '/tasks/recurring',
-        req
-      ),
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.tasks(activeWorkspaceId),
+  const mutation = {
+    isPending: createRecurringMutation.isPending,
+    mutate: (req: RecurringTaskCreateRequest) => {
+      createRecurringMutation.mutate(req, {
+        onSuccess: ({ result: data }) => {
+          setShowReview(false);
+          onSuccess(data.scheduleId, data.occurrencesGenerated);
+        },
       });
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.home(activeWorkspaceId),
-      });
-      setShowReview(false);
-      onSuccess(data.scheduleId, data.occurrencesGenerated);
     },
-  });
+  };
 
   const handleSubmitPress = () => {
     if (!title.trim()) return;

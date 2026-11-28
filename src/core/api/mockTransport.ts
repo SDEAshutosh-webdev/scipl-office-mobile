@@ -21,6 +21,13 @@ import {
   AttendanceKpis,
   AttendanceRecord,
   NotificationItem,
+  EmployeeItem,
+  TeamItem,
+  ProjectItem,
+  CursorPage,
+  DashboardResponse,
+  DivisionOverviewResponse,
+  Workspace,
 } from '@/contracts/models';
 
 class MockTransportService {
@@ -273,7 +280,7 @@ class MockTransportService {
         task.allowedActions = ['progress', 'block', 'submit', 'reassign'];
         break;
       case 'progress':
-        task.progressPercentage = req.progressPercentage ?? Math.min(100, task.progressPercentage + 20);
+        task.progressPercentage = req.progress ?? Math.min(100, task.progressPercentage + 20);
         break;
       case 'block':
         task.status = 'Hold';
@@ -290,18 +297,19 @@ class MockTransportService {
         break;
       case 'approveReview':
         task.status = 'QA';
-        task.allowedActions = ['qaPass', 'qaFail'];
+        task.allowedActions = ['passQA', 'failQA'];
         break;
       case 'rejectReview':
-        task.status = 'InProgress';
+      case 'requestChanges':
+        task.status = 'Reopened';
         task.progressPercentage = 75;
-        task.allowedActions = ['progress', 'block', 'submit', 'reassign'];
+        task.allowedActions = ['start', 'progress', 'block', 'submit', 'reassign'];
         break;
-      case 'qaPass':
+      case 'passQA':
         task.status = 'Closed';
         task.allowedActions = ['reopen'];
         break;
-      case 'qaFail':
+      case 'failQA':
         task.status = 'Reopened';
         task.allowedActions = ['start', 'progress', 'reassign'];
         break;
@@ -314,8 +322,8 @@ class MockTransportService {
         task.allowedActions = ['start', 'progress', 'reassign'];
         break;
       case 'reassign':
-        if (req.newAssigneeId) {
-          const newEmp = mockEmployees.find((e) => e.id === req.newAssigneeId);
+        if (req.recipient?.employeeId) {
+          const newEmp = mockEmployees.find((e) => e.id === req.recipient?.employeeId);
           if (newEmp) {
             task.assignedTo = {
               id: newEmp.id,
@@ -380,29 +388,254 @@ class MockTransportService {
     return newComment;
   }
 
+  public paginate<T>(items: T[], cursor?: string, limit: number = 20): CursorPage<T> {
+    const offset = cursor ? Math.max(0, parseInt(cursor, 10) || 0) : 0;
+    const pageSize = Math.max(1, limit);
+    const sliced = items.slice(offset, offset + pageSize);
+    const nextOffset = offset + sliced.length;
+    return {
+      items: sliced,
+      nextCursor: nextOffset < items.length ? String(nextOffset) : null,
+      asOfUtc: new Date().toISOString(),
+    };
+  }
+
+  public getDashboardHome(period: 'today' | 'week' | 'month' | 'custom' = 'today'): DashboardResponse {
+    return {
+      period,
+      asOfUtc: new Date().toISOString(),
+      taskSummary: this.getTaskKpis(),
+      attendanceSummary: this.getAttendanceKpis(),
+      dailySummary: this.getDailySummary(),
+      divisions: this.listDivisions(),
+      teams: this.listTeams(),
+      projects: this.listProjects(),
+      people: this.listEmployees().slice(0, 5),
+      needsAttention: this.listTasks({ priority: 'Urgent' }).slice(0, 3),
+    };
+  }
+
+  public getDivisionOverview(
+    divisionId: string,
+    period: 'today' | 'week' | 'month' | 'custom' = 'today'
+  ): DivisionOverviewResponse {
+    const resource = mockDivisions.find((d) => d.id === divisionId) || mockDivisions[0];
+    const people = this.listEmployees({ divisionId: resource.id });
+    const teams = this.listTeams({ divisionId: resource.id });
+    const projects = this.listProjects({ divisionId: resource.id });
+    const tasks = this.tasks.filter((t) => t.divisionName === resource.name);
+    const leaders = people.filter((p) => p.id === resource.leader.id);
+
+    return {
+      resource,
+      period,
+      asOfUtc: new Date().toISOString(),
+      taskSummary: resource.taskKpis,
+      attendanceSummary: resource.attendanceKpis,
+      leaders:
+        leaders.length > 0
+          ? leaders
+          : [
+              {
+                id: resource.leader.id,
+                employeeCode: 'SC-LEAD',
+                name: resource.leader.name,
+                designation: resource.leader.designation || 'Division Head',
+                divisionId: resource.id,
+                divisionName: resource.name,
+                todayAttendance: 'Present',
+                openTasksCount: resource.taskKpis.open,
+                closedTasksCount: resource.taskKpis.closed,
+              },
+            ],
+      people,
+      teams,
+      projects,
+      tasks,
+    };
+  }
+
   // Organisation
   public listDivisions() {
     return mockDivisions;
   }
 
-  public listTeams() {
-    return mockTeams;
+  public listTeams(filters?: { divisionId?: string; query?: string }): TeamItem[] {
+    let list = [...mockTeams];
+    if (filters?.divisionId) {
+      list = list.filter((t) => t.divisionId === filters.divisionId);
+    }
+    if (filters?.query) {
+      const q = filters.query.toLowerCase();
+      list = list.filter(
+        (t) =>
+          t.name.toLowerCase().includes(q) ||
+          t.divisionName.toLowerCase().includes(q) ||
+          t.lead.name.toLowerCase().includes(q)
+      );
+    }
+    return list;
   }
 
-  public listProjects() {
-    return mockProjects;
+  public listProjects(filters?: { divisionId?: string; query?: string }): ProjectItem[] {
+    let list = [...mockProjects];
+    if (filters?.divisionId) {
+      list = list.filter((p) => p.divisionId === filters.divisionId);
+    }
+    if (filters?.query) {
+      const q = filters.query.toLowerCase();
+      list = list.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.divisionName.toLowerCase().includes(q) ||
+          p.manager.name.toLowerCase().includes(q)
+      );
+    }
+    return list;
   }
 
-  public listEmployees() {
-    return mockEmployees;
+  public listEmployees(filters?: {
+    divisionId?: string;
+    teamId?: string;
+    status?: string;
+    query?: string;
+  }): EmployeeItem[] {
+    let list = [...mockEmployees];
+    if (filters?.divisionId) {
+      list = list.filter((e) => e.divisionId === filters.divisionId);
+    }
+    if (filters?.teamId) {
+      list = list.filter((e) => e.teamId === filters.teamId);
+    }
+    if (filters?.status) {
+      list = list.filter((e) => e.todayAttendance.toLowerCase() === filters.status?.toLowerCase());
+    }
+    if (filters?.query) {
+      const q = filters.query.toLowerCase();
+      list = list.filter(
+        (e) =>
+          e.name.toLowerCase().includes(q) ||
+          e.employeeCode.toLowerCase().includes(q) ||
+          e.designation.toLowerCase().includes(q) ||
+          e.divisionName.toLowerCase().includes(q)
+      );
+    }
+    return list;
+  }
+
+  public listWorkspacesForUser(userId?: string): Workspace[] {
+    if (userId === 'emp_101') {
+      return [
+        {
+          ...mockWorkspaces[1],
+          workspaceId: '2',
+          roleCode: 'TeamLead',
+          roleLabel: 'Assistant Engineer - Ward 12',
+        },
+      ];
+    }
+    if (userId === 'emp_102') {
+      return [
+        {
+          workspaceId: '3',
+          roleCode: 'QA',
+          roleLabel: 'Quality Officer - Water Supply',
+          scopeKind: 'Division',
+          scopeId: '2',
+          permissionVersion: '1',
+          capabilities: [
+            'dashboard.read',
+            'tasks.read',
+            'tasks.review',
+            'tasks.close',
+            'attendance.read_scope',
+            'projects.read',
+            'employees.read',
+          ],
+          dashboardWidgets: ['taskKpis', 'dailySummary', 'attendanceOverview', 'peopleRail'],
+        },
+      ];
+    }
+    return mockWorkspaces;
+  }
+
+  public getEmployee(id: string): EmployeeItem | undefined {
+    return mockEmployees.find((e) => e.id === id);
+  }
+
+  public getTeam(id: string): TeamItem | undefined {
+    return mockTeams.find((t) => t.id === id);
+  }
+
+  public getProject(id: string): ProjectItem | undefined {
+    return mockProjects.find((p) => p.id === id);
+  }
+
+  public listAuditLogs() {
+    return [
+      {
+        id: 'aud_1',
+        action: 'TASK_ASSIGNED',
+        actor: 'Ashok Rao (MD)',
+        target: 'Task: Monsoon Culvert Desilting (tsk_101)',
+        timestampUtc: new Date(Date.now() - 3600000).toISOString(),
+        ipAddress: '192.168.1.104',
+        status: 'SUCCESS',
+      },
+      {
+        id: 'aud_2',
+        action: 'WORKSPACE_SWITCHED',
+        actor: 'Ashok Rao (MD)',
+        target: 'Workspace: Managing Director (1)',
+        timestampUtc: new Date(Date.now() - 7200000).toISOString(),
+        ipAddress: '192.168.1.104',
+        status: 'SUCCESS',
+      },
+      {
+        id: 'aud_3',
+        action: 'ROLE_DELEGATION_UPDATED',
+        actor: 'Sunita Patil (ED)',
+        target: 'Delegation: Ward Operations Lead',
+        timestampUtc: new Date(Date.now() - 86400000).toISOString(),
+        ipAddress: '192.168.1.112',
+        status: 'SUCCESS',
+      },
+    ];
+  }
+
+  public listRoleDelegations() {
+    return [
+      {
+        id: 'del_1',
+        delegatorId: 'emp_1',
+        delegatorName: 'Rajesh Sharma',
+        delegateeId: 'emp_10',
+        delegateeName: 'Vikas Jadhav',
+        scope: 'Ward Infrastructure & Civil',
+        role: 'Acting Chief Engineer',
+        validUntilUtc: new Date(Date.now() + 7 * 86400000).toISOString(),
+        active: true,
+      },
+      {
+        id: 'del_2',
+        delegatorId: 'emp_2',
+        delegatorName: 'Sunita Patil',
+        delegateeId: 'emp_11',
+        delegateeName: 'Snehal Deshmukh',
+        scope: 'Water Supply & Quality',
+        role: 'Acting Technical Director',
+        validUntilUtc: new Date(Date.now() + 14 * 86400000).toISOString(),
+        active: true,
+      },
+    ];
   }
 
   public listWorkspaces() {
     return mockWorkspaces;
   }
 
-  public getAttendanceRecords(): AttendanceRecord[] {
-    return mockEmployees.map((e) => ({
+  public getAttendanceRecords(status?: string): AttendanceRecord[] {
+    const list = mockEmployees.map((e) => ({
       id: `att_rec_${e.id}`,
       employeeId: e.id,
       employeeName: e.name,
@@ -414,6 +647,10 @@ class MockTransportService {
       checkOutTime: undefined,
       status: e.todayAttendance,
     }));
+    if (status) {
+      return list.filter((r) => r.status === status);
+    }
+    return list;
   }
 
   // Notifications

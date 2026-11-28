@@ -8,11 +8,17 @@ import { MainTabNavigator } from './MainTabNavigator';
 import { AppLockScreen } from '@/features/auth/screens/AppLockScreen';
 import { useSessionStore } from '@/engines/session/session.service';
 import { realtimeService } from '@/engines/realtime/realtime.service';
+import { appLockService } from '@/engines/app-lock/appLock.service';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export const RootNavigator: React.FC = () => {
-  const { isAuthenticated, isLocked, activeWorkspaceId } = useSessionStore();
+  const { isAuthenticated, isLocked, activeWorkspaceId, restoreSession } = useSessionStore();
+
+  useEffect(() => {
+    appLockService.initialize();
+    restoreSession();
+  }, [restoreSession]);
 
   useEffect(() => {
     if (isAuthenticated && activeWorkspaceId) {

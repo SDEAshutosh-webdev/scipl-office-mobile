@@ -1,0 +1,15 @@
+appId: com.sciploffice
+---
+- launchApp
+- assertVisible: "Executive Workspace"
+- tapOn: "Assign task"
+- assertVisible: "Assign New Task"
+- tapOn: "Task Title"
+- inputText: "Inspect Nashik Highway Site"
+- tapOn: "Select Assignee"
+- tapOn: "Mahesh Gaikwad"
+- tapOn: "Assign"
+# Verify immediate return to Home screen without review step
+- assertVisible: "Executive Workspace"
+# Verify compact Sathi toast appeared
+- assertVisible: "Task assigned successfully"

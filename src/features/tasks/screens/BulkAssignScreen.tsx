@@ -10,12 +10,9 @@ import { FormDatePicker } from '@/design-system/forms/FormDatePicker';
 import { FormFooter } from '@/design-system/forms/FormFooter';
 import { FormError } from '@/design-system/forms/FormError';
 import { ConfirmationDialog } from '@/design-system/components/ConfirmationDialog';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/core/api/client';
-import { queryKeys } from '@/core/query/keys';
-import { useSessionStore } from '@/engines/session/session.service';
-import { mockEmployees } from '@/core/api/mockFixtures';
-import { TaskItem, TaskPriority } from '@/contracts/models';
+import { useEmployeesQuery } from '@/features/employees/hooks/useEmployees';
+import { useBulkCreateTasksMutation } from '../hooks/useTasks';
+import { TaskPriority } from '@/contracts/models';
 
 export interface BulkAssignScreenProps {
   onBack: () => void;
@@ -28,13 +25,10 @@ export const BulkAssignScreen: React.FC<BulkAssignScreenProps> = ({
   onSuccess,
 }) => {
   const { theme, radius } = useAppTheme();
-  const queryClient = useQueryClient();
-  const { activeWorkspaceId } = useSessionStore();
+  const { data: employees = [] } = useEmployeesQuery();
+  const bulkCreateMutation = useBulkCreateTasksMutation();
 
-  const [selectedEmployees, setSelectedEmployees] = useState<string[]>([
-    'emp_101',
-    'emp_102',
-  ]);
+  const [selectedEmployees, setSelectedEmployees] = useState<string[]>([]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('Normal');
@@ -44,28 +38,31 @@ export const BulkAssignScreen: React.FC<BulkAssignScreenProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [showReviewModal, setShowReviewModal] = useState(false);
 
-  const bulkMutation = useMutation({
-    mutationFn: () => {
+  const bulkMutation = {
+    isPending: bulkCreateMutation.isPending,
+    mutate: () => {
       const dueAtUtc = new Date(`${dueDate}T18:00:00Z`).toISOString();
-      return apiClient.post<TaskItem[]>('/tasks/bulk', {
-        title: title.trim(),
-        description: description.trim(),
-        priority,
-        dueAtUtc,
-        recipients: selectedEmployees.map((id) => ({ employeeId: id })),
-      });
+      bulkCreateMutation.mutate(
+        {
+          title: title.trim(),
+          description: description.trim(),
+          priority,
+          dueAtUtc,
+          recipients: selectedEmployees.map((id) => ({ employeeId: id })),
+        },
+        {
+          onSuccess: ({ result: createdTasks }) => {
+            setShowReviewModal(false);
+            onSuccess(createdTasks.length);
+          },
+          onError: (err: any) => {
+            setShowReviewModal(false);
+            setError(err.message || 'Bulk assignment failed');
+          },
+        }
+      );
     },
-    onSuccess: (createdTasks) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.tasks(activeWorkspaceId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard(activeWorkspaceId) });
-      setShowReviewModal(false);
-      onSuccess(createdTasks.length);
-    },
-    onError: (err: any) => {
-      setShowReviewModal(false);
-      setError(err.message || 'Bulk assignment failed');
-    },
-  });
+  };
 
   const toggleEmployee = (id: string) => {
     setSelectedEmployees((prev) =>
@@ -116,7 +113,7 @@ export const BulkAssignScreen: React.FC<BulkAssignScreenProps> = ({
         <AppText variant="label" weight="600" style={styles.sectionLabel}>
           Select Recipients ({selectedEmployees.length} selected)
         </AppText>
-        {mockEmployees.map((emp) => {
+        {employees.map((emp) => {
           const isSelected = selectedEmployees.includes(emp.id);
           return (
             <Pressable

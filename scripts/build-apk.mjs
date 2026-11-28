@@ -11,6 +11,8 @@ import {
   extractFirstActionableError,
   getAndroidSdkInfo,
   execSafe,
+  execCommand,
+  getJavaVersionInfo,
   colors,
 } from './common.mjs';
 
@@ -35,10 +37,13 @@ export async function runBuildApk(options = {}) {
     return { success: false, exitCode: 1 };
   }
 
-  const javaVer = execSafe('java -version');
-  if (!javaVer) {
-    console.error(`${colors.red}FAIL: Java executable not found on PATH. JDK 17 is required.${colors.reset}`);
+  const javaInfo = getJavaVersionInfo();
+  if (!javaInfo.found) {
+    console.error(`${colors.red}FAIL: Java executable not found on PATH or failed (exit code ${javaInfo.exitCode}). JDK 17 is required.${colors.reset}`);
     return { success: false, exitCode: 1 };
+  }
+  if (!javaInfo.isJava17) {
+    console.warn(`${colors.yellow}[WARNING] Java runtime ${javaInfo.version} detected. JDK 17 LTS is recommended.${colors.reset}`);
   }
 
   const sdkInfo = getAndroidSdkInfo();
@@ -59,7 +64,7 @@ export async function runBuildApk(options = {}) {
   }
 
   console.log(`   ${colors.green}✓ Gradle wrapper:${colors.reset} ${GRADLE_WRAPPER_PATH}`);
-  console.log(`   ${colors.green}✓ Java Runtime:${colors.reset}   ${javaVer.split(/\r?\n/)[0]}`);
+  console.log(`   ${colors.green}✓ Java Runtime:${colors.reset}   ${javaInfo.version} (${javaInfo.rawOutput.split(/\r?\n/)[0]})`);
   console.log(`   ${colors.green}✓ Android SDK:${colors.reset}    ${sdkInfo.sdkPath}`);
 
   // Step 2: Initialize diagnostics log file

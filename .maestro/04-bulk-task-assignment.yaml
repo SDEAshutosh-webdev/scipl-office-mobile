@@ -1,0 +1,17 @@
+appId: com.sciploffice
+---
+- launchApp
+- assertVisible: "Executive Workspace"
+- tapOn: "Assign task"
+- assertVisible: "Assign New Task"
+- tapOn: "Bulk Mode"
+- tapOn: "Select Recipients"
+- tapOn: "Mahesh Gaikwad"
+- tapOn: "Pooja Patil"
+- tapOn: "Done"
+- tapOn: "Review & Dispatch"
+# Verify review step is retained for bulk
+- assertVisible: "Confirm Bulk Assignment"
+- assertVisible: "2 recipients selected"
+- tapOn: "Confirm & Send"
+- assertVisible: "Executive Workspace"

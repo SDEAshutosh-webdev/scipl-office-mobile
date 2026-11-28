@@ -1,16 +1,26 @@
 import { apiClient } from '@/core/api/client';
+import { appConfig } from '@/core/config';
 import { TaskItem, TaskCreateRequest } from '@/contracts/models';
 
 describe('API Client & Mock Transport Integration', () => {
+  const originalUseMock = appConfig.useMockApi;
+
+  beforeAll(() => {
+    appConfig.useMockApi = true;
+  });
+
+  afterAll(() => {
+    appConfig.useMockApi = originalUseMock;
+  });
   test('GET /dashboard/home returns complete executive summary', async () => {
     const data = await apiClient.get<any>('/dashboard/home');
 
     expect(data).toBeDefined();
-    expect(data.taskKpis).toBeDefined();
-    expect(data.taskKpis.total).toBeGreaterThan(0);
-    expect(data.taskKpis.open + data.taskKpis.closed).toBe(data.taskKpis.total);
+    expect(data.taskSummary).toBeDefined();
+    expect(data.taskSummary.total).toBeGreaterThan(0);
+    expect(data.taskSummary.open + data.taskSummary.closed).toBe(data.taskSummary.total);
     expect(data.dailySummary).toBeDefined();
-    expect(data.attendanceKpis).toBeDefined();
+    expect(data.attendanceSummary).toBeDefined();
     expect(data.divisions.length).toBeGreaterThan(0);
   });
 
@@ -85,10 +95,10 @@ describe('API Client & Mock Transport Integration', () => {
     );
     expect(qaTask.status).toBe('QA');
 
-    // 7. QAPass -> Closed
+    // 7. PassQA -> Closed
     const closedTask = await apiClient.post<TaskItem>(
       `/tasks/${task.id}/actions`,
-      { code: 'qaPass' }
+      { code: 'passQA' }
     );
     expect(closedTask.status).toBe('Closed');
     expect(closedTask.allowedActions).toContain('reopen');
@@ -110,8 +120,10 @@ describe('API Client & Mock Transport Integration', () => {
     expect(comment.id).toMatch(/^c_/);
     expect(comment.content).toBe('Site inspection completed successfully.');
 
-    const comments = await apiClient.get<any[]>(`/tasks/${task.id}/comments`);
-    expect(comments.length).toBe(1);
-    expect(comments[0].content).toBe('Site inspection completed successfully.');
+    const commentsPage = await apiClient.get<{ items: any[]; nextCursor: string | null }>(
+      `/tasks/${task.id}/comments`
+    );
+    expect(commentsPage.items.length).toBe(1);
+    expect(commentsPage.items[0].content).toBe('Site inspection completed successfully.');
   });
 });

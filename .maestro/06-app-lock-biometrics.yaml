@@ -1,0 +1,13 @@
+appId: com.sciploffice
+---
+- launchApp
+# Put app in background and restore to trigger inactivity lock
+- stopApp
+- launchApp
+- assertVisible: "Application Locked"
+- assertVisible: "Enter 4-digit Security PIN"
+- tapOn: "1"
+- tapOn: "2"
+- tapOn: "3"
+- tapOn: "4"
+- assertVisible: "Executive Workspace"

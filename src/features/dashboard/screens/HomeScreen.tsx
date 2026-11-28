@@ -8,16 +8,16 @@ import { KpiStrip, KpiItem } from '@/design-system/components/KpiStrip';
 import { SectionHeader } from '@/design-system/components/SectionHeader';
 import { HorizontalCardList } from '@/design-system/components/HorizontalCardList';
 import { Avatar } from '@/design-system/components/Avatar';
+import { ErrorState } from '@/design-system/components/ErrorState';
 import { QuickActionCard } from '../components/QuickActionCard';
 import { DailySummaryRow } from '../components/DailySummaryRow';
 import { DivisionCard } from '../components/DivisionCard';
 import { TaskCard } from '@/features/tasks/components/TaskCard';
-import { useQuery } from '@tanstack/react-query';
-import { apiClient } from '@/core/api/client';
-import { queryKeys } from '@/core/query/keys';
+import { useDashboardHomeQuery } from '../hooks/useDashboard';
 import { useSessionStore } from '@/engines/session/session.service';
 import { TaskItem, DivisionItem, EmployeeItem } from '@/contracts/models';
 import { useNotificationStore } from '@/engines/notifications/notification.service';
+import { usePreferencesStore } from '@/engines/preferences/preferences.service';
 
 export interface HomeScreenProps {
   onNavigateAssign: () => void;
@@ -41,15 +41,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenVoiceModal,
 }) => {
   const { theme, radius } = useAppTheme();
-  const { activeWorkspaceId, user } = useSessionStore();
+  const { user, capabilities } = useSessionStore();
   const { unreadCount } = useNotificationStore();
+  const { homeSectionOrder } = usePreferencesStore();
   const [period, setPeriod] = useState<PeriodPreset>('today');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const { data: homeData, isLoading, refetch } = useQuery<any>({
-    queryKey: queryKeys.home(activeWorkspaceId),
-    queryFn: () => apiClient.get('/dashboard/home'),
-  });
+  const { data: homeData, isLoading, isError, error, refetch } = useDashboardHomeQuery(period);
 
   if (!homeData && isLoading) {
     return (
@@ -61,7 +59,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     );
   }
 
-  const kpis = homeData?.taskKpis || {
+  if (isError && !homeData) {
+    return (
+      <DashboardLayout refreshing={isLoading} onRefresh={refetch}>
+        <ErrorState
+          title="Unable to load dashboard"
+          message={error instanceof Error ? error.message : 'Backend connection failed.'}
+          onRetry={refetch}
+        />
+      </DashboardLayout>
+    );
+  }
+
+  const kpis = homeData?.taskSummary || {
     total: 0,
     open: 0,
     closed: 0,
@@ -70,7 +80,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     completionPercentage: 0,
   };
 
-  const attKpis = homeData?.attendanceKpis || {
+  const attKpis = homeData?.attendanceSummary || {
     present: 0,
     late: 0,
     absent: 0,
@@ -89,8 +99,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   ];
 
   const divisions: DivisionItem[] = homeData?.divisions || [];
-  const priorityTasks: TaskItem[] = homeData?.priorityTasks || [];
-  const recentEmployees: EmployeeItem[] = homeData?.recentEmployees || [];
+  const priorityTasks: TaskItem[] = homeData?.needsAttention || [];
+  const recentEmployees: EmployeeItem[] = homeData?.people || [];
+  const isExecutiveAssigner = capabilities.includes('tasks.assign_bulk');
 
   return (
     <DashboardLayout refreshing={isLoading} onRefresh={refetch}>
@@ -137,10 +148,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         onMicPress={onOpenVoiceModal ? onOpenVoiceModal : () => {}}
         onAssignPress={onNavigateAssign}
         onMyTasksPress={() =>
-          onNavigateTasks(activeWorkspaceId === 'ws_md' ? 'assignedByMe' : 'assignedToMe')
+          onNavigateTasks(isExecutiveAssigner ? 'assignedByMe' : 'assignedToMe')
         }
-        myTasksLabel={activeWorkspaceId === 'ws_md' ? 'Assigned by me' : 'Assigned to me'}
-        myTasksCount={homeData?.dailySummary?.myActions || 3}
+        myTasksLabel={isExecutiveAssigner ? 'Assigned by me' : 'Assigned to me'}
+        myTasksCount={homeData?.dailySummary?.myActions ?? 0}
       />
 
       {/* 3. Compact Period Selector */}
@@ -156,121 +167,138 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       />
       <KpiStrip items={taskKpiItems} />
 
-      {/* 5. Daily summary cards (Assigned today, Due today, My actions) */}
-      {homeData?.dailySummary && (
-        <DailySummaryRow
-          summary={homeData.dailySummary}
-          onActionPress={onNavigateTasks}
-        />
-      )}
+      {/* 5. Dynamically ordered secondary sections according to user preferences */}
+      {homeSectionOrder.map((sectionKey) => {
+        switch (sectionKey) {
+          case 'dailySummary':
+            return homeData?.dailySummary ? (
+              <DailySummaryRow
+                key="dailySummary"
+                summary={homeData.dailySummary}
+                onActionPress={() => onNavigateTasks()}
+              />
+            ) : null;
 
-      {/* 6. Compact Attendance Overview Slot */}
-      <SectionHeader
-        title="Today's Attendance"
-        actionLabel="Details"
-        onAction={onNavigateAttendance}
-      />
-      <Pressable
-        style={({ pressed }) => [
-          styles.attendanceCard,
-          {
-            backgroundColor: theme.surface,
-            borderColor: theme.border,
-            borderRadius: radius.md,
-            opacity: pressed ? 0.8 : 1,
-          },
-        ]}
-        onPress={onNavigateAttendance}
-      >
-        <View style={styles.attRow}>
-          <View style={styles.attCol}>
-            <AppText variant="metricSmall" color={theme.success} weight="700">
-              {attKpis.present}
-            </AppText>
-            <AppText variant="caption" tone="muted">Present</AppText>
-          </View>
-          <View style={styles.attCol}>
-            <AppText variant="metricSmall" color={theme.warning} weight="700">
-              {attKpis.late}
-            </AppText>
-            <AppText variant="caption" tone="muted">Late</AppText>
-          </View>
-          <View style={styles.attCol}>
-            <AppText variant="metricSmall" color={theme.danger} weight="700">
-              {attKpis.absent}
-            </AppText>
-            <AppText variant="caption" tone="muted">Absent</AppText>
-          </View>
-          <View style={styles.attCol}>
-            <AppText variant="metricSmall" color={theme.info} weight="700">
-              {attKpis.leave}
-            </AppText>
-            <AppText variant="caption" tone="muted">On Leave</AppText>
-          </View>
-        </View>
-      </Pressable>
+          case 'attendance':
+            return (
+              <React.Fragment key="attendance">
+                <SectionHeader
+                  title="Today's Attendance"
+                  actionLabel="Details"
+                  onAction={onNavigateAttendance}
+                />
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.attendanceCard,
+                    {
+                      backgroundColor: theme.surface,
+                      borderColor: theme.border,
+                      borderRadius: radius.md,
+                      opacity: pressed ? 0.8 : 1,
+                    },
+                  ]}
+                  onPress={onNavigateAttendance}
+                >
+                  <View style={styles.attRow}>
+                    <View style={styles.attCol}>
+                      <AppText variant="metricSmall" color={theme.success} weight="700">
+                        {attKpis.present}
+                      </AppText>
+                      <AppText variant="caption" tone="muted">Present</AppText>
+                    </View>
+                    <View style={styles.attCol}>
+                      <AppText variant="metricSmall" color={theme.warning} weight="700">
+                        {attKpis.late}
+                      </AppText>
+                      <AppText variant="caption" tone="muted">Late</AppText>
+                    </View>
+                    <View style={styles.attCol}>
+                      <AppText variant="metricSmall" color={theme.danger} weight="700">
+                        {attKpis.absent}
+                      </AppText>
+                      <AppText variant="caption" tone="muted">Absent</AppText>
+                    </View>
+                    <View style={styles.attCol}>
+                      <AppText variant="metricSmall" color={theme.info} weight="700">
+                        {attKpis.leave}
+                      </AppText>
+                      <AppText variant="caption" tone="muted">On Leave</AppText>
+                    </View>
+                  </View>
+                </Pressable>
+              </React.Fragment>
+            );
 
-      {/* 7. Priority tasks preview */}
-      {priorityTasks.length > 0 && (
-        <>
-          <SectionHeader
-            title="Needs Attention"
-            count={priorityTasks.length}
-            actionLabel="View all"
-            onAction={onNavigateTasks}
-          />
-          {priorityTasks.map((t) => (
-            <TaskCard key={t.id} task={t} onPress={() => onSelectTask(t.id)} />
-          ))}
-        </>
-      )}
+          case 'needsAttention':
+            return priorityTasks.length > 0 ? (
+              <React.Fragment key="needsAttention">
+                <SectionHeader
+                  title="Needs Attention"
+                  count={priorityTasks.length}
+                  actionLabel="View all"
+                  onAction={() => onNavigateTasks()}
+                />
+                {priorityTasks.map((t) => (
+                  <TaskCard key={t.id} task={t} onPress={() => onSelectTask(t.id)} />
+                ))}
+              </React.Fragment>
+            ) : null;
 
-      {/* 8. Divisions Catalogue (large product-like cards with limited previews) */}
-      <SectionHeader
-        title="Divisions"
-        count={divisions.length}
-        actionLabel="View all"
-        onAction={() => divisions[0] && onSelectDivision(divisions[0].id)}
-      />
-      <HorizontalCardList
-        data={divisions}
-        keyExtractor={(item) => item.id}
-        renderItem={(item) => (
-          <DivisionCard division={item} onPress={() => onSelectDivision(item.id)} />
-        )}
-      />
+          case 'divisions':
+            return (
+              <React.Fragment key="divisions">
+                <SectionHeader
+                  title="Divisions"
+                  count={divisions.length}
+                  actionLabel="View all"
+                  onAction={() => divisions[0] && onSelectDivision(divisions[0].id)}
+                />
+                <HorizontalCardList
+                  data={divisions}
+                  keyExtractor={(item) => item.id}
+                  renderItem={(item) => (
+                    <DivisionCard division={item} onPress={() => onSelectDivision(item.id)} />
+                  )}
+                />
+              </React.Fragment>
+            );
 
-      {/* 9. Key People / Employees Horizontal Rail */}
-      {recentEmployees.length > 0 && (
-        <>
-          <SectionHeader title="Key Personnel" count={recentEmployees.length} />
-          <HorizontalCardList
-            data={recentEmployees}
-            keyExtractor={(item) => item.id}
-            renderItem={(item) => (
-              <Pressable
-                style={[
-                  styles.personCard,
-                  {
-                    backgroundColor: theme.surface,
-                    borderColor: theme.border,
-                    borderRadius: radius.md,
-                  },
-                ]}
-                onPress={() => onSelectEmployee && onSelectEmployee(item.id)}
-              >
-                <Avatar name={item.name} size={42} />
-                <AppText variant="captionMedium" weight="700" numberOfLines={1}>
-                  {item.name}
-                </AppText>
-                <AppText variant="caption" tone="muted" numberOfLines={1}>
-                  {item.designation}
-                </AppText>
-              </Pressable>
-            )}
-          />
-        </>
-      )}
+          case 'peopleRail':
+            return recentEmployees.length > 0 ? (
+              <React.Fragment key="peopleRail">
+                <SectionHeader title="Key Personnel" count={recentEmployees.length} />
+                <HorizontalCardList
+                  data={recentEmployees}
+                  keyExtractor={(item) => item.id}
+                  renderItem={(item) => (
+                    <Pressable
+                      style={[
+                        styles.personCard,
+                        {
+                          backgroundColor: theme.surface,
+                          borderColor: theme.border,
+                          borderRadius: radius.md,
+                        },
+                      ]}
+                      onPress={() => onSelectEmployee && onSelectEmployee(item.id)}
+                    >
+                      <Avatar name={item.name} size={42} />
+                      <AppText variant="captionMedium" weight="700" numberOfLines={1}>
+                        {item.name}
+                      </AppText>
+                      <AppText variant="caption" tone="muted" numberOfLines={1}>
+                        {item.designation}
+                      </AppText>
+                    </Pressable>
+                  )}
+                />
+              </React.Fragment>
+            ) : null;
+
+          default:
+            return null;
+        }
+      })}
     </DashboardLayout>
   );
 };

@@ -432,7 +432,7 @@ export const initialMockTasks: TaskItem[] = [
     dueAtUtc: new Date(Date.now() + 16 * 3600 * 1000).toISOString(),
     assignedAtUtc: new Date(Date.now() - 96 * 3600 * 1000).toISOString(),
     estimatedDurationMinutes: 60,
-    allowedActions: ['qaPass', 'qaFail'],
+    allowedActions: ['passQA', 'failQA'],
     attachmentsCount: 1,
     commentsCount: 1,
     rowVersion: 'AAAAAAAF80=',
@@ -489,7 +489,7 @@ export const mockNotifications: NotificationItem[] = [
     createdAtUtc: new Date(Date.now() - 90 * 60 * 1000).toISOString(),
     isRead: false,
     actionable: true,
-    allowedActions: ['qaPass', 'qaFail'],
+    allowedActions: ['passQA', 'failQA'],
   },
   {
     id: 'notif_3',

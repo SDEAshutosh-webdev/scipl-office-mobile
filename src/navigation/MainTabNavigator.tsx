@@ -3,15 +3,18 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MainTabParamList } from './navigation.types';
 import { HomeNavigator } from './HomeNavigator';
 import { TaskNavigator } from './TaskNavigator';
+import { PeopleNavigator } from './PeopleNavigator';
 import { ProfileNavigator } from './ProfileNavigator';
 import { AttendanceScreen } from '@/features/attendance/screens/AttendanceScreen';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppIcon } from '@/design-system/primitives/AppIcon';
+import { useSessionStore } from '@/engines/session/session.service';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
 export const MainTabNavigator: React.FC = () => {
   const { theme } = useAppTheme();
+  const canReadEmployees = useSessionStore((s) => s.can('employees.read'));
 
   return (
     <Tab.Navigator
@@ -49,6 +52,16 @@ export const MainTabNavigator: React.FC = () => {
           tabBarIcon: ({ color, size }) => <AppIcon name="CheckSquare" color={color} size={size} />,
         }}
       />
+      {canReadEmployees && (
+        <Tab.Screen
+          name="PeopleTab"
+          component={PeopleNavigator}
+          options={{
+            tabBarLabel: 'People',
+            tabBarIcon: ({ color, size }) => <AppIcon name="Users" color={color} size={size} />,
+          }}
+        />
+      )}
       <Tab.Screen
         name="AttendanceTab"
         component={AttendanceScreen}

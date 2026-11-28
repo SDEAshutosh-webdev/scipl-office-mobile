@@ -13,12 +13,9 @@ import { FormVoiceRecorder } from '@/design-system/forms/FormVoiceRecorder';
 import { FormFooter } from '@/design-system/forms/FormFooter';
 import { FormError } from '@/design-system/forms/FormError';
 import { AttachmentItem } from '@/design-system/components/AttachmentList';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/core/api/client';
-import { queryKeys } from '@/core/query/keys';
-import { useSessionStore } from '@/engines/session/session.service';
-import { mockEmployees } from '@/core/api/mockFixtures';
-import { TaskItem, TaskPriority } from '@/contracts/models';
+import { useEmployeesQuery } from '@/features/employees/hooks/useEmployees';
+import { useCreateTaskMutation } from '../hooks/useTasks';
+import { TaskPriority } from '@/contracts/models';
 
 export interface AssignTaskScreenProps {
   initialRecipientId?: string;
@@ -36,11 +33,11 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
   onSwitchToRecurring,
 }) => {
   const { theme } = useAppTheme();
-  const queryClient = useQueryClient();
-  const { activeWorkspaceId } = useSessionStore();
+  const { data: employees = [] } = useEmployeesQuery();
+  const createTaskMutation = useCreateTaskMutation();
 
   // Form states
-  const [recipientId, setRecipientId] = useState(initialRecipientId || 'emp_101');
+  const [recipientId, setRecipientId] = useState(initialRecipientId || '');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('Normal');
@@ -54,39 +51,39 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   // Recipient options
-  const employeeOptions: SearchSelectOption[] = mockEmployees.map((e) => ({
+  const employeeOptions: SearchSelectOption[] = employees.map((e) => ({
     id: e.id,
     title: e.name,
     subtitle: `${e.designation} · ${e.teamName || e.divisionName}`,
   }));
 
-  const assignMutation = useMutation({
-    mutationFn: () => {
+  const assignMutation = {
+    isPending: createTaskMutation.isPending,
+    mutate: () => {
       const dueAtUtc = new Date(`${dueDate}T18:00:00Z`).toISOString();
-      return apiClient.post<TaskItem>('/tasks', {
-        title: title.trim(),
-        description: description.trim(),
-        priority,
-        dueAtUtc,
-        estimatedDurationMinutes: parseInt(duration, 10) || 60,
-        attachmentIds: files.map((f) => f.id),
-        recipient: {
-          employeeId: recipientId,
+      createTaskMutation.mutate(
+        {
+          title: title.trim(),
+          description: description.trim(),
+          priority,
+          dueAtUtc,
+          estimatedDurationMinutes: parseInt(duration, 10) || 60,
+          attachmentIds: files.map((f) => f.id),
+          recipient: {
+            employeeId: recipientId,
+          },
         },
-      });
+        {
+          onSuccess: ({ result: createdTask }) => {
+            onSuccess(createdTask.id);
+          },
+          onError: (err: any) => {
+            setError(err.message || 'Failed to assign task');
+          },
+        }
+      );
     },
-    onSuccess: (createdTask) => {
-      // Invalidate server queries
-      queryClient.invalidateQueries({ queryKey: queryKeys.tasks(activeWorkspaceId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard(activeWorkspaceId) });
-
-      // Direct return to previous screen with created taskId for toast
-      onSuccess(createdTask.id);
-    },
-    onError: (err: any) => {
-      setError(err.message || 'Failed to assign task');
-    },
-  });
+  };
 
   const handleSubmit = () => {
     if (!title.trim()) {

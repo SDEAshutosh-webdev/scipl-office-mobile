@@ -36,10 +36,19 @@ export const linkingConfig: LinkingOptions<RootStackParamList> = {
               Attendance: 'attendance',
             },
           },
+          PeopleTab: {
+            screens: {
+              EmployeeDirectory: 'people',
+              EmployeeDetail: 'people/:employeeId',
+              TeamDetail: 'teams/:teamId',
+            },
+          },
           ProfileTab: {
             screens: {
               ProfileSettings: 'profile',
               ComponentPlayground: 'playground',
+              AdminMatrix: 'admin/matrix',
+              AuditLog: 'admin/audit',
             },
           },
         },

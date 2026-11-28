@@ -1,0 +1,13 @@
+appId: com.sciploffice
+---
+- launchApp
+- assertVisible: "Executive Workspace"
+- assertVisible: "Total"
+- assertVisible: "Open"
+- assertVisible: "Closed"
+- assertVisible: "Hold"
+- assertVisible: "Reopen"
+- assertVisible: "Done %"
+- assertVisible: "Daily Summaries"
+- assertVisible: "Attendance"
+- assertVisible: "Divisions"
