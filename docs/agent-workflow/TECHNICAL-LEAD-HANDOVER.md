@@ -269,3 +269,17 @@ Product owner will provide ZIP at Phase 6. Do not assume its contents, implement
 - **Checkpoint 5 Verification:** `npm run typecheck` (exit 0), `npm run lint` (exit 0), `npm test` (exit 0, 28/28 suites, 173/173 tests, `diagnostics/phase4-complete-jest.log`), Metro production bundle (`diagnostics/phase4-complete-release.bundle`, exit 0), `.\gradlew.bat assembleDebug assembleRelease` (exit 0, `diagnostics/phase4-complete-gradle.log`), `HA2392P0` release APK install + `RECORD_AUDIO`/`CAMERA`/`POST_NOTIFICATIONS` grant + `MainActivity` launch (`PID 16769`, `diagnostics/phase4-complete-device.txt`).
 - **Blocked / Pending:** Live interactive Android mic/camera/push/SQLite flows; iOS Xcode build/device verification (Windows host); physical biometric & haptic release gates (`TB330XUP` lacks hardware).
 - **Next Proposed Action:** Consolidated Technical Lead review of `PHASE-04-COMPLETE-REVIEW-PACK.zip` before beginning Phase 5.
+
+
+### Progress Entry — 2026-11-30 (Unified Workspace Architecture Assessment)
+- **Task / Scope:** Analysis & planning only (no source, schema, or dependency modifications). Audited 29 workspace-dependent files in `src/` against baseline commit `9035296` (Phase 5 accepted: 184 tests / 29 suites, Android Debug/Release builds).
+- **Deliverable:** [UNIFIED-WORKSPACE-ARCHITECTURE-REVIEW.zip](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/UNIFIED-WORKSPACE-ARCHITECTURE-REVIEW.zip) containing `CURRENT-WORKSPACE-DEPENDENCY-AUDIT.md`, `UNIFIED-WORKSPACE-ARCHITECTURE.md`, `ROLE-AND-SCOPE-AUTHORIZATION-MODEL.md`, `ENGINE-IMPACT-MATRIX.md`, `API-CONTRACT-IMPACT.md`, `OFFLINE-DATA-MIGRATION-PLAN.md`, `IMPLEMENTATION-PLAN.md`, `REGRESSION-TEST-PLAN.md`, `RISK-AND-ROLLBACK-PLAN.md`, `ADR-UNIFIED-WORKSPACE.md`, and `SOURCE-EXCERPTS.md`.
+- **Recommendation:** Option B (Incremental Adaptation) — unify around `organisationId` + `ScopedRoleAssignment[]` + UI-only contextual filters, and resolve Phase 5 carry-forward findings `P5-F01` (fail-closed attachment cleanup), `P5-F02` (unified post-auth recovery), and `P5-F03` (offline retry timers & `pendingCount`) as mandatory Phase 6 acceptance criteria.
+- **Next Proposed Action:** Technical Lead review of `UNIFIED-WORKSPACE-ARCHITECTURE-REVIEW.zip` and Claude design package before authorizing Phase 6 implementation.
+
+### Phase 6 Progress Entry
+- **Date:** 2026-11-30
+- **Scope:** Checkpoints 6.0–6.8 (Unified Workspace Architecture, Scoped Capabilities, SQLite v4 Non-Destructive Migration, Phase 5 Carry-Forward Fixes P5-F01/P5-F02/P5-F03, Dashboard Filter Store, Regression Suite).
+- **Changed Files:** `src/core/auth/authorization.ts`, `src/features/dashboard/stores/dashboardFilter.store.ts`, `src/engines/session/session.service.ts`, `src/engines/offline/offline.migrations.ts`, `src/engines/attachments/attachment.service.ts`, `src/engines/sync/sync.service.ts`, `src/features/dashboard/screens/HomeScreen.tsx`, `tests/unit/offline.test.ts`, `tests/unit/phase6-unified-workspace.test.ts`.
+- **Checks:** `npm run typecheck` (PASS, exit 0), `npm run lint` (PASS, exit 0), `npm test -- --no-coverage` (PASS, 30/30 suites, 190/190 tests), `.\gradlew.bat assembleDebug assembleRelease` (PASS, exit 0).
+- **Next Action:** Technical Lead review of `PHASE-06-COMPLETE-REVIEW-PACK.zip` and joint approval of `docs/contracts/PHASE-06A-API-CONTRACT-DECISIONS.md`.

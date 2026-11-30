@@ -1,5 +1,11 @@
 import { create } from 'zustand';
 import { Workspace } from '@/contracts/models';
+import {
+  ScopeType,
+  ScopedRoleAssignment,
+  OrganisationalMemberships,
+  hasScopedCapability,
+} from '@/core/auth/authorization';
 import { apiClient } from '@/core/api/client';
 import { appConfig } from '@/core/config';
 import { queryClient } from '@/core/query/client';
@@ -30,6 +36,12 @@ interface SessionState {
   lockInstanceId: number;
   isRestoring: boolean;
   activeWorkspaceId: string;
+  accountId: string;
+  employeeId: string;
+  organisationId: string;
+  permissionGeneration: number;
+  roleAssignments: ScopedRoleAssignment[];
+  memberships: OrganisationalMemberships | null;
   user: UserSession | null;
   workspaces: Workspace[];
   capabilities: string[];
@@ -41,7 +53,8 @@ interface SessionState {
   setAppLockEnabled: (enabled: boolean) => Promise<void>;
   lockApp: () => void;
   signOut: () => Promise<void>;
-  can: (capability: string) => boolean;
+  bumpPermissionGeneration: () => void;
+  can: (capability: string, scopeType?: ScopeType, scopeId?: string) => boolean;
 }
 
 // Single-flight refresh and restore mutexes to prevent duplicate concurrent operations
@@ -178,6 +191,12 @@ export const useSessionStore = create<SessionState>((set, get) => {
     lockInstanceId: 0,
     isRestoring: false,
     activeWorkspaceId: '1',
+    accountId: appConfig.useMockApi ? 'emp_1' : '',
+    employeeId: appConfig.useMockApi ? 'emp_1' : '',
+    organisationId: '1',
+    permissionGeneration: 0,
+    roleAssignments: [],
+    memberships: null,
     user: appConfig.useMockApi
       ? {
         userId: 'emp_1',
@@ -360,9 +379,17 @@ export const useSessionStore = create<SessionState>((set, get) => {
                 },
                 workspaces: data.workspaces,
                 activeWorkspaceId: data.activeWorkspaceId,
+                accountId: data.user.userId,
+                employeeId: data.user.userId,
+                organisationId: data.activeWorkspaceId || '1',
                 capabilities: currentWs ? currentWs.capabilities : [],
                 isRestoring: false,
               });
+              // P5-F02: Run unified post-auth offline/sync recovery in mock mode too
+              if (gen === sessionGeneration) {
+                await offlineService.initialize().catch(() => undefined);
+                await useSyncStore.getState().restoreFromOfflineDb(data.user.userId, data.activeWorkspaceId).catch(() => undefined);
+              }
               return true;
             }
 
@@ -673,9 +700,16 @@ export const useSessionStore = create<SessionState>((set, get) => {
       });
     },
 
-    can: (capability: string) => {
-      const { capabilities } = get();
-      return capabilities.includes(capability);
+    bumpPermissionGeneration: () => {
+      set((state) => ({ permissionGeneration: state.permissionGeneration + 1 }));
+    },
+
+    can: (capability: string, scopeType?: ScopeType, scopeId?: string) => {
+      const state = get();
+      if (state.roleAssignments.length > 0) {
+        return hasScopedCapability(state.roleAssignments, capability, scopeType, scopeId);
+      }
+      return state.capabilities.includes(capability);
     },
   };
 });

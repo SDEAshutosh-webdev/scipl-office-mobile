@@ -113,7 +113,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     }));
     set({
       outbox: items,
-      pendingCount: items.filter((i) => i.status === 'Pending').length,
+      pendingCount: items.filter((i) => i.status === 'Pending' || i.status === 'Failed').length,
     });
   },
 
@@ -275,7 +275,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
               const remaining = state.outbox.filter((i) => i.id !== item.id);
               return {
                 outbox: remaining,
-                pendingCount: remaining.filter((i) => i.status === 'Pending').length,
+                pendingCount: remaining.filter((i) => i.status === 'Pending' || i.status === 'Failed').length,
               };
             });
 
@@ -313,7 +313,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
                 );
                 return {
                   outbox: updated,
-                  pendingCount: updated.filter((i) => i.status === 'Pending').length,
+                  pendingCount: updated.filter((i) => i.status === 'Pending' || i.status === 'Failed').length,
                 };
               });
             }

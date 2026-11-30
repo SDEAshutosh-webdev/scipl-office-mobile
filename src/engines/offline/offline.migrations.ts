@@ -91,4 +91,28 @@ export const OFFLINE_MIGRATIONS: OfflineMigration[] = [
       },
     ],
   },
+  {
+    version: 4,
+    name: 'add_unified_organisation_scope_columns',
+    statements: [
+      {
+        sql: `ALTER TABLE local_drafts ADD COLUMN organisation_id TEXT;`,
+      },
+      {
+        sql: `ALTER TABLE local_drafts ADD COLUMN scope_type TEXT;`,
+      },
+      {
+        sql: `ALTER TABLE local_drafts ADD COLUMN scope_id TEXT;`,
+      },
+      {
+        sql: `ALTER TABLE outbox_operations ADD COLUMN organisation_id TEXT;`,
+      },
+      {
+        sql: `ALTER TABLE outbox_operations ADD COLUMN scope_type TEXT;`,
+      },
+      {
+        sql: `ALTER TABLE outbox_operations ADD COLUMN scope_id TEXT;`,
+      },
+    ],
+  },
 ];

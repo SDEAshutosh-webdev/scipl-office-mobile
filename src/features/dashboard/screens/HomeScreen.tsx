@@ -14,6 +14,7 @@ import { DailySummaryRow } from '../components/DailySummaryRow';
 import { DivisionCard } from '../components/DivisionCard';
 import { TaskCard } from '@/features/tasks/components/TaskCard';
 import { useDashboardHomeQuery } from '../hooks/useDashboard';
+import { useDashboardFilterStore } from '../stores/dashboardFilter.store';
 import { useSessionStore } from '@/engines/session/session.service';
 import { TaskItem, DivisionItem, EmployeeItem } from '@/contracts/models';
 import { useNotificationStore } from '@/engines/notifications/notification.service';
@@ -46,10 +47,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const { unreadCount } = useNotificationStore();
   const { homeSectionOrder } = usePreferencesStore();
   const { toggleRecording } = useVoiceRecording();
-  const [period, setPeriod] = useState<PeriodPreset>('today');
+  const { period, setPeriod } = useDashboardFilterStore();
   const [searchQuery, setSearchQuery] = useState('');
 
-  const { data: homeData, isLoading, isError, error, refetch } = useDashboardHomeQuery(period);
+  const { data: homeData, isLoading, isError, error, refetch } = useDashboardHomeQuery(period as PeriodPreset);
 
   if (!homeData && isLoading) {
     return (
@@ -158,7 +159,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {/* 3. Compact Period Selector */}
       <View style={styles.periodRow}>
-        <PeriodSelector selected={period} onSelect={setPeriod} />
+        <PeriodSelector selected={period as PeriodPreset} onSelect={setPeriod} />
       </View>
 
       {/* 4. Clearly labelled Tasks section header + Single-row 6 KPI sequence */}

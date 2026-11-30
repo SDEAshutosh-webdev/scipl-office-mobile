@@ -513,7 +513,13 @@ class AttachmentService {
   public async cleanupAbandonedFiles(): Promise<void> {
     await this.retryPendingDeletions();
     const { offlineService } = require('@/engines/offline/offline.service');
-    const durableUris: string[] = await offlineService.getAllDurableProtectedUris();
+    // P5-F01: Fail closed when durable SQLite storage is unavailable; never treat DB failure as empty protected set.
+    let durableUris: string[];
+    try {
+      durableUris = await offlineService.getAllDurableProtectedUris();
+    } catch {
+      return;
+    }
     const protectedSet = new Set<string>([...this.getProtectedUris(), ...durableUris]);
     await attachmentAdapter.cleanupAbandonedFiles(Array.from(protectedSet));
   }
