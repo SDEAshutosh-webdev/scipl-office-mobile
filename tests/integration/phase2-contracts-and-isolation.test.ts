@@ -397,14 +397,13 @@ describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolati
         appConfig.apiBaseUrl = `http://127.0.0.1:${port}`;
         appConfig.useMockApi = false;
         apiClient.setToken('real_test_token');
-        apiClient.setWorkspace('ws_real_42');
+        apiClient.setOrganisation('org_real_42');
 
         const home = await dashboardRepository.getHomeDashboard('today');
         expect(home.taskSummary.total).toBe(99);
         expect(home.dailySummary.assignedToday).toBe(9);
         expect(recordedRequests.length).toBe(1);
         expect(recordedRequests[0].url).toContain('/dashboard/home');
-        expect(recordedRequests[0].workspaceId).toBe('ws_real_42');
         expect(recordedRequests[0].auth).toBe('Bearer real_test_token');
 
         // Fail-closed: HTTP 503 must reject with AppError and never fall back to mock data

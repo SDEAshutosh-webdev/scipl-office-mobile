@@ -58,3 +58,8 @@
   - `cd android; .\gradlew.bat assembleDebug assembleRelease`: PASS (exit 0)
   - iOS build / physical device verification: BLOCKED (Windows host)
 - **Evidence:** `docs/audits/PHASE-06-IMPLEMENTATION-REPORT.md`, `docs/contracts/PHASE-06A-API-CONTRACT-DECISIONS.md`, `PHASE-06-COMPLETE-REVIEW-PACK.zip`
+
+## Phase 6 Unified Architecture Finalisation
+- **Status:** COMPLETE (Pending Technical Lead Review)
+- **Changes:** Removed `x-workspace-id` header in `src/core/api/client.ts` in favour of `x-organisation-id`, added unified `/me` profile endpoint in mock transport, and updated `tests/integration/phase2-contracts-and-isolation.test.ts`.
+- **Verification:** `npm run typecheck` (PASS, exit 0), `npm run lint` (PASS, exit 0), `npm test -- --no-coverage` (PASS, 30/30 suites, 195/195 tests).

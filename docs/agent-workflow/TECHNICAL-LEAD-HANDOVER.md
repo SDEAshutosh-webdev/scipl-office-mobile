@@ -283,3 +283,8 @@ Product owner will provide ZIP at Phase 6. Do not assume its contents, implement
 - **Changed Files:** `src/core/auth/authorization.ts`, `src/features/dashboard/stores/dashboardFilter.store.ts`, `src/engines/session/session.service.ts`, `src/engines/offline/offline.migrations.ts`, `src/engines/attachments/attachment.service.ts`, `src/engines/sync/sync.service.ts`, `src/features/dashboard/screens/HomeScreen.tsx`, `tests/unit/offline.test.ts`, `tests/unit/phase6-unified-workspace.test.ts`.
 - **Checks:** `npm run typecheck` (PASS, exit 0), `npm run lint` (PASS, exit 0), `npm test -- --no-coverage` (PASS, 30/30 suites, 190/190 tests), `.\gradlew.bat assembleDebug assembleRelease` (PASS, exit 0).
 - **Next Action:** Technical Lead review of `PHASE-06-COMPLETE-REVIEW-PACK.zip` and joint approval of `docs/contracts/PHASE-06A-API-CONTRACT-DECISIONS.md`.
+
+### Phase 6 Unified Architecture Finalisation
+- **Date:** 2026-11-30
+- **Scope:** Unified session architecture finalisation (single account, employee identity, organisation context; `x-organisation-id` header; `/me` unified profile; separated `hasAnyCapability` vs `canAccessResource`).
+- **Next Action:** Joint API contract approval with backend developer (`docs/contracts/PHASE-06A-API-CONTRACT-DECISIONS.md`) and Phase 6 Technical Lead sign-off.

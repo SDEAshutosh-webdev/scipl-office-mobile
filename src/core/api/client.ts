@@ -9,6 +9,7 @@ class ApiClient {
   private instance: AxiosInstance;
   private token: string | null = null;
   private workspaceId: string = '1';
+  private organisationId: string = '';
   private activeUserId: string | undefined = undefined;
   private workspaceAbortControllers: Map<string, Set<AbortController>> = new Map();
   private unauthorizedHandler: (() => Promise<string | null>) | null = null;
@@ -40,6 +41,10 @@ class ApiClient {
 
   public getWorkspaceId(): string {
     return this.workspaceId;
+  }
+
+  public setOrganisation(organisationId: string) {
+    this.organisationId = organisationId;
   }
 
   public setWorkspace(workspaceId: string) {
@@ -96,7 +101,9 @@ class ApiClient {
       if (this.token) {
         config.headers.Authorization = `Bearer ${this.token}`;
       }
-      config.headers['x-workspace-id'] = this.workspaceId;
+      if (this.organisationId) {
+        config.headers['x-organisation-id'] = this.organisationId;
+      }
       config.headers['x-correlation-id'] = `cor_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
       return config;
     });
@@ -356,6 +363,21 @@ class ApiClient {
         config?.params?.cursor,
         config?.params?.pageSize ?? config?.params?.limit
       ) as unknown as T;
+    }
+
+    if (url === '/me') {
+      return {
+        accountId: this.activeUserId,
+        employeeId: `emp-${this.activeUserId}`,
+        organisationId: this.organisationId || 'org-scipl',
+        roleAssignments: [],
+        memberships: {
+          organisationId: this.organisationId || 'org-scipl',
+          divisionIds: ['div-1'],
+          teamIds: ['team-1'],
+          projectIds: ['proj-1'],
+        },
+      } as unknown as T;
     }
 
     if (url === '/me/workspaces') {
