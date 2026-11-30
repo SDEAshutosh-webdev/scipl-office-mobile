@@ -13,6 +13,7 @@ class ApiClient {
   private activeUserId: string | undefined = undefined;
   private workspaceAbortControllers: Map<string, Set<AbortController>> = new Map();
   private unauthorizedHandler: (() => Promise<string | null>) | null = null;
+  private mockIssuedTokens: Map<string, { accountId: string; expiresAtMs: number }> = new Map();
 
   constructor() {
     this.instance = axios.create({
@@ -381,17 +382,51 @@ class ApiClient {
       const { getMockProfileForIdentity } = require('@/core/auth/mockProfiles.dev') as typeof import('@/core/auth/mockProfiles.dev');
       const headers = (config?.headers as Record<string, string> | undefined) ?? {};
       const authHeader = headers.Authorization || headers.authorization || '';
-      const tokenMatch = authHeader.match(/^Bearer\s+mock_jwt_token_([^_]+)_/);
-      const tokenAccountId = tokenMatch ? tokenMatch[1] : null;
-      const requestedIdentity = headers['x-mock-identity'] ?? this.activeUserId;
-      if (tokenAccountId && requestedIdentity && tokenAccountId !== requestedIdentity) {
+      const rawToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : (this.token ?? '');
+      if (!rawToken) {
+        throw new AppError({
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Missing mock authentication token',
+        });
+      }
+
+      const issued = this.mockIssuedTokens.get(rawToken);
+      let resolvedAccountId: string | null = null;
+      if (issued) {
+        if (issued.expiresAtMs <= Date.now()) {
+          this.mockIssuedTokens.delete(rawToken);
+          throw new AppError({
+            title: 'Unauthorized',
+            status: 401,
+            detail: 'Mock authentication token expired',
+          });
+        }
+        resolvedAccountId = issued.accountId;
+      } else if (this.token && rawToken === this.token) {
+        // Restored session token from secureStorage across process restart
+        const tokenMatch = rawToken.match(/^mock_jwt_token_([^_]+)_/);
+        resolvedAccountId = tokenMatch ? tokenMatch[1] : (this.activeUserId ?? null);
+      }
+
+      if (!resolvedAccountId) {
+        throw new AppError({
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Invalid or unissued mock authentication token',
+        });
+      }
+
+      const requestedIdentity = headers['x-mock-identity'];
+      if (requestedIdentity && requestedIdentity !== resolvedAccountId) {
         throw new AppError({
           title: 'Forbidden',
           status: 403,
           detail: 'Mock token ownership mismatch',
         });
       }
-      const profile = getMockProfileForIdentity(tokenAccountId ?? requestedIdentity);
+
+      const profile = getMockProfileForIdentity(resolvedAccountId);
       if (!profile) {
         throw new AppError({
           title: 'Unauthorized',
@@ -463,11 +498,16 @@ class ApiClient {
         });
       }
 
-      this.activeUserId = profile.accountId;
+      const accessToken = `mock_jwt_token_${profile.accountId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const refreshToken = `mock_refresh_token_${profile.accountId}_${Date.now()}`;
+      this.mockIssuedTokens.set(accessToken, {
+        accountId: profile.accountId,
+        expiresAtMs: Date.now() + 3600 * 1000,
+      });
 
       return {
-        accessToken: `mock_jwt_token_${profile.accountId}_${Date.now()}`,
-        refreshToken: `mock_refresh_token_${profile.accountId}_${Date.now()}`,
+        accessToken,
+        refreshToken,
         expiresInSeconds: 3600,
         workspaceSelectionRequired: false,
         user: {

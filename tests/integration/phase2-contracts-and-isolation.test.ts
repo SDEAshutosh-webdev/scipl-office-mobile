@@ -110,7 +110,7 @@ describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolati
         });
         expect(tokenRes.user.id).toBe(p.expectedId);
 
-        const profile: any = await apiClient.get('/me');
+        const profile: any = await authRepository.fetchProfileWithToken(tokenRes.accessToken);
         expect(profile.employeeId).toBe(p.expectedId);
         await useSessionStore.getState().activateSession(
           {
@@ -133,7 +133,7 @@ describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolati
         phone: '+919820000001',
         otp: '123456',
       });
-      const profile: any = await apiClient.get('/me');
+      const profile: any = await authRepository.fetchProfileWithToken(tokenRes.accessToken);
       await useSessionStore.getState().activateSession(
         {
           accessToken: tokenRes.accessToken,
@@ -157,7 +157,7 @@ describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolati
         phone: '+919820000001',
         otp: '123456',
       });
-      const profile: any = await apiClient.get('/me');
+      const profile: any = await authRepository.fetchProfileWithToken(tokenRes.accessToken);
       await useSessionStore.getState().activateSession(
         {
           accessToken: tokenRes.accessToken,
