@@ -1,5 +1,10 @@
 import { mockTransport } from '@/core/api/mockTransport';
-import { useNotificationStore } from '@/engines/notifications/notification.service';
+import {
+  useNotificationStore,
+  notificationEngine,
+} from '@/engines/notifications/notification.service';
+import { notificationAdapter } from '@/native/adapters/notification.adapter';
+import { useSessionStore } from '@/engines/session/session.service';
 
 describe('Notifications System and Actionable Approvals', () => {
   beforeEach(() => {
@@ -37,5 +42,92 @@ describe('Notifications System and Actionable Approvals', () => {
     const result = mockTransport.markAllNotificationsAsRead();
     expect(result.count).toBeGreaterThanOrEqual(0);
     expect(mockTransport.getUnreadNotificationCount()).toBe(0);
+  });
+
+  it('enforces native permission, safe deep-link parsing, capability auth, deduplication, and device registration', async () => {
+    jest.restoreAllMocks();
+    notificationEngine.resetForSessionChange();
+
+    // 1. Safe deep-link parsing rejects traversal and untrusted schemes
+    expect(notificationEngine.parseSafeDeepLink('https://evil.test/tasks/1').valid).toBe(false);
+    expect(notificationEngine.parseSafeDeepLink('javascript:alert(1)').valid).toBe(false);
+    expect(notificationEngine.parseSafeDeepLink('sciploffice://tasks/../etc').valid).toBe(false);
+    expect(notificationEngine.parseSafeDeepLink('sciploffice://tasks/tsk_101')).toEqual({
+      valid: true,
+      target: { route: 'TaskDetail', params: { taskId: 'tsk_101' } },
+    });
+
+    // 2. Unauthenticated or locked session blocks deep-link navigation
+    await useSessionStore.getState().signOut();
+    expect(
+      notificationEngine.resolveAuthorizedNavigation('sciploffice://tasks/tsk_101', '1').valid
+    ).toBe(false);
+
+    await useSessionStore.getState().setUserSession(
+      {
+        userId: 'emp_not_1',
+        name: 'Notif User',
+        phone: '+919000000190',
+        accessToken: 'tok_n',
+        refreshToken: 'rt_n',
+      },
+      [
+        {
+          workspaceId: '1',
+          roleCode: 'EMP',
+          roleLabel: 'Employee',
+          scopeKind: 'Division',
+          permissionVersion: '1',
+          capabilities: ['tasks.read'],
+          dashboardWidgets: [],
+        },
+      ]
+    );
+
+    useSessionStore.getState().lockApp();
+    expect(
+      notificationEngine.resolveAuthorizedNavigation('sciploffice://tasks/tsk_101', '1').valid
+    ).toBe(false);
+    useSessionStore.setState({ isLocked: false });
+
+    // 3. Deduplication & workspace isolation on incoming push
+    const first = notificationEngine.handleIncomingNotification(
+      {
+        id: 'push_1',
+        workspaceId: '1',
+        title: 'Task Assigned',
+        deepLink: 'sciploffice://tasks/tsk_101',
+      },
+      'tapped'
+    );
+    expect(first.accepted).toBe(true);
+    expect(first.navigationTarget).toEqual({ route: 'TaskDetail', params: { taskId: 'tsk_101' } });
+
+    const dup = notificationEngine.handleIncomingNotification(
+      { id: 'push_1', workspaceId: '1', title: 'Task Assigned' },
+      'foreground'
+    );
+    expect(dup.accepted).toBe(false);
+
+    const wrongWs = notificationEngine.handleIncomingNotification(
+      { id: 'push_2', workspaceId: '2', title: 'Other WS' },
+      'background'
+    );
+    expect(wrongWs.accepted).toBe(false);
+
+    // 4. Native permission + typed device registration + cleanup on signOut
+    jest.spyOn(notificationAdapter, 'getPermissionStatus').mockResolvedValue('granted');
+    const unregisterMock = jest.fn().mockResolvedValue(undefined);
+    notificationEngine.setRegistrationProvider({
+      registerDevice: jest.fn().mockResolvedValue({
+        deviceToken: 'dev_tok_1',
+        registeredAtUtc: new Date().toISOString(),
+      }),
+      unregisterDevice: unregisterMock,
+    });
+    expect(await notificationEngine.registerDeviceIfAuthorized()).toBe('dev_tok_1');
+    await useSessionStore.getState().signOut();
+    expect(unregisterMock).toHaveBeenCalledWith('dev_tok_1');
+    notificationEngine.setRegistrationProvider(null);
   });
 });

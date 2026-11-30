@@ -19,6 +19,7 @@ class MainApplication : Application(), ReactApplication {
           add(VoicePackage())
           add(AttachmentPackage())
           add(OfflineDbPackage())
+          add(NotificationPackage())
         },
     )
   }

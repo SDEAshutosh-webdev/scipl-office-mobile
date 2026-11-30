@@ -6,7 +6,7 @@ import { queryClient } from '@/core/query/client';
 import { secureStorage, isSyntheticMockToken } from '@/core/storage/secureStorage';
 import { biometricAdapter } from '@/native/adapters/biometric.adapter';
 import { attachmentService } from '../attachments/attachment.service';
-import { useNotificationStore } from '../notifications/notification.service';
+import { useNotificationStore, notificationEngine } from '../notifications/notification.service';
 import { realtimeService } from '../realtime/realtime.service';
 import { useSyncStore } from '../sync/sync.service';
 import { useFeedbackStore } from '../feedback/feedback.service';
@@ -143,6 +143,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
     attachmentService.clear();
     useSyncStore.getState().clearOutbox();
     useNotificationStore.getState().setUnreadCount(0);
+    notificationEngine.resetForSessionChange();
     useFeedbackStore.getState().resetOnSessionChange();
     void voiceService.cancelAndCleanupOnLifecycleBoundary();
 
@@ -437,6 +438,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
     queryClient.clear();
     apiClient.setWorkspace(workspaceId);
     realtimeService.connect(workspaceId);
+    notificationEngine.resetForSessionChange();
     attachmentService.clear();
 
     const currentUser = get().user;
