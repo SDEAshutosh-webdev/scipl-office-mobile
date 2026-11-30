@@ -63,7 +63,7 @@ function clearRetryTimer(): void {
 }
 
 function scheduleNextRetry(
-  scope: AuthenticatedScope,
+  scope: SessionScopeSnapshot,
   outbox: OutboxItem[],
   isOnline: boolean,
   isSyncing: boolean,

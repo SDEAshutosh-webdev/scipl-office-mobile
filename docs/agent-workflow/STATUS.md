@@ -75,7 +75,7 @@
   - **B (SQLite Migration):** Aligned `OFFLINE_SCHEMA_VERSION = 4`, added `(account_id, organisation_id)` indexes, and added `tests/unit/sqlite-migration.test.ts` (idempotency & rollback).
   - **C (Durable Attachment Protection):** `cleanupAbandonedFiles` now queries `getAllDurableProtectedUris()` before `retryPendingDeletions()` and fails closed on DB unavailability.
   - **D (Offline Recovery & Sync):** Verified recovery, bounded backoff, and native engine lifecycles (`sync.test.ts`, `offline.test.ts`, `voice.test.ts`, `realtime.test.ts`, `engines.test.ts`).
-  - **E (Combined Verification):** `npm run lint` (PASS, exit 0), Metro production bundle (`diagnostics/phase6-engine-release.bundle`, PASS, exit 0), Jest (31/32 suites passing, 197/198 tests; `secure-storage.test.ts` has 1 real-mode `restoreSession` test failing), Android `.\gradlew.bat assembleDebug assembleRelease` (PASS, exit 0, 52s), `HA2392P0` release APK install (`Success`) & cold launch (`Status: ok`, `TotalTime: 947ms`), iOS build (BLOCKED: Windows host).
+  - **E (Combined Verification):** `npm run typecheck` (PASS, exit 0), `npm run lint` (PASS, exit 0, 0 errors, 0 warnings), Jest (`npm test -- --no-coverage`: PASS, **32/32 suites, 199/199 tests**, exit 0), Metro production bundle (`diagnostics/phase6-accept-release.bundle`, PASS, exit 0), Android `.\gradlew.bat assembleDebug assembleRelease` (PASS, exit 0, 57s), `HA2392P0` release APK install & cold launch (`Status: ok`, `TotalTime: 947ms`), iOS build (BLOCKED: Windows host).
 - **Commit:** Pending push to `main`
 - **Checks:**
   - `npx tsc --noEmit` (`src/`): PASS (0 errors in `src/`)
