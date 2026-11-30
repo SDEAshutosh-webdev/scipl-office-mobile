@@ -108,6 +108,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
       return false;
     }
     apiClient.setToken(null);
+    apiClient.setOrganisation(null);
     apiClient.setActiveUserId(undefined);
     apiClient.cancelWorkspaceRequests();
     realtimeService.disconnect();
@@ -651,8 +652,14 @@ export const useSessionStore = create<SessionState>((set, get) => {
     replaceProfile: async (profile: UnifiedUserProfile) => {
       const validated = validateUnifiedUserProfile(profile);
       const state = get();
-      if (!state.isAuthenticated || !state.user || state.accountId !== validated.accountId) {
-        throw new Error('Cannot replace profile for an unauthenticated or mismatched account.');
+      if (
+        !state.isAuthenticated ||
+        !state.user ||
+        state.accountId !== validated.accountId ||
+        state.employeeId !== validated.employeeId ||
+        state.organisationId !== validated.organisationId
+      ) {
+        throw new Error('Cannot replace profile for an unauthenticated or mismatched identity.');
       }
 
       const nextCapabilities = Array.isArray(validated.effectiveCapabilities)

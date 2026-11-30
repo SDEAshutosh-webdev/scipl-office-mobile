@@ -44,7 +44,7 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
         res.end(
           JSON.stringify({
             accountId: 'acc_101',
-            employeeId: 'emp-101',
+            employeeId: 'emp_101',
             organisationId: 'org-scipl',
             roleAssignments: [
               {

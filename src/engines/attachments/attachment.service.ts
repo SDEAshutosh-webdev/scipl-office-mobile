@@ -162,16 +162,45 @@ class AttachmentService {
     return Array.from(this.activeReferences.keys());
   }
 
-  private async retryPendingDeletions(): Promise<void> {
+  private async getDurableProtectedSet(): Promise<Set<string> | null> {
+    try {
+      const { offlineService } = require('@/engines/offline/offline.service');
+      const durableUris: string[] = await offlineService.getAllDurableProtectedUris();
+      return new Set<string>(durableUris);
+    } catch {
+      // Fail closed when durable SQLite storage is unavailable or query fails
+      return null;
+    }
+  }
+
+  private async safeDeleteFile(uri: string, preloadedDurableSet?: Set<string>): Promise<boolean> {
+    if (this.isFileReferenced(uri)) {
+      return false;
+    }
+    const durableSet = preloadedDurableSet ?? (await this.getDurableProtectedSet());
+    if (!durableSet) {
+      // Fail closed: cannot verify durable safety
+      return false;
+    }
+    if (durableSet.has(uri) || this.isFileReferenced(uri)) {
+      return false;
+    }
+    await attachmentAdapter.deletePrivateFile(uri);
+    this.pendingFailedDeletions.delete(uri);
+    return true;
+  }
+
+  private async retryPendingDeletions(preloadedDurableSet?: Set<string>): Promise<void> {
     if (this.pendingFailedDeletions.size === 0) return;
+    const durableSet = preloadedDurableSet ?? (await this.getDurableProtectedSet());
+    if (!durableSet) {
+      // Fail closed when durable storage cannot be queried
+      return;
+    }
     const targets = Array.from(this.pendingFailedDeletions);
     for (const uri of targets) {
-      if (this.isFileReferenced(uri)) {
-        continue;
-      }
       try {
-        await attachmentAdapter.deletePrivateFile(uri);
-        this.pendingFailedDeletions.delete(uri);
+        await this.safeDeleteFile(uri, durableSet);
       } catch {
         // Keep in pendingFailedDeletions for next retry
       }
@@ -333,8 +362,7 @@ class AttachmentService {
       return;
     }
     try {
-      await attachmentAdapter.deletePrivateFile(cached.localUri);
-      this.pendingFailedDeletions.delete(cached.localUri);
+      await this.safeDeleteFile(cached.localUri);
     } catch (err) {
       this.pendingFailedDeletions.add(cached.localUri);
       throw err;
@@ -511,16 +539,12 @@ class AttachmentService {
   }
 
   public async cleanupAbandonedFiles(): Promise<void> {
-    const { offlineService } = require('@/engines/offline/offline.service');
-    // P5-F01: Fail closed when durable SQLite storage is unavailable; never treat DB failure as empty protected set.
-    let durableUris: string[];
-    try {
-      durableUris = await offlineService.getAllDurableProtectedUris();
-    } catch {
+    const durableSet = await this.getDurableProtectedSet();
+    if (!durableSet) {
       return;
     }
-    await this.retryPendingDeletions();
-    const protectedSet = new Set<string>([...this.getProtectedUris(), ...durableUris]);
+    await this.retryPendingDeletions(durableSet);
+    const protectedSet = new Set<string>([...this.getProtectedUris(), ...durableSet]);
     await attachmentAdapter.cleanupAbandonedFiles(Array.from(protectedSet));
   }
 

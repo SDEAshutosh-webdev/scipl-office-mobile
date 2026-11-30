@@ -98,11 +98,19 @@ class ApiClient {
   private setupInterceptors() {
     this.instance.interceptors.request.use((config) => {
       config.baseURL = appConfig.apiBaseUrl;
-      if (this.token) {
-        config.headers.Authorization = `Bearer ${this.token}`;
+      const hasExplicitAuth = Boolean(config.headers?.Authorization || config.headers?.authorization);
+      if (hasExplicitAuth) {
+        (config as AxiosRequestConfig & { _skipRefresh?: boolean })._skipRefresh = true;
+      } else {
+        if (this.token) {
+          config.headers.Authorization = `Bearer ${this.token}`;
+        }
+        if (this.organisationId) {
+          config.headers['x-organisation-id'] = this.organisationId;
+        }
       }
-      if (this.organisationId) {
-        config.headers['x-organisation-id'] = this.organisationId;
+      if (!appConfig.useMockApi && config.headers?.['x-mock-identity']) {
+        delete config.headers['x-mock-identity'];
       }
       config.headers['x-correlation-id'] = `cor_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
       return config;
@@ -111,7 +119,7 @@ class ApiClient {
     this.instance.interceptors.response.use(
       (response) => response,
       async (error) => {
-        const originalRequest = error.config as (AxiosRequestConfig & { _retry?: boolean }) | undefined;
+        const originalRequest = error.config as (AxiosRequestConfig & { _retry?: boolean; _skipRefresh?: boolean }) | undefined;
         const status = error.response?.status;
         const url = originalRequest?.url || '';
 
@@ -119,6 +127,7 @@ class ApiClient {
           status === 401 &&
           originalRequest &&
           !originalRequest._retry &&
+          !originalRequest._skipRefresh &&
           !url.includes('/auth/refresh') &&
           !url.includes('/auth/otp') &&
           this.unauthorizedHandler
