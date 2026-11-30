@@ -1,0 +1,81 @@
+import { SqlStatement } from '@/native/adapters/offlineDb.adapter';
+
+export interface OfflineMigration {
+  version: number;
+  name: string;
+  statements: SqlStatement[];
+}
+
+export const OFFLINE_SCHEMA_VERSION = 2;
+
+export const OFFLINE_MIGRATIONS: OfflineMigration[] = [
+  {
+    version: 1,
+    name: 'init_offline_drafts_and_outbox',
+    statements: [
+      {
+        sql: `CREATE TABLE IF NOT EXISTS schema_migrations (
+          version INTEGER PRIMARY KEY,
+          name TEXT NOT NULL,
+          applied_at_utc TEXT NOT NULL
+        );`,
+      },
+      {
+        sql: `CREATE TABLE IF NOT EXISTS local_drafts (
+          id TEXT PRIMARY KEY,
+          account_id TEXT NOT NULL,
+          workspace_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          attachment_uris_json TEXT NOT NULL,
+          updated_at_utc TEXT NOT NULL
+        );`,
+      },
+      {
+        sql: `CREATE INDEX IF NOT EXISTS idx_local_drafts_scope
+          ON local_drafts (account_id, workspace_id, updated_at_utc);`,
+      },
+      {
+        sql: `CREATE TABLE IF NOT EXISTS outbox_operations (
+          id TEXT PRIMARY KEY,
+          idempotency_key TEXT NOT NULL UNIQUE,
+          account_id TEXT NOT NULL,
+          workspace_id TEXT NOT NULL,
+          endpoint TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          headers_json TEXT,
+          attachment_uris_json TEXT NOT NULL,
+          status TEXT NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          next_retry_at_ms INTEGER NOT NULL DEFAULT 0,
+          created_at_utc TEXT NOT NULL,
+          error_message TEXT
+        );`,
+      },
+      {
+        sql: `CREATE INDEX IF NOT EXISTS idx_outbox_scope_status
+          ON outbox_operations (account_id, workspace_id, status, next_retry_at_ms);`,
+      },
+    ],
+  },
+  {
+    version: 2,
+    name: 'add_offline_file_refs_table',
+    statements: [
+      {
+        sql: `CREATE TABLE IF NOT EXISTS offline_file_refs (
+          owner_ref TEXT NOT NULL,
+          uri TEXT NOT NULL,
+          account_id TEXT NOT NULL,
+          workspace_id TEXT NOT NULL,
+          created_at_utc TEXT NOT NULL,
+          PRIMARY KEY (owner_ref, uri)
+        );`,
+      },
+      {
+        sql: `CREATE INDEX IF NOT EXISTS idx_offline_file_refs_scope
+          ON offline_file_refs (account_id, workspace_id);`,
+      },
+    ],
+  },
+];

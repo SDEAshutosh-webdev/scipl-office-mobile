@@ -1,13 +1,17 @@
-export type OutboxStatus = 'Pending' | 'Syncing' | 'Failed' | 'Conflict';
+export type OutboxStatus = 'Pending' | 'Syncing' | 'Failed' | 'Conflict' | 'DeadLetter';
 
 export interface OutboxItem {
   id: string;
   idempotencyKey: string;
+  accountId?: string;
   workspaceId: string;
   endpoint: string;
   payload: any;
+  headers?: Record<string, string>;
+  attachmentUris?: string[];
   status: OutboxStatus;
   attempts: number;
+  nextRetryAtMs?: number;
   createdAtUtc: string;
   errorMessage?: string;
 }
@@ -15,10 +19,19 @@ export interface OutboxItem {
 export interface SyncState {
   isOnline: boolean;
   isSyncing: boolean;
+  backendReplayApproved: boolean;
   outbox: OutboxItem[];
   pendingCount: number;
-  enqueueMutation: (endpoint: string, payload: any, workspaceId: string) => Promise<OutboxItem>;
+  setBackendReplayApproved: (approved: boolean) => void;
+  enqueueMutation: (
+    endpoint: string,
+    payload: any,
+    workspaceId: string,
+    headers?: Record<string, string>,
+    attachmentUris?: string[]
+  ) => Promise<OutboxItem>;
   drainOutbox: () => Promise<{ succeeded: number; failed: number }>;
+  restoreFromOfflineDb: (accountId: string, workspaceId: string) => Promise<void>;
   setOnlineStatus: (online: boolean) => void;
   clearOutbox: () => void;
 }

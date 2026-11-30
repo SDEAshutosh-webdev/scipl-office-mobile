@@ -1,37 +1,99 @@
 import { create } from 'zustand';
 import { OutboxItem, SyncState } from './sync.types';
 import { apiClient } from '@/core/api/client';
+import { appConfig } from '@/core/config';
 import { queryClient } from '@/core/query/client';
 import { queryKeys } from '@/core/query/keys';
 import { useFeedbackStore } from '../feedback/feedback.service';
+import { computeBackoffDelayMs, offlineService } from '../offline/offline.service';
+
+function getActiveAccountId(): string {
+  const { useSessionStore } = require('@/engines/session/session.service');
+  return useSessionStore.getState().user?.userId || 'anonymous';
+}
 
 export const useSyncStore = create<SyncState>((set, get) => ({
   isOnline: true,
   isSyncing: false,
+  backendReplayApproved: false,
   outbox: [],
   pendingCount: 0,
+
+  setBackendReplayApproved: (approved: boolean) => {
+    set({ backendReplayApproved: approved });
+  },
 
   setOnlineStatus: (online: boolean) => {
     set({ isOnline: online });
     if (online && get().pendingCount > 0 && !get().isSyncing) {
-      get().drainOutbox();
+      void get().drainOutbox();
     }
   },
 
-  enqueueMutation: async (endpoint: string, payload: any, workspaceId: string) => {
+  restoreFromOfflineDb: async (accountId: string, workspaceId: string) => {
+    const recovered = await offlineService.recoverScopeAfterRestart(accountId, workspaceId);
+    const items: OutboxItem[] = recovered.map((r) => ({
+      id: r.id,
+      idempotencyKey: r.idempotencyKey,
+      accountId: r.accountId,
+      workspaceId: r.workspaceId,
+      endpoint: r.endpoint,
+      payload: r.payload,
+      headers: r.headers,
+      attachmentUris: r.attachmentUris,
+      status: r.status,
+      attempts: r.attempts,
+      nextRetryAtMs: r.nextRetryAtMs,
+      createdAtUtc: r.createdAtUtc,
+      errorMessage: r.errorMessage,
+    }));
+    set({
+      outbox: items,
+      pendingCount: items.filter((i) => i.status === 'Pending').length,
+    });
+  },
+
+  enqueueMutation: async (
+    endpoint: string,
+    payload: any,
+    workspaceId: string,
+    headers?: Record<string, string>,
+    attachmentUris: string[] = []
+  ) => {
+    const accountId = getActiveAccountId();
     const id = `mut_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const idempotencyKey = `idemp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const createdAtUtc = new Date().toISOString();
 
     const newItem: OutboxItem = {
       id,
       idempotencyKey,
+      accountId,
       workspaceId,
       endpoint,
       payload,
+      ...(headers ? { headers } : {}),
+      attachmentUris,
       status: 'Pending',
       attempts: 0,
-      createdAtUtc: new Date().toISOString(),
+      nextRetryAtMs: 0,
+      createdAtUtc,
     };
+
+    await offlineService.persistOutboxItem({
+      id,
+      idempotencyKey,
+      accountId,
+      workspaceId,
+      endpoint,
+      payload: (payload ?? {}) as Record<string, unknown>,
+      headers,
+      attachmentUris,
+      status: 'Pending',
+      attempts: 0,
+      nextRetryAtMs: 0,
+      createdAtUtc,
+    });
 
     const updated = [...get().outbox, newItem];
     set({
@@ -39,10 +101,9 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       pendingCount: updated.filter((i) => i.status === 'Pending').length,
     });
 
-    // If online, immediately attempt to drain outbox
     if (get().isOnline && !get().isSyncing) {
       setTimeout(() => {
-        get().drainOutbox();
+        void get().drainOutbox();
       }, 50);
     }
 
@@ -50,15 +111,22 @@ export const useSyncStore = create<SyncState>((set, get) => ({
   },
 
   drainOutbox: async () => {
-    const { isSyncing, isOnline, outbox } = get();
+    const { isSyncing, isOnline, outbox, backendReplayApproved } = get();
     if (isSyncing || !isOnline) {
       return { succeeded: 0, failed: 0 };
     }
+    // Never automatically replay production mutations against an unavailable/unapproved backend
+    if (!appConfig.useMockApi && !backendReplayApproved) {
+      return { succeeded: 0, failed: 0 };
+    }
 
+    const nowMs = Date.now();
+    const activeWorkspace = apiClient.getWorkspaceId();
     const pending = outbox.filter(
       (i) =>
         (i.status === 'Pending' || i.status === 'Failed') &&
-        i.workspaceId === apiClient.getWorkspaceId()
+        i.workspaceId === activeWorkspace &&
+        (i.nextRetryAtMs ?? 0) <= nowMs
     );
     if (pending.length === 0) {
       return { succeeded: 0, failed: 0 };
@@ -72,29 +140,30 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       if (apiClient.getWorkspaceId() !== item.workspaceId) {
         continue;
       }
+      const nextAttempt = item.attempts + 1;
       try {
-        // Mark as syncing
         set((state) => ({
           outbox: state.outbox.map((i) =>
-            i.id === item.id ? { ...i, status: 'Syncing', attempts: i.attempts + 1 } : i
+            i.id === item.id ? { ...i, status: 'Syncing', attempts: nextAttempt } : i
           ),
         }));
+        await offlineService.updateOutboxStatus(item.id, 'Syncing', nextAttempt, 0);
 
-        // Execute mutation against central apiClient with idempotency key
         await apiClient.post(item.endpoint, item.payload, {
           headers: {
-            'x-idempotency-key': item.idempotencyKey,
+            ...(item.headers || {}),
+            'Idempotency-Key': item.idempotencyKey,
             'x-workspace-id': item.workspaceId,
           },
         });
 
-        // Invalidate affected queries only if still in the same workspace
         if (apiClient.getWorkspaceId() === item.workspaceId) {
           queryClient.invalidateQueries({ queryKey: queryKeys.tasks(item.workspaceId) });
           queryClient.invalidateQueries({ queryKey: queryKeys.home(item.workspaceId) });
         }
 
-        // Remove item on commit
+        await offlineService.removeOutboxItem(item.id, item.attachmentUris ?? []);
+
         set((state) => {
           const remaining = state.outbox.filter((i) => i.id !== item.id);
           return {
@@ -106,14 +175,34 @@ export const useSyncStore = create<SyncState>((set, get) => ({
         succeeded++;
       } catch (err: any) {
         failed++;
-        const isConflict = err.status === 409 || err.status === 412;
+        const isConflict = err?.status === 409 || err?.status === 412;
+        const maxAttempts = offlineService.getMaxRetryAttempts();
+        const nextStatus = isConflict
+          ? 'Conflict'
+          : nextAttempt >= maxAttempts
+            ? 'DeadLetter'
+            : 'Failed';
+        const nextRetryAtMs =
+          nextStatus === 'Failed' ? Date.now() + computeBackoffDelayMs(nextAttempt) : 0;
+        const errMsg = err?.message || 'Network sync error';
+
+        await offlineService.updateOutboxStatus(
+          item.id,
+          nextStatus,
+          nextAttempt,
+          nextRetryAtMs,
+          errMsg
+        );
+
         set((state) => ({
           outbox: state.outbox.map((i) =>
             i.id === item.id
               ? {
                   ...i,
-                  status: isConflict ? 'Conflict' : 'Failed',
-                  errorMessage: err.message || 'Network sync error',
+                  status: nextStatus,
+                  attempts: nextAttempt,
+                  nextRetryAtMs,
+                  errorMessage: errMsg,
                 }
               : i
           ),
@@ -139,6 +228,11 @@ export const useSyncStore = create<SyncState>((set, get) => ({
 
 export const syncService = {
   drainQueue: () => useSyncStore.getState().drainOutbox(),
-  enqueue: (endpoint: string, payload: any, workspaceId: string) =>
-    useSyncStore.getState().enqueueMutation(endpoint, payload, workspaceId),
+  enqueue: (
+    endpoint: string,
+    payload: any,
+    workspaceId: string,
+    headers?: Record<string, string>,
+    attachmentUris?: string[]
+  ) => useSyncStore.getState().enqueueMutation(endpoint, payload, workspaceId, headers, attachmentUris),
 };
