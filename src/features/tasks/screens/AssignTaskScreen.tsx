@@ -13,6 +13,7 @@ import { FormVoiceRecorder } from '@/design-system/forms/FormVoiceRecorder';
 import { FormFooter } from '@/design-system/forms/FormFooter';
 import { FormError } from '@/design-system/forms/FormError';
 import { AttachmentItem } from '@/design-system/components/AttachmentList';
+import { attachmentService } from '@/engines/attachments/attachment.service';
 import { useEmployeesQuery } from '@/features/employees/hooks/useEmployees';
 import { useCreateTaskMutation } from '../hooks/useTasks';
 import { TaskPriority } from '@/contracts/models';
@@ -215,7 +216,12 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
       <FormAttachmentPicker
         files={files}
         onAddFile={(newF) => setFiles((prev) => [...prev, newF])}
-        onRemoveFile={(id) => setFiles((prev) => prev.filter((f) => f.id !== id))}
+        onRemoveFile={(id) => {
+          setFiles((prev) => prev.filter((f) => f.id !== id));
+          void attachmentService.removeAttachment(id).catch(() => undefined);
+        }}
+        onPickDocument={() => attachmentService.pickDocumentForCurrentSession()}
+        onCapturePhoto={() => attachmentService.capturePhotoForCurrentSession()}
       />
     </FormLayout>
   );

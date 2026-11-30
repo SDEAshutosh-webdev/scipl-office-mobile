@@ -18,7 +18,7 @@ describe('Section 9 Dedicated Engines Tests', () => {
       expect(disallowedMime.reason).toContain('not permitted');
     });
 
-    it('creates upload session and uploads chunks', async () => {
+    it('creates upload session and executes typed upload provider', async () => {
       const session = attachmentService.createUploadSession({
         name: 'site_inspection.pdf',
         sizeBytes: 2 * 1024 * 1024,
@@ -27,47 +27,88 @@ describe('Section 9 Dedicated Engines Tests', () => {
 
       expect(session.chunksTotal).toBe(2);
       expect(session.status).toBe('pending');
+      expect(session.file.remoteUrl).toBeUndefined();
 
-      const updated = await attachmentService.uploadChunk(session.sessionId, 0);
-      expect(updated.chunksUploaded).toBe(1);
-      expect(updated.progressPercentage).toBe(50);
-
-      const completed = await attachmentService.uploadChunk(session.sessionId, 1);
+      const completed = await attachmentService.executeUploadWithProvider(session.sessionId, {
+        uploadAttachment: async (_s, onProgress) => {
+          onProgress?.(50);
+          onProgress?.(100);
+          return {
+            remoteUrl: 'https://api.example.test/attachments/1',
+            scanStatus: 'Ready',
+          };
+        },
+      });
       expect(completed.status).toBe('completed');
+      expect(completed.progressPercentage).toBe(100);
       expect(completed.file.scanStatus).toBe('Ready');
-      expect(completed.file.remoteUrl).toBeDefined();
+      expect(completed.file.remoteUrl).toBe('https://api.example.test/attachments/1');
     });
   });
 
   describe('Voice Service', () => {
-    it('handles recording state transitions', () => {
-      const session = voiceService.startRecording();
-      expect(session.state).toBe('recording');
+    it('handles genuine async recording and playback state transitions', async () => {
+      const { voiceAdapter } = require('@/native/adapters/voice.adapter');
+      const { useSessionStore } = require('@/engines/session/session.service');
+      const { audioAdapter } = require('@/native/adapters/audio.adapter');
 
-      const paused = voiceService.pauseRecording();
-      expect(paused.state).toBe('paused');
+      jest.spyOn(audioAdapter, 'stopAll').mockResolvedValue(undefined);
+      jest.spyOn(voiceAdapter, 'isHardwareAvailable').mockResolvedValue(true);
+      jest.spyOn(voiceAdapter, 'requestPermission').mockResolvedValue('granted');
+      jest.spyOn(voiceAdapter, 'startRecording').mockResolvedValue({
+        uri: 'file:///private/voice_notes/rec_eng.m4a',
+        mimeType: 'audio/mp4',
+      });
+      jest.spyOn(voiceAdapter, 'stopRecording').mockResolvedValue({
+        uri: 'file:///private/voice_notes/rec_eng.m4a',
+        durationMs: 1500,
+        sizeBytes: 12000,
+        mimeType: 'audio/mp4',
+      });
+      jest.spyOn(voiceAdapter, 'startPlayback').mockResolvedValue({ durationMs: 1500 });
+      jest.spyOn(voiceAdapter, 'stopPlayback').mockResolvedValue(undefined);
 
-      const resumed = voiceService.resumeRecording();
-      expect(resumed.state).toBe('recording');
+      await useSessionStore.getState().setUserSession(
+        {
+          userId: 'emp_eng',
+          name: 'Engine User',
+          phone: '+919000000150',
+          accessToken: 'tok_eng',
+          refreshToken: 'rt_eng',
+        },
+        [
+          {
+            workspaceId: '1',
+            roleCode: 'MD',
+            roleLabel: 'MD',
+            scopeKind: 'Global',
+            permissionVersion: '1',
+            capabilities: ['tasks.read'],
+            dashboardWidgets: [],
+          },
+        ]
+      );
 
-      const stopped = voiceService.stopRecording();
-      expect(stopped.state).toBe('stopped');
-      expect(stopped.uri).toBeDefined();
-    });
-
-    it('coordinates audio playback state', () => {
       let currentPlaying = false;
       const unsubscribe = voiceService.subscribePlayback((state) => {
         currentPlaying = state.isPlaying;
       });
 
-      voiceService.playAudio('track_101', 5000);
+      const session = await voiceService.requestAndStartRecording();
+      expect(session.state).toBe('recording');
+
+      const recorded = await voiceService.stopRecordingAsync();
+      expect(recorded.state).toBe('recorded');
+      expect(recorded.uri).toBe('file:///private/voice_notes/rec_eng.m4a');
+
+      await voiceService.playRecordingAsync();
       expect(currentPlaying).toBe(true);
 
-      voiceService.stopAudio();
+      await voiceService.stopPlaybackAsync();
       expect(currentPlaying).toBe(false);
 
       unsubscribe();
+      await voiceService.cancelAndCleanupOnLifecycleBoundary();
     });
   });
 

@@ -2,34 +2,305 @@ import {
   FileMetadata,
   UploadSession,
   ALLOWED_MIME_TYPES,
+  ALLOWED_EXTENSIONS,
   MAX_FILE_SIZE_BYTES,
   AttachmentScanStatus,
+  AttachmentOwnershipScope,
+  AttachmentPreviewKind,
+  IAttachmentUploadProvider,
 } from './attachment.types';
+import { attachmentAdapter } from '@/native/adapters/attachment.adapter';
+
+function getCurrentScope(): AttachmentOwnershipScope | null {
+  const { useSessionStore } = require('@/engines/session/session.service');
+  const s = useSessionStore.getState();
+  if (!s.isAuthenticated || !s.user || !s.activeWorkspaceId || s.isLocked) {
+    return null;
+  }
+  return {
+    accountId: s.user.userId,
+    workspaceId: s.activeWorkspaceId,
+  };
+}
+
+function getPreviewInfo(mimeType: string): { previewKind: AttachmentPreviewKind; isPreviewable: boolean } {
+  const lower = mimeType.toLowerCase();
+  if (lower.startsWith('image/')) return { previewKind: 'image', isPreviewable: true };
+  if (lower === 'application/pdf') return { previewKind: 'pdf', isPreviewable: true };
+  if (lower.startsWith('audio/')) return { previewKind: 'audio', isPreviewable: true };
+  return { previewKind: 'document', isPreviewable: false };
+}
 
 class AttachmentService {
   private cache: Map<string, FileMetadata> = new Map();
   private uploadSessions: Map<string, UploadSession> = new Map();
+  private activeReferences: Map<string, Set<string>> = new Map(); // uri -> Set<ownerRef>
+  private pendingFailedDeletions: Set<string> = new Set();
+  private operationGeneration = 0;
 
-  public validateFile(_name: string, sizeBytes: number, mimeType: string): { valid: boolean; reason?: string } {
+  public sanitizeFilename(rawName: string): string {
+    const base = rawName
+      .split('/')
+      .pop()!
+      .split('\\')
+      .pop()!
+      .replace(/[\x00-\x1f\x7f]/g, '_')
+      .replace(/\.\.+/g, '_')
+      .replace(/[^a-zA-Z0-9._ -]/g, '_')
+      .trim();
+    return base.length > 0 ? base.slice(0, 120) : 'attachment';
+  }
+
+  public validateFile(
+    name: string,
+    sizeBytes: number,
+    mimeType: string,
+    magicHex?: string
+  ): { valid: boolean; reason?: string; sanitizedName: string; extension: string } {
+    const sanitizedName = this.sanitizeFilename(name);
+    const ext = sanitizedName.includes('.')
+      ? sanitizedName.split('.').pop()!.toLowerCase()
+      : '';
+
+    if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) {
+      return {
+        valid: false,
+        reason: 'File is empty or unreadable.',
+        sanitizedName,
+        extension: ext,
+      };
+    }
+
     if (sizeBytes > MAX_FILE_SIZE_BYTES) {
       return {
         valid: false,
         reason: `File size exceeds 25MB limit (${(sizeBytes / (1024 * 1024)).toFixed(1)}MB)`,
+        sanitizedName,
+        extension: ext,
       };
     }
 
-    const isAllowed = ALLOWED_MIME_TYPES.some(
-      (type) => type.toLowerCase() === mimeType.toLowerCase()
-    );
-
-    if (!isAllowed) {
+    const normalizedMime = mimeType.toLowerCase();
+    const isAllowedMime = ALLOWED_MIME_TYPES.some((type) => type.toLowerCase() === normalizedMime);
+    if (!isAllowedMime) {
       return {
         valid: false,
         reason: `MIME type "${mimeType}" is not permitted for upload`,
+        sanitizedName,
+        extension: ext,
       };
     }
 
-    return { valid: true };
+    const expectedExts = ALLOWED_EXTENSIONS[normalizedMime];
+    if (expectedExts && ext && !expectedExts.includes(ext)) {
+      return {
+        valid: false,
+        reason: `File extension ".${ext}" does not match MIME type "${mimeType}"`,
+        sanitizedName,
+        extension: ext,
+      };
+    }
+
+    if (magicHex) {
+      const hex = magicHex.toLowerCase();
+      if (normalizedMime === 'application/pdf' && !hex.startsWith('25504446')) {
+        return { valid: false, reason: 'File content does not match PDF signature.', sanitizedName, extension: ext };
+      }
+      if (normalizedMime === 'image/jpeg' && !hex.startsWith('ffd8ff')) {
+        return { valid: false, reason: 'File content does not match JPEG signature.', sanitizedName, extension: ext };
+      }
+      if (normalizedMime === 'image/png' && !hex.startsWith('89504e47')) {
+        return { valid: false, reason: 'File content does not match PNG signature.', sanitizedName, extension: ext };
+      }
+      if (normalizedMime === 'image/webp' && !hex.startsWith('52494646')) {
+        return { valid: false, reason: 'File content does not match WebP signature.', sanitizedName, extension: ext };
+      }
+    }
+
+    return { valid: true, sanitizedName, extension: ext };
+  }
+
+  public markFileReferenced(uri: string, ownerRef: string): void {
+    const refs = this.activeReferences.get(uri) ?? new Set<string>();
+    refs.add(ownerRef);
+    this.activeReferences.set(uri, refs);
+  }
+
+  public unmarkFileReferenced(uri: string, ownerRef: string): void {
+    const refs = this.activeReferences.get(uri);
+    if (!refs) return;
+    refs.delete(ownerRef);
+    if (refs.size === 0) {
+      this.activeReferences.delete(uri);
+    }
+  }
+
+  public isFileReferenced(uri: string): boolean {
+    const refs = this.activeReferences.get(uri);
+    return Boolean(refs && refs.size > 0);
+  }
+
+  public getProtectedUris(): string[] {
+    return Array.from(this.activeReferences.keys());
+  }
+
+  private async retryPendingDeletions(): Promise<void> {
+    if (this.pendingFailedDeletions.size === 0) return;
+    const targets = Array.from(this.pendingFailedDeletions);
+    for (const uri of targets) {
+      if (this.isFileReferenced(uri)) {
+        continue;
+      }
+      try {
+        await attachmentAdapter.deletePrivateFile(uri);
+        this.pendingFailedDeletions.delete(uri);
+      } catch {
+        // Keep in pendingFailedDeletions for next retry
+      }
+    }
+  }
+
+  public async pickDocumentForCurrentSession(): Promise<FileMetadata | null> {
+    const scope = getCurrentScope();
+    if (!scope) {
+      throw new Error('Authenticated, unlocked session required to attach files.');
+    }
+    const gen = this.operationGeneration;
+    await this.retryPendingDeletions();
+    const sessionId = `doc_${Date.now()}_${gen}`;
+    const ownerScopeKey = `${scope.accountId}_${scope.workspaceId}`;
+    const picked = await attachmentAdapter.pickDocument(sessionId, ownerScopeKey, ALLOWED_MIME_TYPES);
+    if (picked.cancelled) {
+      return null;
+    }
+    if (gen !== this.operationGeneration) {
+      if (picked.uri) {
+        await attachmentAdapter.deletePrivateFile(picked.uri).catch(() => undefined);
+      }
+      throw new Error('Attachment operation cancelled due to session or workspace change.');
+    }
+    const validation = this.validateFile(
+      picked.name || 'attachment',
+      picked.sizeBytes || 0,
+      picked.mimeType || 'application/octet-stream',
+      picked.magicHex
+    );
+    if (!validation.valid) {
+      if (picked.uri) {
+        await attachmentAdapter.deletePrivateFile(picked.uri).catch(() => {
+          if (picked.uri) this.pendingFailedDeletions.add(picked.uri);
+        });
+      }
+      throw new Error(validation.reason || 'Invalid attachment.');
+    }
+
+    const preview = getPreviewInfo(picked.mimeType || 'application/octet-stream');
+    const id = `att_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const metadata: FileMetadata = {
+      id,
+      name: validation.sanitizedName,
+      sizeBytes: picked.sizeBytes || 0,
+      mimeType: picked.mimeType || 'application/octet-stream',
+      extension: validation.extension,
+      localUri: picked.uri,
+      sha256: picked.sha256,
+      previewKind: preview.previewKind,
+      isPreviewable: preview.isPreviewable,
+      scanStatus: 'PendingScan',
+      ownership: scope,
+    };
+    this.cache.set(id, metadata);
+    if (metadata.localUri) {
+      this.markFileReferenced(metadata.localUri, `cache:${id}`);
+    }
+    return metadata;
+  }
+
+  public async capturePhotoForCurrentSession(): Promise<FileMetadata | null> {
+    const scope = getCurrentScope();
+    if (!scope) {
+      throw new Error('Authenticated, unlocked session required to capture photos.');
+    }
+    const hasCam = await attachmentAdapter.isCameraAvailable();
+    if (!hasCam) {
+      throw new Error('Device camera hardware is unavailable.');
+    }
+    const perm = await attachmentAdapter.requestCameraPermission();
+    if (perm !== 'granted') {
+      throw new Error(
+        perm === 'blocked'
+          ? 'Camera permission is permanently blocked. Enable it in device settings.'
+          : 'Camera permission was denied.'
+      );
+    }
+
+    const gen = this.operationGeneration;
+    await this.retryPendingDeletions();
+    const sessionId = `cam_${Date.now()}_${gen}`;
+    const ownerScopeKey = `${scope.accountId}_${scope.workspaceId}`;
+    const captured = await attachmentAdapter.capturePhoto(sessionId, ownerScopeKey);
+    if (captured.cancelled) {
+      return null;
+    }
+    if (gen !== this.operationGeneration) {
+      if (captured.uri) {
+        await attachmentAdapter.deletePrivateFile(captured.uri).catch(() => undefined);
+      }
+      throw new Error('Camera capture cancelled due to session or workspace change.');
+    }
+
+    const validation = this.validateFile(
+      captured.name || 'photo.jpg',
+      captured.sizeBytes || 0,
+      captured.mimeType || 'image/jpeg',
+      captured.magicHex
+    );
+    if (!validation.valid) {
+      if (captured.uri) {
+        await attachmentAdapter.deletePrivateFile(captured.uri).catch(() => {
+          if (captured.uri) this.pendingFailedDeletions.add(captured.uri);
+        });
+      }
+      throw new Error(validation.reason || 'Invalid captured photo.');
+    }
+
+    const id = `att_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const metadata: FileMetadata = {
+      id,
+      name: validation.sanitizedName,
+      sizeBytes: captured.sizeBytes || 0,
+      mimeType: captured.mimeType || 'image/jpeg',
+      extension: validation.extension || 'jpg',
+      localUri: captured.uri,
+      sha256: captured.sha256,
+      previewKind: 'image',
+      isPreviewable: true,
+      scanStatus: 'PendingScan',
+      ownership: scope,
+    };
+    this.cache.set(id, metadata);
+    if (metadata.localUri) {
+      this.markFileReferenced(metadata.localUri, `cache:${id}`);
+    }
+    return metadata;
+  }
+
+  public async removeAttachment(id: string): Promise<void> {
+    const cached = this.cache.get(id);
+    this.cache.delete(id);
+    if (!cached?.localUri) return;
+    this.unmarkFileReferenced(cached.localUri, `cache:${id}`);
+    if (this.isFileReferenced(cached.localUri)) {
+      // Do NOT delete files still referenced by active drafts or pending operations
+      return;
+    }
+    try {
+      await attachmentAdapter.deletePrivateFile(cached.localUri);
+      this.pendingFailedDeletions.delete(cached.localUri);
+    } catch (err) {
+      this.pendingFailedDeletions.add(cached.localUri);
+      throw err;
+    }
   }
 
   public createUploadSession(file: {
@@ -38,23 +309,31 @@ class AttachmentService {
     sizeBytes: number;
     mimeType: string;
     localUri?: string;
+    sha256?: string;
   }): UploadSession {
     const validation = this.validateFile(file.name, file.sizeBytes, file.mimeType);
     if (!validation.valid) {
       throw new Error(validation.reason);
     }
 
+    const scope = getCurrentScope() ?? undefined;
     const id = file.id || `att_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const preview = getPreviewInfo(file.mimeType);
     const metadata: FileMetadata = {
       id,
-      name: file.name,
+      name: validation.sanitizedName,
       sizeBytes: file.sizeBytes,
       mimeType: file.mimeType,
+      extension: validation.extension,
       localUri: file.localUri,
+      sha256: file.sha256,
+      previewKind: preview.previewKind,
+      isPreviewable: preview.isPreviewable,
       scanStatus: 'PendingScan',
+      ownership: scope,
     };
 
-    const chunkSize = 1024 * 1024; // 1MB chunking
+    const chunkSize = 1024 * 1024;
     const chunksTotal = Math.max(1, Math.ceil(file.sizeBytes / chunkSize));
 
     const session: UploadSession = {
@@ -64,55 +343,107 @@ class AttachmentService {
       chunksUploaded: 0,
       progressPercentage: 0,
       status: 'pending',
+      ownership: scope,
     };
 
     this.uploadSessions.set(session.sessionId, session);
     this.cache.set(id, metadata);
+    if (metadata.localUri) {
+      this.markFileReferenced(metadata.localUri, `upload:${session.sessionId}`);
+    }
 
     return session;
   }
 
-  public async uploadChunk(sessionId: string, chunkIndex: number): Promise<UploadSession> {
+  public async executeUploadWithProvider(
+    sessionId: string,
+    provider: IAttachmentUploadProvider
+  ): Promise<UploadSession> {
     const session = this.uploadSessions.get(sessionId);
     if (!session) {
       throw new Error(`Upload session "${sessionId}" not found`);
     }
-
+    const gen = this.operationGeneration;
     session.status = 'uploading';
-    session.chunksUploaded = Math.min(session.chunksTotal, chunkIndex + 1);
-    session.progressPercentage = Math.round((session.chunksUploaded / session.chunksTotal) * 100);
-
-    if (session.chunksUploaded >= session.chunksTotal) {
+    try {
+      const result = await provider.uploadAttachment(session, (pct) => {
+        if (gen === this.operationGeneration) {
+          session.progressPercentage = Math.max(0, Math.min(100, pct));
+        }
+      });
+      if (gen !== this.operationGeneration) {
+        throw new Error('Upload cancelled due to session or workspace change.');
+      }
       session.status = 'completed';
-      session.file.uploadedAtUtc = new Date().toISOString();
-      session.file.scanStatus = 'Ready';
-      session.file.remoteUrl = `https://storage.scipl.in/attachments/${session.file.id}`;
+      session.chunksUploaded = session.chunksTotal;
+      session.progressPercentage = 100;
+      session.file.scanStatus = result.scanStatus;
+      session.file.remoteUrl = result.remoteUrl;
+      session.file.uploadedAtUtc = result.uploadedAtUtc ?? new Date().toISOString();
       this.cache.set(session.file.id, session.file);
+      return { ...session };
+    } catch (err) {
+      session.status = 'failed';
+      session.error = err instanceof Error ? err.message : 'Upload failed.';
+      throw err;
     }
-
-    return { ...session };
   }
 
-  public async pollScanStatus(attachmentId: string): Promise<AttachmentScanStatus> {
+  public async pollScanStatus(
+    attachmentId: string,
+    provider?: IAttachmentUploadProvider
+  ): Promise<AttachmentScanStatus> {
     const cached = this.cache.get(attachmentId);
     if (!cached) {
       return 'PendingScan';
     }
-    // Simulation: already Ready once uploaded
+    if (provider?.pollScanStatus) {
+      const status = await provider.pollScanStatus(attachmentId);
+      cached.scanStatus = status;
+      return status;
+    }
     return cached.scanStatus;
   }
 
   public getCachedAttachment(id: string): FileMetadata | undefined {
-    return this.cache.get(id);
+    const item = this.cache.get(id);
+    if (!item) return undefined;
+    const scope = getCurrentScope();
+    if (
+      scope &&
+      item.ownership &&
+      (item.ownership.accountId !== scope.accountId ||
+        item.ownership.workspaceId !== scope.workspaceId)
+    ) {
+      return undefined;
+    }
+    return item;
   }
 
   public getUploadSession(sessionId: string): UploadSession | undefined {
     return this.uploadSessions.get(sessionId);
   }
 
+  public async cleanupAbandonedFiles(): Promise<void> {
+    await this.retryPendingDeletions();
+    await attachmentAdapter.cleanupAbandonedFiles(this.getProtectedUris());
+  }
+
   public clear(): void {
+    this.operationGeneration++;
+    for (const [id, meta] of this.cache.entries()) {
+      if (meta.localUri) {
+        this.unmarkFileReferenced(meta.localUri, `cache:${id}`);
+      }
+    }
+    for (const [sid, sess] of this.uploadSessions.entries()) {
+      if (sess.file.localUri) {
+        this.unmarkFileReferenced(sess.file.localUri, `upload:${sid}`);
+      }
+    }
     this.cache.clear();
     this.uploadSessions.clear();
+    void this.cleanupAbandonedFiles().catch(() => undefined);
   }
 }
 
