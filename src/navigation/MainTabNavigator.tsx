@@ -14,7 +14,7 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 
 export const MainTabNavigator: React.FC = () => {
   const { theme } = useAppTheme();
-  const canReadEmployees = useSessionStore((s) => s.can('employees.read'));
+  const canReadEmployees = useSessionStore((s) => s.canSee('employees.read'));
 
   return (
     <Tab.Navigator

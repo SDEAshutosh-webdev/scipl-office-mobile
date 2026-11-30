@@ -1,3 +1,4 @@
+import { activateTestSession } from '../helpers/sessionTestHelper';
 import { attachmentService } from '@/engines/attachments/attachment.service';
 import { IAttachmentUploadProvider } from '@/engines/attachments/attachment.types';
 import { attachmentAdapter } from '@/native/adapters/attachment.adapter';
@@ -7,35 +8,7 @@ describe('Phase 4 Checkpoint 2: Attachment Engine', () => {
   beforeEach(async () => {
     jest.restoreAllMocks();
     attachmentService.clear();
-    await useSessionStore.getState().setUserSession(
-      {
-        userId: 'emp_att_1',
-        name: 'Attachment User',
-        phone: '+919000000170',
-        accessToken: 'tok_att',
-        refreshToken: 'rt_att',
-      },
-      [
-        {
-          workspaceId: 'ws_a',
-          roleCode: 'MD',
-          roleLabel: 'MD',
-          scopeKind: 'Global',
-          permissionVersion: '1',
-          capabilities: ['tasks.assign'],
-          dashboardWidgets: [],
-        },
-        {
-          workspaceId: 'ws_b',
-          roleCode: 'EMP',
-          roleLabel: 'Employee',
-          scopeKind: 'Division',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: [],
-        },
-      ]
-    );
+    await activateTestSession();
   });
 
   afterEach(() => {
@@ -186,7 +159,7 @@ describe('Phase 4 Checkpoint 2: Attachment Engine', () => {
     useSessionStore.setState({ isLocked: false });
 
     // Workspace switch clears attachment cache
-    await useSessionStore.getState().selectWorkspace('ws_b');
+    await useSessionStore.getState().activateTestSession('ws_b');
     expect(attachmentService.getCachedAttachment(doc!.id)).toBeUndefined();
   });
 });

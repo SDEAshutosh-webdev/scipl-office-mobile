@@ -35,8 +35,9 @@ export class AdminRepository {
   }
 
   public async getCapabilityMatrix(): Promise<CapabilityMatrixItem[]> {
-    const currentWorkspace = await apiClient.get<Workspace>('/me/capabilities');
-    const activeCaps = new Set(currentWorkspace?.capabilities || []);
+    const profile = await apiClient.get<import('@/contracts/unifiedProfile').UnifiedUserProfile>('/me');
+    const currentCapabilities = profile?.effectiveCapabilities ?? [];
+    const activeCaps = new Set(currentCapabilities);
 
     return ALL_SYSTEM_CAPABILITIES.map((cap) => ({
       ...cap,

@@ -1,6 +1,5 @@
 import { appConfig } from '@/core/config';
 import { secureStorageAdapter } from '@/native/adapters/secureStorage.adapter';
-import { Workspace } from '@/contracts/models';
 
 const KEYS = {
   ACCESS_TOKEN: 'scipl_access_token',
@@ -61,30 +60,39 @@ export const secureStorage = {
   },
 
   async saveSessionData(data: {
-    user: StoredUserProfile;
-    workspaces: Workspace[];
-    activeWorkspaceId: string;
-    accountId?: string;
-    employeeId?: string;
-    organisationId?: string;
-    roleAssignments?: unknown[];
-    memberships?: unknown;
+    accountId: string;
+    employeeId: string;
+    organisationId: string;
+    displayName: string;
+    phone?: string;
+    designation?: string;
+    source: SessionSource;
+    roleAssignments: import('@/core/auth/authorization').ScopedRoleAssignment[];
+    memberships: import('@/core/auth/authorization').OrganisationalMemberships;
+    effectiveCapabilities: string[];
+    permissionVersion: string;
   }): Promise<void> {
     const expectedSource: SessionSource = appConfig.useMockApi ? 'mock' : 'real';
-    if (!appConfig.useMockApi && data.user.source === 'mock') {
+    if (!appConfig.useMockApi && data.source === 'mock') {
       throw new Error('Mock-sourced session cannot be persisted in real API mode.');
     }
     // Never duplicate accessToken/refreshToken inside scipl_user_session
-    const sanitizedUser: StoredUserProfile = {
-      userId: data.user.userId,
-      name: data.user.name,
-      phone: data.user.phone,
+    const payload = {
+      version: 2 as const,
+      accountId: data.accountId,
+      employeeId: data.employeeId,
+      organisationId: data.organisationId,
+      displayName: data.displayName,
+      phone: data.phone,
+      designation: data.designation,
       source: expectedSource,
+      roleAssignments: data.roleAssignments,
+      memberships: data.memberships,
+      effectiveCapabilities: data.effectiveCapabilities,
+      permissionVersion: data.permissionVersion,
     };
     try {
-      await secureStorageAdapter.setItem(KEYS.USER_SESSION, JSON.stringify(sanitizedUser));
-      await secureStorageAdapter.setItem(KEYS.WORKSPACES, JSON.stringify(data.workspaces));
-      await secureStorageAdapter.setItem(KEYS.ACTIVE_WORKSPACE_ID, data.activeWorkspaceId);
+      await secureStorageAdapter.setItem(KEYS.USER_SESSION, JSON.stringify(payload));
     } catch (err) {
       try {
         await this.clearCredentials();
@@ -96,40 +104,47 @@ export const secureStorage = {
   },
 
   async getSessionData(): Promise<{
-    user: StoredUserProfile;
-    workspaces: Workspace[];
-    activeWorkspaceId: string;
+    version: 2;
+    accountId: string;
+    employeeId: string;
+    organisationId: string;
+    displayName: string;
+    phone?: string;
+    designation?: string;
+    source: SessionSource;
+    roleAssignments: import('@/core/auth/authorization').ScopedRoleAssignment[];
+    memberships: import('@/core/auth/authorization').OrganisationalMemberships;
+    effectiveCapabilities: string[];
+    permissionVersion: string;
   } | null> {
     const userStr = await secureStorageAdapter.getItem(KEYS.USER_SESSION);
-    const workspacesStr = await secureStorageAdapter.getItem(KEYS.WORKSPACES);
-    const storedWorkspaceId = await secureStorageAdapter.getItem(KEYS.ACTIVE_WORKSPACE_ID);
-
-    if (!userStr || !workspacesStr) {
+    if (!userStr) {
       return null;
     }
 
     try {
-      const user = JSON.parse(userStr) as StoredUserProfile;
-      const workspaces = JSON.parse(workspacesStr) as Workspace[];
-      if (!user?.userId || !Array.isArray(workspaces) || workspaces.length === 0) {
+      const parsed = JSON.parse(userStr) as Record<string, unknown>;
+      if (parsed?.version !== 2) {
         return null;
       }
-      if (!appConfig.useMockApi && user.source !== 'real') {
+      if (!appConfig.useMockApi && parsed.source !== 'real') {
         return null;
       }
-
-      const validWorkspace = workspaces.find((w) => w.workspaceId === storedWorkspaceId);
-      const activeWorkspaceId = validWorkspace ? validWorkspace.workspaceId : workspaces[0].workspaceId;
-
+      const { validateUnifiedUserProfile } = require('@/contracts/unifiedProfile') as typeof import('@/contracts/unifiedProfile');
+      const profile = validateUnifiedUserProfile(parsed);
       return {
-        user: {
-          userId: user.userId,
-          name: user.name,
-          phone: user.phone,
-          source: user.source,
-        },
-        workspaces,
-        activeWorkspaceId,
+        version: 2,
+        accountId: profile.accountId,
+        employeeId: profile.employeeId,
+        organisationId: profile.organisationId,
+        displayName: profile.displayName,
+        phone: profile.phone,
+        designation: profile.designation,
+        source: parsed.source as SessionSource,
+        roleAssignments: profile.roleAssignments,
+        memberships: profile.memberships,
+        effectiveCapabilities: profile.effectiveCapabilities,
+        permissionVersion: profile.permissionVersion,
       };
     } catch {
       return null;

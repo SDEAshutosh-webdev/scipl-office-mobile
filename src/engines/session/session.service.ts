@@ -1,10 +1,14 @@
 import { create } from 'zustand';
-import { Workspace } from '@/contracts/models';
+import {
+  UnifiedUserProfile,
+  validateUnifiedUserProfile,
+} from '@/contracts/unifiedProfile';
 import {
   ScopeType,
   ScopedRoleAssignment,
   OrganisationalMemberships,
-  hasScopedCapability,
+  hasAnyCapability,
+  canAccessResource,
 } from '@/core/auth/authorization';
 import { apiClient } from '@/core/api/client';
 import { appConfig } from '@/core/config';
@@ -22,10 +26,19 @@ import { offlineDbAdapter } from '@/native/adapters/offlineDb.adapter';
 
 export interface UserSession {
   userId: string;
+  accountId: string;
+  employeeId: string;
+  organisationId: string;
   name: string;
   phone: string;
   accessToken: string;
   refreshToken: string;
+}
+
+export interface SessionCredentials {
+  accessToken: string;
+  refreshToken: string;
+  source?: 'mock' | 'real';
 }
 
 interface SessionState {
@@ -35,34 +48,37 @@ interface SessionState {
   appLockEnabled: boolean;
   lockInstanceId: number;
   isRestoring: boolean;
-  activeWorkspaceId: string;
   accountId: string;
   employeeId: string;
   organisationId: string;
   permissionGeneration: number;
   roleAssignments: ScopedRoleAssignment[];
   memberships: OrganisationalMemberships | null;
+  profile: UnifiedUserProfile | null;
   user: UserSession | null;
-  workspaces: Workspace[];
   capabilities: string[];
   lastSignOutPersistenceError: string | null;
-  setUserSession: (session: UserSession, workspaces: Workspace[]) => Promise<void>;
+  activateSession: (credentials: SessionCredentials, profile: UnifiedUserProfile) => Promise<void>;
   restoreSession: () => Promise<boolean>;
-  selectWorkspace: (workspaceId: string) => Promise<void>;
   refreshAccessToken: () => Promise<string | null>;
   setAppLockEnabled: (enabled: boolean) => Promise<void>;
   lockApp: () => void;
   signOut: () => Promise<void>;
   bumpPermissionGeneration: () => void;
-  can: (capability: string, scopeType?: ScopeType, scopeId?: string) => boolean;
+  canSee: (capability: string) => boolean;
+  canAccess: (
+    capability: string,
+    scopeType: ScopeType,
+    scopeId?: string | null,
+    targetOrganisationId?: string | null
+  ) => boolean;
 }
 
 // Single-flight refresh and restore mutexes to prevent duplicate concurrent operations
 let refreshPromise: Promise<string | null> | null = null;
 let restorePromise: Promise<boolean> | null = null;
-// Monotonic generation counters to fence off stale async login/logout/refresh/restore/workspace ops
+// Monotonic generation counters to fence off stale async login/logout/refresh/restore ops
 let sessionGeneration = 0;
-let workspaceGeneration = 0;
 let lockInstanceCounter = 0;
 // Serialized persistence queue to prevent concurrent storage operations from interleaving
 let persistenceQueue: Promise<void> = Promise.resolve();
@@ -76,66 +92,6 @@ function enqueuePersistence<T>(task: () => Promise<T>): Promise<T> {
   return next;
 }
 
-const DEFAULT_WORKSPACES: Workspace[] = [
-  {
-    workspaceId: '1',
-    roleCode: 'MD',
-    roleLabel: 'Managing Director',
-    scopeKind: 'Global',
-    permissionVersion: '1',
-    capabilities: [
-      'dashboard.read',
-      'tasks.read',
-      'tasks.assign',
-      'tasks.assign_bulk',
-      'tasks.review',
-      'tasks.hold',
-      'tasks.close',
-      'tasks.reopen',
-      'attendance.read_scope',
-      'divisions.read',
-      'teams.read',
-      'projects.read',
-      'employees.read',
-      'admins.manage_delegations',
-      'roles.read',
-    ],
-    dashboardWidgets: [
-      'quickAssignment',
-      'taskKpis',
-      'dailySummary',
-      'attendanceOverview',
-      'needsAttention',
-      'divisionsCatalogue',
-      'teamsList',
-      'peopleRail',
-    ],
-  },
-  {
-    workspaceId: '2',
-    roleCode: 'TeamLead',
-    roleLabel: 'Team Lead - Ward Operations',
-    scopeKind: 'Team',
-    scopeId: '15',
-    permissionVersion: '1',
-    capabilities: [
-      'dashboard.read',
-      'tasks.read',
-      'tasks.assign',
-      'tasks.review',
-      'attendance.read_scope',
-      'teams.read',
-      'employees.read',
-    ],
-    dashboardWidgets: [
-      'quickAssignment',
-      'taskKpis',
-      'dailySummary',
-      'attendanceOverview',
-      'peopleRail',
-    ],
-  },
-];
 
 export const useSessionStore = create<SessionState>((set, get) => {
   const invalidateSessionImmediate = async (
@@ -163,18 +119,17 @@ export const useSessionStore = create<SessionState>((set, get) => {
 
     set({
       isAuthenticated: false,
-      accountId: undefined,
-      employeeId: undefined,
-      organisationId: undefined,
+      accountId: '',
+      employeeId: '',
+      organisationId: '',
       roleAssignments: [],
       memberships: null,
+      profile: null,
       permissionGeneration: get().permissionGeneration + 1,
       hasRestoredCredentials: options.hasRestoredCredentials,
       isLocked: false,
       user: null,
-      workspaces: [],
       capabilities: [],
-      activeWorkspaceId: '1',
       ...(options.isRestoring !== undefined ? { isRestoring: options.isRestoring } : {}),
       ...(options.resetLastSignOutError ? { lastSignOutPersistenceError: null } : {}),
     });
@@ -190,45 +145,34 @@ export const useSessionStore = create<SessionState>((set, get) => {
   };
 
   return {
-    isAuthenticated: appConfig.useMockApi,
-    hasRestoredCredentials: appConfig.useMockApi,
+    isAuthenticated: false,
+    hasRestoredCredentials: false,
     isLocked: false,
     appLockEnabled: true,
     lockInstanceId: 0,
     isRestoring: false,
-    activeWorkspaceId: '1',
-    accountId: appConfig.useMockApi ? 'emp_1' : '',
-    employeeId: appConfig.useMockApi ? 'emp_1' : '',
-    organisationId: '1',
+    accountId: '',
+    employeeId: '',
+    organisationId: '',
     permissionGeneration: 0,
     roleAssignments: [],
     memberships: null,
-    user: appConfig.useMockApi
-      ? {
-        userId: 'emp_1',
-        name: 'Ashok Rao',
-        phone: '+91 98220 12345',
-        accessToken: 'mock_jwt_token_md',
-        refreshToken: 'mock_refresh_token_md',
-      }
-      : null,
-    workspaces: appConfig.useMockApi ? DEFAULT_WORKSPACES : [],
-    capabilities: appConfig.useMockApi ? DEFAULT_WORKSPACES[0].capabilities : [],
+    profile: null,
+    user: null,
+    capabilities: [],
     lastSignOutPersistenceError: null,
 
-    setUserSession: async (session, workspaces) => {
+    activateSession: async (credentials, rawProfile) => {
       if (
         !appConfig.useMockApi &&
-        (isSyntheticMockToken(session.accessToken) || isSyntheticMockToken(session.refreshToken))
+        (isSyntheticMockToken(credentials.accessToken) || isSyntheticMockToken(credentials.refreshToken))
       ) {
         throw new Error('Synthetic mock credentials are rejected in real/release mode.');
       }
+      const profile = validateUnifiedUserProfile(rawProfile);
       const gen = ++sessionGeneration;
-      workspaceGeneration++;
       refreshPromise = null;
 
-      // Immediately invalidate any previous account's credentials, requests, protected cache, and state
-      // (critical when two accounts share the same workspaceId or when replacement persistence fails).
       const stillCurrent = await invalidateSessionImmediate(gen, {
         hasRestoredCredentials: false,
         resetLastSignOutError: true,
@@ -237,22 +181,27 @@ export const useSessionStore = create<SessionState>((set, get) => {
         return;
       }
 
-      const activeWs = workspaces[0];
-      const activeWorkspaceId = activeWs ? activeWs.workspaceId : '1';
+      const source = credentials.source ?? (appConfig.useMockApi ? 'mock' : 'real');
 
       await enqueuePersistence(async () => {
         if (gen !== sessionGeneration) {
           return;
         }
-        // Persist an invalidation marker BEFORE destructive account replacement,
-        // then clear old credentials, write the new session, and remove the marker only on success.
         await secureStorage.markLoggedOut();
         await secureStorage.clearCredentials();
-        await secureStorage.saveTokens(session.accessToken, session.refreshToken);
+        await secureStorage.saveTokens(credentials.accessToken, credentials.refreshToken);
         await secureStorage.saveSessionData({
-          user: session,
-          workspaces,
-          activeWorkspaceId,
+          accountId: profile.accountId,
+          employeeId: profile.employeeId,
+          organisationId: profile.organisationId,
+          displayName: profile.displayName,
+          phone: profile.phone,
+          designation: profile.designation,
+          source,
+          roleAssignments: profile.roleAssignments,
+          memberships: profile.memberships,
+          effectiveCapabilities: profile.effectiveCapabilities,
+          permissionVersion: profile.permissionVersion,
         });
         await secureStorage.clearLogoutMarker();
       });
@@ -279,43 +228,39 @@ export const useSessionStore = create<SessionState>((set, get) => {
       }
 
       // Activate API credentials and authenticated state only AFTER persistence & revalidation succeed
-      apiClient.setToken(session.accessToken);
-      apiClient.setActiveUserId(session.userId);
-      apiClient.setOrganisation('org-scipl');
-      apiClient.setWorkspace(activeWorkspaceId);
+      apiClient.setToken(credentials.accessToken);
+      apiClient.setActiveUserId(profile.accountId);
+      apiClient.setOrganisation(profile.organisationId);
 
-      const mappedAssignments: ScopedRoleAssignment[] = workspaces.map((ws) => ({
-        roleId: `role-${ws.roleCode.toLowerCase()}`,
-        roleCode: ws.roleCode,
-        scopeType: ws.scopeKind === 'Global' ? 'organisation' : 'division',
-        scopeId: ws.workspaceId,
-        capabilities: ws.capabilities,
-      }));
+      const sessionUser: UserSession = {
+        userId: profile.employeeId,
+        accountId: profile.accountId,
+        employeeId: profile.employeeId,
+        organisationId: profile.organisationId,
+        name: profile.displayName,
+        phone: profile.phone ?? '',
+        accessToken: credentials.accessToken,
+        refreshToken: credentials.refreshToken,
+      };
 
       set({
         isAuthenticated: true,
         hasRestoredCredentials: true,
         isLocked: false,
-        accountId: session.userId,
-        employeeId: `emp-${session.userId}`,
-        organisationId: 'org-scipl',
-        roleAssignments: mappedAssignments,
-        memberships: {
-          organisationId: 'org-scipl',
-          divisionIds: ['div-1'],
-          teamIds: ['team-1'],
-          projectIds: ['proj-1'],
-        },
-        user: session,
-        workspaces,
-        activeWorkspaceId,
-        capabilities: activeWs ? activeWs.capabilities : [],
+        accountId: profile.accountId,
+        employeeId: profile.employeeId,
+        organisationId: profile.organisationId,
+        roleAssignments: profile.roleAssignments,
+        memberships: profile.memberships,
+        profile,
+        user: sessionUser,
+        capabilities: profile.effectiveCapabilities,
         lastSignOutPersistenceError: null,
       });
 
       if (offlineDbAdapter.isNativeAvailable()) {
         try {
-          await useSyncStore.getState().restoreFromOfflineDb(session.userId, activeWorkspaceId);
+          await useSyncStore.getState().restoreFromOfflineDb(profile.accountId, profile.organisationId);
           await attachmentService.cleanupAbandonedFiles();
         } catch {
           // Do not delete unrecovered attachments if offline DB recovery fails
@@ -386,42 +331,58 @@ export const useSessionStore = create<SessionState>((set, get) => {
               if (gen !== sessionGeneration) {
                 return false;
               }
+              const restoredProfile: UnifiedUserProfile = {
+                accountId: data.accountId,
+                employeeId: data.employeeId,
+                organisationId: data.organisationId,
+                displayName: data.displayName,
+                phone: data.phone,
+                designation: data.designation,
+                roleAssignments: data.roleAssignments,
+                memberships: data.memberships,
+                effectiveCapabilities: data.effectiveCapabilities,
+                permissionVersion: data.permissionVersion,
+              };
               apiClient.setToken(accessToken);
-              apiClient.setActiveUserId(data.user.userId);
-              apiClient.setWorkspace(data.activeWorkspaceId);
+              apiClient.setActiveUserId(restoredProfile.accountId);
+              apiClient.setOrganisation(restoredProfile.organisationId);
 
-              const currentWs = data.workspaces.find((w: Workspace) => w.workspaceId === data.activeWorkspaceId);
               set({
                 isAuthenticated: true,
                 hasRestoredCredentials: true,
                 isLocked: shouldLockOnRestore,
                 appLockEnabled,
                 lockInstanceId: nextLockId,
+                accountId: restoredProfile.accountId,
+                employeeId: restoredProfile.employeeId,
+                organisationId: restoredProfile.organisationId,
+                roleAssignments: restoredProfile.roleAssignments,
+                memberships: restoredProfile.memberships,
+                profile: restoredProfile,
                 user: {
-                  ...data.user,
+                  userId: restoredProfile.employeeId,
+                  accountId: restoredProfile.accountId,
+                  employeeId: restoredProfile.employeeId,
+                  organisationId: restoredProfile.organisationId,
+                  name: restoredProfile.displayName,
+                  phone: restoredProfile.phone ?? '',
                   accessToken,
                   refreshToken: refreshToken || '',
                 },
-                workspaces: data.workspaces,
-                activeWorkspaceId: data.activeWorkspaceId,
-                accountId: data.user.userId,
-                employeeId: data.user.userId,
-                organisationId: data.activeWorkspaceId || '1',
-                capabilities: currentWs ? currentWs.capabilities : [],
+                capabilities: restoredProfile.effectiveCapabilities,
                 isRestoring: false,
               });
-              // P5-F02: Run unified post-auth offline/sync recovery in mock mode too
               if (gen === sessionGeneration) {
                 await offlineService.initialize().catch(() => undefined);
-                await useSyncStore.getState().restoreFromOfflineDb(data.user.userId, data.activeWorkspaceId).catch(() => undefined);
+                await useSyncStore.getState().restoreFromOfflineDb(restoredProfile.accountId, restoredProfile.organisationId).catch(() => undefined);
               }
               return true;
             }
 
             // Real API mode: credential restoration does NOT grant authentication without server validation.
             apiClient.setToken(accessToken);
-            apiClient.setActiveUserId(data.user.userId);
-            apiClient.setWorkspace(data.activeWorkspaceId);
+            apiClient.setActiveUserId(data.accountId);
+            apiClient.setOrganisation(data.organisationId);
             set({
               isAuthenticated: false,
               hasRestoredCredentials: true,
@@ -429,30 +390,19 @@ export const useSessionStore = create<SessionState>((set, get) => {
               appLockEnabled,
               lockInstanceId: nextLockId,
               user: null,
-              workspaces: [],
+              profile: null,
               capabilities: [],
               isRestoring: false,
             });
 
             try {
-              const profile = await apiClient.get<{
-                accountId: string;
-                employeeId: string;
-                organisationId: string;
-                roleAssignments: ScopedRoleAssignment[];
-                memberships: OrganisationalMemberships;
-              }>('/me');
+              const rawProfile = await apiClient.get<unknown>('/me');
               if (gen !== sessionGeneration) {
                 return false;
               }
-              if (!profile || !profile.accountId || !profile.employeeId || !profile.organisationId) {
-                return await failClosed(true, false);
-              }
+              const profile = validateUnifiedUserProfile(rawProfile);
+              apiClient.setActiveUserId(profile.accountId);
               apiClient.setOrganisation(profile.organisationId);
-              const serverWorkspaces = data.workspaces && data.workspaces.length > 0 ? data.workspaces : [];
-              const validWs =
-                serverWorkspaces.find((w) => w.workspaceId === data.activeWorkspaceId) ||
-                serverWorkspaces[0];
 
               set({
                 isAuthenticated: true,
@@ -463,25 +413,29 @@ export const useSessionStore = create<SessionState>((set, get) => {
                 accountId: profile.accountId,
                 employeeId: profile.employeeId,
                 organisationId: profile.organisationId,
-                roleAssignments: profile.roleAssignments ?? [],
-                memberships: profile.memberships ?? null,
+                roleAssignments: profile.roleAssignments,
+                memberships: profile.memberships,
+                profile,
                 user: {
-                  ...data.user,
+                  userId: profile.employeeId,
+                  accountId: profile.accountId,
+                  employeeId: profile.employeeId,
+                  organisationId: profile.organisationId,
+                  name: profile.displayName,
+                  phone: profile.phone ?? '',
                   accessToken,
                   refreshToken: refreshToken || '',
                 },
-                workspaces: serverWorkspaces,
-                activeWorkspaceId: validWs ? validWs.workspaceId : '1',
-                capabilities: [],
+                capabilities: profile.effectiveCapabilities,
                 isRestoring: false,
               });
 
               if (offlineDbAdapter.isNativeAvailable()) {
                 try {
                   if (shouldLockOnRestore) {
-                    await offlineService.recoverScopeAfterRestart(data.user.userId, validWs.workspaceId);
+                    await offlineService.recoverScopeAfterRestart(profile.accountId, profile.organisationId);
                   } else {
-                    await useSyncStore.getState().restoreFromOfflineDb(data.user.userId, validWs.workspaceId);
+                    await useSyncStore.getState().restoreFromOfflineDb(profile.accountId, profile.organisationId);
                   }
                   await attachmentService.cleanupAbandonedFiles();
                 } catch {
@@ -507,77 +461,6 @@ export const useSessionStore = create<SessionState>((set, get) => {
 
       restorePromise = currentRestorePromise;
       return currentRestorePromise;
-    },
-
-    selectWorkspace: async (workspaceId: string) => {
-      const gen = sessionGeneration;
-      const wsGen = ++workspaceGeneration;
-      const ws = get().workspaces.find((w) => w.workspaceId === workspaceId);
-      if (!ws) return;
-
-      // Isolate & purge cache, subscriptions, feedback actions/audio, voice, and attachment state on workspace switch
-      useFeedbackStore.getState().resetOnSessionChange();
-      void voiceService.cancelAndCleanupOnLifecycleBoundary();
-      await queryClient.cancelQueries();
-      if (gen !== sessionGeneration || wsGen !== workspaceGeneration) {
-        return;
-      }
-      queryClient.clear();
-      apiClient.setWorkspace(workspaceId);
-      realtimeService.connect(workspaceId);
-      notificationEngine.resetForSessionChange();
-      attachmentService.clear({ skipCleanup: true });
-
-      const currentUser = get().user;
-      const workspaces = get().workspaces;
-      set({
-        activeWorkspaceId: workspaceId,
-        roleAssignments: ws
-          ? [
-              {
-                roleId: `role-${ws.roleCode.toLowerCase()}`,
-                roleCode: ws.roleCode,
-                scopeType: ws.scopeKind === 'Global' ? 'organisation' : 'division',
-                scopeId: ws.workspaceId,
-                capabilities: ws.capabilities,
-              },
-            ]
-          : [],
-        capabilities: ws.capabilities,
-      });
-
-      if (currentUser && offlineDbAdapter.isNativeAvailable()) {
-        try {
-          await useSyncStore.getState().restoreFromOfflineDb(currentUser.userId, workspaceId);
-          await attachmentService.cleanupAbandonedFiles();
-        } catch {
-          // Do not run abandoned cleanup if durable file refs could not be restored
-        }
-      }
-
-      if (currentUser) {
-        await enqueuePersistence(async () => {
-          if (gen !== sessionGeneration || wsGen !== workspaceGeneration) {
-            return;
-          }
-          await secureStorage.saveSessionData({
-            user: currentUser,
-            workspaces,
-            activeWorkspaceId: workspaceId,
-        roleAssignments: ws
-          ? [
-              {
-                roleId: `role-${ws.roleCode.toLowerCase()}`,
-                roleCode: ws.roleCode,
-                scopeType: ws.scopeKind === 'Global' ? 'organisation' : 'division',
-                scopeId: ws.workspaceId,
-                capabilities: ws.capabilities,
-              },
-            ]
-          : [],
-          });
-        });
-      }
     },
 
     refreshAccessToken: async () => {
@@ -702,7 +585,6 @@ export const useSessionStore = create<SessionState>((set, get) => {
     signOut: async () => {
       const prevAccountId = get().user?.userId;
       const gen = ++sessionGeneration;
-      workspaceGeneration++;
       refreshPromise = null;
 
       // 1. Immediately invalidate in-memory auth, API credentials, and active requests/caches
@@ -765,9 +647,24 @@ export const useSessionStore = create<SessionState>((set, get) => {
       set((state) => ({ permissionGeneration: state.permissionGeneration + 1 }));
     },
 
-    can: (capability: string, scopeType?: ScopeType, scopeId?: string) => {
+    canSee: (capability: string) => {
       const state = get();
-      return hasScopedCapability(state.roleAssignments, capability, scopeType, scopeId, state.organisationId);
+      return hasAnyCapability(state.roleAssignments, capability, state.organisationId);
+    },
+
+    canAccess: (
+      capability: string,
+      scopeType: ScopeType,
+      scopeId?: string | null,
+      targetOrganisationId?: string | null
+    ) => {
+      const state = get();
+      return canAccessResource(state.roleAssignments, capability, {
+        activeOrganisationId: state.organisationId,
+        organisationId: targetOrganisationId ?? state.organisationId,
+        scopeType,
+        scopeId: scopeId ?? null,
+      });
     },
   };
 });
@@ -776,7 +673,6 @@ apiClient.setUnauthorizedHandler(() => useSessionStore.getState().refreshAccessT
 
 export const sessionService = {
   getSessionGeneration: () => sessionGeneration,
-  getWorkspaceGeneration: () => workspaceGeneration,
   authenticateAndUnlockWithBiometrics: async (
     promptMessage: string = 'Unlock SCIPL Office'
   ): Promise<{ success: boolean; error?: string }> => {
@@ -823,7 +719,7 @@ export const sessionService = {
         try {
           await useSyncStore
             .getState()
-            .restoreFromOfflineDb(currentState.user.userId, currentState.activeWorkspaceId);
+            .restoreFromOfflineDb(currentState.accountId, currentState.organisationId);
           await attachmentService.cleanupAbandonedFiles();
         } catch {
           // Preserve unrecovered attachments if offline DB recovery fails
@@ -832,12 +728,7 @@ export const sessionService = {
     }
     return { success: true };
   },
-  getActiveWorkspace: () => {
-    const state = useSessionStore.getState();
-    return state.workspaces.find((w) => w.workspaceId === state.activeWorkspaceId) || state.workspaces[0];
-  },
-  hasCapability: (cap: string) => useSessionStore.getState().can(cap),
-  switchWorkspace: (workspaceId: string) => useSessionStore.getState().selectWorkspace(workspaceId),
+  hasCapability: (cap: string) => useSessionStore.getState().canSee(cap),
   lock: () => useSessionStore.getState().lockApp(),
   refresh: () => useSessionStore.getState().refreshAccessToken(),
 };

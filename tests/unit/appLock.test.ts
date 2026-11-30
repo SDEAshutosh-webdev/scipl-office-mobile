@@ -1,3 +1,4 @@
+import { activateTestSession } from '../helpers/sessionTestHelper';
 import { AppState } from 'react-native';
 import * as Keychain from 'react-native-keychain';
 import { appLockService, AppLockService } from '@/engines/app-lock/appLock.service';
@@ -28,7 +29,7 @@ describe('App Lock Engine & Native Biometric Adapter (Phase 4B Micro Patch)', ()
   beforeEach(async () => {
     jest.restoreAllMocks();
     await biometricAdapter.clearEnrollmentInvalidation();
-    await useSessionStore.getState().setUserSession(VALID_USER, VALID_WORKSPACES);
+    await activateTestSession();
     useSessionStore.setState({ appLockEnabled: true, isLocked: false });
   });
 
@@ -42,7 +43,7 @@ describe('App Lock Engine & Native Biometric Adapter (Phase 4B Micro Patch)', ()
     useSessionStore.getState().lockApp();
     const state = useSessionStore.getState();
     expect(state.isLocked).toBe(true);
-    expect(state.user?.userId).toBe(VALID_USER.userId);
+    expect(state.user?.userId).toBe('emp-md-01');
     expect(sessionService.getSessionGeneration()).toBeGreaterThan(0);
     expect(state.lockInstanceId).toBeGreaterThan(0);
 
@@ -98,7 +99,7 @@ describe('App Lock Engine & Native Biometric Adapter (Phase 4B Micro Patch)', ()
     expect(useSessionStore.getState().isAuthenticated).toBe(false);
 
     // New lock instance while prompt is open also discards stale unlock
-    await useSessionStore.getState().setUserSession(VALID_USER, VALID_WORKSPACES);
+    await activateTestSession();
     useSessionStore.getState().lockApp();
 
     let resolvePrompt2!: (val: { success: boolean }) => void;
@@ -265,3 +266,4 @@ describe('App Lock Engine & Native Biometric Adapter (Phase 4B Micro Patch)', ()
     expect(useSessionStore.getState().isLocked).toBe(true);
   });
 });
+

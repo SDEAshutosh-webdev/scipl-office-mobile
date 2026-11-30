@@ -11,7 +11,7 @@ import { usePreferencesStore } from '@/engines/preferences/preferences.service';
 import { SECTION_LABELS } from '@/engines/preferences/preferences.types';
 
 export interface ProfileSettingsScreenProps {
-  onSwitchWorkspace: () => void;
+  onSwitchWorkspace?: () => void;
   onOpenPlayground?: () => void;
   onOpenAdmin?: () => void;
 }
@@ -22,8 +22,8 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
   onOpenAdmin,
 }) => {
   const { theme, isDark, setMode } = useAppTheme();
-  const { user, signOut, lockApp, can } = useSessionStore();
-  const canAccessAdmin = can('roles.read') || can('admins.manage_delegations');
+  const { user, signOut, lockApp, canSee } = useSessionStore();
+  const canAccessAdmin = canSee('roles.read') || canSee('admins.manage_delegations') || canSee('admin.view');
   const {
     soundEnabled,
     setSoundEnabled,

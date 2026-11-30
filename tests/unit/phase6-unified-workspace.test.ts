@@ -50,6 +50,7 @@ describe('Phase 6: Architecture Recovery & Unified Workspace Regression Suite', 
     it('grants resource access only within the exact assigned scope', () => {
       expect(
         canAccessResource(assignments, 'tasks.assign', {
+          activeOrganisationId: 'org-1',
           organisationId: 'org-1',
           scopeType: 'division',
           scopeId: 'div-a',
@@ -57,6 +58,7 @@ describe('Phase 6: Architecture Recovery & Unified Workspace Regression Suite', 
       ).toBe(true);
       expect(
         canAccessResource(assignments, 'surveys.submit', {
+          activeOrganisationId: 'org-1',
           organisationId: 'org-1',
           scopeType: 'project',
           scopeId: 'proj-b',
@@ -87,8 +89,22 @@ describe('Phase 6: Architecture Recovery & Unified Workspace Regression Suite', 
     });
 
     it('never flattens scoped permissions into unrestricted global permissions', () => {
-      expect(hasScopedCapability(assignments, 'tasks.assign', 'project', 'proj-b', 'org-1')).toBe(false);
-      expect(hasScopedCapability(assignments, 'surveys.submit', 'division', 'div-a', 'org-1')).toBe(false);
+      expect(
+        canAccessResource(assignments, 'tasks.assign', {
+          activeOrganisationId: 'org-1',
+          organisationId: 'org-1',
+          scopeType: 'project',
+          scopeId: 'proj-b',
+        })
+      ).toBe(false);
+      expect(
+        canAccessResource(assignments, 'surveys.submit', {
+          activeOrganisationId: 'org-1',
+          organisationId: 'org-1',
+          scopeType: 'division',
+          scopeId: 'div-a',
+        })
+      ).toBe(false);
     });
   });
 

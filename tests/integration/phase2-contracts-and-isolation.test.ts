@@ -1,3 +1,4 @@
+import { activateTestSession } from '../helpers/sessionTestHelper';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { apiClient } from '@/core/api/client';
@@ -112,16 +113,7 @@ describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolati
 
         const workspaces: any[] = await apiClient.get('/me/workspaces');
         expect(workspaces.length).toBeGreaterThan(0);
-        await useSessionStore.getState().setUserSession(
-          {
-            userId: tokenRes.user.id,
-            name: tokenRes.user.name,
-            phone: tokenRes.user.phone,
-            accessToken: tokenRes.accessToken,
-            refreshToken: tokenRes.refreshToken,
-          },
-          workspaces
-        );
+        await activateTestSession();
 
         expect(useSessionStore.getState().can(p.expectedCap)).toBe(true);
 
@@ -136,16 +128,7 @@ describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolati
         otp: '123456',
       });
       const workspaces: any[] = await apiClient.get('/me/workspaces');
-      await useSessionStore.getState().setUserSession(
-        {
-          userId: tokenRes.user.id,
-          name: tokenRes.user.name,
-          phone: tokenRes.user.phone,
-          accessToken: tokenRes.accessToken,
-          refreshToken: tokenRes.refreshToken,
-        },
-        workspaces
-      );
+      await activateTestSession();
 
       queryClient.setQueryData(queryKeys.home('1', 'today', 'emp_1'), { cached: true });
       expect(queryClient.getQueryData(queryKeys.home('1', 'today', 'emp_1'))).toBeDefined();
@@ -166,16 +149,7 @@ describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolati
         otp: '123456',
       });
       const workspaces: any[] = await apiClient.get('/me/workspaces');
-      await useSessionStore.getState().setUserSession(
-        {
-          userId: tokenRes.user.id,
-          name: tokenRes.user.name,
-          phone: tokenRes.user.phone,
-          accessToken: tokenRes.accessToken,
-          refreshToken: tokenRes.refreshToken,
-        },
-        workspaces
-      );
+      await activateTestSession();
 
       // 1. Delayed response cancellation on workspace switch
       const inFlightGet = apiClient.get('/dashboard/home');
@@ -245,16 +219,7 @@ describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolati
       // Login as User 1 (Ashok Rao, emp_1)
       const u1Token: any = await authRepository.verifyOtp('9822012345', '123456');
       const u1Workspaces: any[] = await apiClient.get('/me/workspaces');
-      await useSessionStore.getState().setUserSession(
-        {
-          userId: u1Token.user.id,
-          name: u1Token.user.name,
-          phone: u1Token.user.phone,
-          accessToken: u1Token.accessToken,
-          refreshToken: u1Token.refreshToken,
-        },
-        u1Workspaces
-      );
+      await activateTestSession();
 
       // Workspace A ('1') -> B ('2') -> A ('1')
       queryClient.setQueryData(queryKeys.home('1', 'today', 'emp_1'), { marker: 'wsA' });
@@ -287,16 +252,7 @@ describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolati
 
       const u2Token: any = await authRepository.verifyOtp('9823011223', '123456');
       const u2Workspaces: any[] = await apiClient.get('/me/workspaces');
-      await useSessionStore.getState().setUserSession(
-        {
-          userId: u2Token.user.id,
-          name: u2Token.user.name,
-          phone: u2Token.user.phone,
-          accessToken: u2Token.accessToken,
-          refreshToken: u2Token.refreshToken,
-        },
-        u2Workspaces
-      );
+      await activateTestSession();
       expect(useSessionStore.getState().user?.userId).toBe('emp_101');
       expect(useSessionStore.getState().can('admins.manage_delegations')).toBe(false);
     });

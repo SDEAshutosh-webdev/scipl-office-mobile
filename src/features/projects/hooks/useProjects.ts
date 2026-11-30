@@ -5,17 +5,17 @@ import { projectRepository } from '../repositories/project.repository';
 import { ProjectFilters } from '../types/project.types';
 
 export const useProjectsQuery = (filters?: ProjectFilters) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useQuery({
-    queryKey: queryKeys.projectList(activeWorkspaceId, filters),
+    queryKey: queryKeys.projectList(organisationId, filters),
     queryFn: () => projectRepository.getProjects(filters),
   });
 };
 
 export const useInfiniteProjectsQuery = (filters?: ProjectFilters, pageSize: number = 20) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useInfiniteQuery({
-    queryKey: queryKeys.projectList(activeWorkspaceId, { ...filters, paginated: true, pageSize }),
+    queryKey: queryKeys.projectList(organisationId, { ...filters, paginated: true, pageSize }),
     queryFn: ({ pageParam }) =>
       projectRepository.getProjectsPage({
         ...filters,
@@ -28,9 +28,9 @@ export const useInfiniteProjectsQuery = (filters?: ProjectFilters, pageSize: num
 };
 
 export const useProjectDetailQuery = (id: string) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useQuery({
-    queryKey: queryKeys.projectDetail(activeWorkspaceId, id),
+    queryKey: queryKeys.projectDetail(organisationId, id),
     queryFn: () => projectRepository.getProjectById(id),
     enabled: !!id,
   });

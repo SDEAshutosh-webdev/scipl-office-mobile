@@ -6,11 +6,11 @@ import { dashboardRepository } from '../repositories/dashboard.repository';
 export const useDashboardHomeQuery = (
   period: 'today' | 'week' | 'month' | 'custom' = 'today'
 ) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   const userId = useSessionStore((s) => s.user?.userId);
 
   return useQuery({
-    queryKey: queryKeys.home(activeWorkspaceId, period, userId),
+    queryKey: queryKeys.home(organisationId, period, userId),
     queryFn: () => dashboardRepository.getHomeDashboard(period),
   });
 };

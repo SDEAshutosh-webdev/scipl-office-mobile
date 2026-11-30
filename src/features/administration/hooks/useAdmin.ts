@@ -4,25 +4,25 @@ import { useSessionStore } from '@/engines/session/session.service';
 import { adminRepository } from '../repositories/admin.repository';
 
 export const useAuditLogsQuery = () => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useQuery({
-    queryKey: queryKeys.adminAuditLogs(activeWorkspaceId),
+    queryKey: queryKeys.adminAuditLogs(organisationId),
     queryFn: () => adminRepository.getAuditLogs(),
   });
 };
 
 export const useRoleDelegationsQuery = () => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useQuery({
-    queryKey: queryKeys.adminDelegations(activeWorkspaceId),
+    queryKey: queryKeys.adminDelegations(organisationId),
     queryFn: () => adminRepository.getRoleDelegations(),
   });
 };
 
 export const useCapabilityMatrixQuery = () => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useQuery({
-    queryKey: queryKeys.adminCapabilityMatrix(activeWorkspaceId),
+    queryKey: queryKeys.adminCapabilityMatrix(organisationId),
     queryFn: () => adminRepository.getCapabilityMatrix(),
   });
 };

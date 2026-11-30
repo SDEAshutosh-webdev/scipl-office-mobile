@@ -1,3 +1,4 @@
+import { activateTestSession } from '../helpers/sessionTestHelper';
 import { appConfig } from '@/core/config';
 import { offlineDbAdapter, IOfflineDbDriver, SqlParam, SqlRow, SqlStatement } from '@/native/adapters/offlineDb.adapter';
 import { offlineService, computeBackoffDelayMs } from '@/engines/offline/offline.service';
@@ -174,26 +175,7 @@ describe('Phase 4 Checkpoint 3: Offline SQLite Engine', () => {
     attachmentService.clear();
     appConfig.useMockApi = true;
 
-    await useSessionStore.getState().setUserSession(
-      {
-        userId: 'emp_off_1',
-        name: 'Offline User',
-        phone: '+919000000180',
-        accessToken: 'tok_off',
-        refreshToken: 'rt_off',
-      },
-      [
-        {
-          workspaceId: '1',
-          roleCode: 'MD',
-          roleLabel: 'MD',
-          scopeKind: 'Global',
-          permissionVersion: '1',
-          capabilities: ['tasks.assign'],
-          dashboardWidgets: [],
-        },
-      ]
-    );
+    await activateTestSession();
   });
 
   afterEach(() => {

@@ -1,3 +1,4 @@
+import { activateTestSession } from '../helpers/sessionTestHelper';
 import { appConfig } from '@/core/config';
 import { mockTransport } from '@/core/api/mockTransport';
 import { sessionService, useSessionStore } from '@/engines/session/session.service';
@@ -13,16 +14,7 @@ describe('QA Acceptance and Regression Matrix (acceptance-tests.md)', () => {
 
   beforeAll(async () => {
     appConfig.useMockApi = true;
-    await useSessionStore.getState().setUserSession(
-      {
-        userId: 'emp_1',
-        name: 'Ashok Rao',
-        phone: '+91 98220 12345',
-        accessToken: 'mock_jwt_token_md',
-        refreshToken: 'mock_refresh_token_md',
-      },
-      mockTransport.listWorkspaces()
-    );
+    await activateTestSession();
   });
 
   afterAll(() => {
@@ -54,16 +46,7 @@ describe('QA Acceptance and Regression Matrix (acceptance-tests.md)', () => {
 
     it('SEC-04: Role privilege isolation between Global MD and Ward TeamLead', async () => {
       // Re-initialize session as MD
-      await useSessionStore.getState().setUserSession(
-        {
-          userId: 'user_1',
-          name: 'Ashok Rao',
-          phone: '+91 98230 11223',
-          accessToken: 'tok_md_1',
-          refreshToken: 'rt_md_1',
-        },
-        mockTransport.listWorkspaces()
-      );
+      await activateTestSession();
 
       // Verify MD capabilities
       expect(sessionService.hasCapability('admins.manage_delegations')).toBe(true);
@@ -159,26 +142,7 @@ describe('QA Acceptance and Regression Matrix (acceptance-tests.md)', () => {
         executeTransaction: async () => undefined,
       });
       offlineService.resetInitializationForTesting();
-      await useSessionStore.getState().setUserSession(
-        {
-          userId: 'emp_1',
-          name: 'Ashok Rao',
-          phone: '+919822012345',
-          accessToken: 'tok_task03',
-          refreshToken: 'rt_task03',
-        },
-        [
-          {
-            workspaceId: '1',
-            roleCode: 'MD',
-            roleLabel: 'MD',
-            scopeKind: 'Global',
-            permissionVersion: '1',
-            capabilities: ['tasks.read', 'tasks.assign'],
-            dashboardWidgets: [],
-          },
-        ]
-      );
+      await activateTestSession();
       try {
         const currentTask = mockTransport.getTask('tsk_101')!;
         const item = await syncService.enqueue(

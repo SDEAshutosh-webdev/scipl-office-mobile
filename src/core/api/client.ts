@@ -366,43 +366,11 @@ class ApiClient {
     }
 
     if (url === '/me') {
-      return {
-        accountId: this.activeUserId || 'acc-1',
-        employeeId: `emp-${this.activeUserId || '1'}`,
-        organisationId: this.organisationId || 'org-scipl',
-        roleAssignments: [
-          {
-            roleId: 'role-div-mgr',
-            roleCode: 'DivisionManager',
-            scopeType: 'division',
-            scopeId: 'div-1',
-            capabilities: ['dashboard.read', 'tasks.read', 'tasks.assign', 'tasks.close'],
-          },
-          {
-            roleId: 'role-custom-surveyor',
-            roleCode: 'CustomSurveyor',
-            scopeType: 'project',
-            scopeId: 'proj-1',
-            capabilities: ['tasks.read', 'surveys.submit'],
-          },
-        ],
-        memberships: {
-          organisationId: this.organisationId || 'org-scipl',
-          divisionIds: ['div-1'],
-          teamIds: ['team-1', 'team-2'],
-          projectIds: ['proj-1'],
-        },
-      } as unknown as T;
-    }
-
-    if (url === '/me/workspaces') {
-      return mockTransport.listWorkspacesForUser(this.activeUserId) as unknown as T;
-    }
-
-    if (url === '/me/capabilities') {
-      const workspaces = mockTransport.listWorkspacesForUser(this.activeUserId);
-      const active = workspaces.find((w) => w.workspaceId === this.workspaceId) || workspaces[0];
-      return active as unknown as T;
+      if (!__DEV__) {
+        throw new Error('Mock /me endpoint is not available in release builds');
+      }
+      const { getMockProfileForIdentity } = require('@/core/auth/mockProfiles.dev') as typeof import('@/core/auth/mockProfiles.dev');
+      return getMockProfileForIdentity(this.activeUserId) as unknown as T;
     }
 
     if (url === '/admin/audit-logs') {

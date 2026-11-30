@@ -14,7 +14,7 @@ import { useAppState } from '@/shared/hooks/useAppState';
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export const RootNavigator: React.FC = () => {
-  const { isAuthenticated, isLocked, activeWorkspaceId, restoreSession } = useSessionStore();
+  const { isAuthenticated, isLocked, organisationId, restoreSession } = useSessionStore();
   const appState = useAppState();
 
   useEffect(() => {
@@ -23,14 +23,14 @@ export const RootNavigator: React.FC = () => {
   }, [restoreSession]);
 
   useEffect(() => {
-    if (isAuthenticated && activeWorkspaceId) {
-      realtimeService.connect(activeWorkspaceId);
+    if (isAuthenticated && organisationId) {
+      realtimeService.connect(organisationId);
       return () => {
         realtimeService.disconnect();
       };
     }
     return undefined;
-  }, [isAuthenticated, activeWorkspaceId]);
+  }, [isAuthenticated, organisationId]);
 
   return (
     <NavigationContainer linking={linkingConfig}>

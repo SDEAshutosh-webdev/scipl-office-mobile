@@ -17,14 +17,14 @@ interface SessionScopeSnapshot {
 function getAuthenticatedScope(): SessionScopeSnapshot | null {
   const { useSessionStore, sessionService } = require('@/engines/session/session.service');
   const s = useSessionStore.getState();
-  if (!s.isAuthenticated || !s.user || !s.activeWorkspaceId || s.isLocked) {
+  if (!s.isAuthenticated || !s.user || !s.organisationId || s.isLocked) {
     return null;
   }
   return {
     accountId: s.user.userId,
-    workspaceId: s.activeWorkspaceId,
+    workspaceId: s.organisationId,
     sessionGen: sessionService.getSessionGeneration(),
-    workspaceGen: sessionService.getWorkspaceGeneration(),
+    workspaceGen: sessionService.getSessionGeneration(),
   };
 }
 

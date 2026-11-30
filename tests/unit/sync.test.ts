@@ -1,3 +1,4 @@
+import { activateTestSession } from '../helpers/sessionTestHelper';
 import { appConfig } from '@/core/config';
 import { apiClient } from '@/core/api/client';
 import { useSyncStore } from '@/engines/sync/sync.service';
@@ -30,35 +31,7 @@ describe('Offline Mutation Outbox Engine (SYNC-01)', () => {
     offlineService.resetInitializationForTesting();
     useSyncStore.getState().clearOutbox();
     useSyncStore.getState().setOnlineStatus(true);
-    await useSessionStore.getState().setUserSession(
-      {
-        userId: 'emp_sync_1',
-        name: 'Sync User',
-        phone: '+919000000188',
-        accessToken: 'tok_sync_1',
-        refreshToken: 'rt_sync_1',
-      },
-      [
-        {
-          workspaceId: '1',
-          roleCode: 'MD',
-          roleLabel: 'MD',
-          scopeKind: 'Global',
-          permissionVersion: '1',
-          capabilities: ['tasks.read', 'tasks.assign'],
-          dashboardWidgets: [],
-        },
-        {
-          workspaceId: '2',
-          roleCode: 'EMP',
-          roleLabel: 'EMP',
-          scopeKind: 'Division',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: [],
-        },
-      ]
-    );
+    await activateTestSession();
   });
 
   afterEach(() => {

@@ -13,6 +13,15 @@ export class AuthRepository {
   public async getWorkspaces(): Promise<Workspace[]> {
     return apiClient.get<Workspace[]>('/me/workspaces');
   }
+  async fetchProfileWithToken(accessToken: string, userId?: string) {
+    apiClient.setToken(accessToken);
+    if (userId) {
+      apiClient.setActiveUserId(userId);
+    }
+    const { validateUnifiedUserProfile } = require('@/contracts/unifiedProfile') as typeof import('@/contracts/unifiedProfile');
+    const raw = await apiClient.get<unknown>('/me');
+    return validateUnifiedUserProfile(raw);
+  }
 }
 
 export const authRepository = new AuthRepository();

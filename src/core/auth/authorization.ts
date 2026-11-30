@@ -52,17 +52,20 @@ export function canAccessResource(
   capability: string,
   context: ResourceAccessContext
 ): boolean {
-  if (!context.organisationId || !assignments || assignments.length === 0) {
-    return false;
-  }
-  if (context.activeOrganisationId && context.organisationId !== context.activeOrganisationId) {
+  if (
+    !context.activeOrganisationId ||
+    !context.organisationId ||
+    context.organisationId !== context.activeOrganisationId ||
+    !assignments ||
+    assignments.length === 0
+  ) {
     return false;
   }
 
   const { scopeType, scopeId } = context;
 
-  // Protected non-organisation actions require explicit scopeId
-  if (scopeType && scopeType !== 'organisation' && !scopeId) {
+  // Protected actions require explicit scopeType; non-organisation scopes require explicit scopeId
+  if (!scopeType || (scopeType !== 'organisation' && !scopeId)) {
     return false;
   }
 
@@ -73,30 +76,9 @@ export function canAccessResource(
     if (assignment.scopeType === 'organisation') {
       return true;
     }
-    if (!scopeType || scopeType === 'organisation') {
+    if (scopeType === 'organisation') {
       return false;
     }
     return assignment.scopeType === scopeType && assignment.scopeId === scopeId;
-  });
-}
-
-/**
- * Backward-compatible scoped capability helper.
- * Delegates to `canAccessResource` when scope is provided, or `hasAnyCapability` for visibility.
- */
-export function hasScopedCapability(
-  assignments: readonly ScopedRoleAssignment[],
-  capability: string,
-  scopeType?: ScopeType,
-  scopeId?: string,
-  organisationId: string | null = 'org-default'
-): boolean {
-  if (!scopeType) {
-    return hasAnyCapability(assignments, capability, organisationId);
-  }
-  return canAccessResource(assignments, capability, {
-    organisationId,
-    scopeType,
-    scopeId: scopeId ?? null,
   });
 }

@@ -1,3 +1,4 @@
+import { activateTestSession } from '../helpers/sessionTestHelper';
 import * as fs from 'fs';
 import * as path from 'path';
 import { appConfig } from '@/core/config';
@@ -110,35 +111,7 @@ describe('Phase 5 Final Targeted Closure', () => {
     useSyncStore.getState().clearOutbox();
     attachmentService.clear({ skipCleanup: true });
 
-    await useSessionStore.getState().setUserSession(
-      {
-        userId: 'emp_p5_1',
-        name: 'Phase5 Tester',
-        phone: '+919000000501',
-        accessToken: 'tok_p5',
-        refreshToken: 'rt_p5',
-      },
-      [
-        {
-          workspaceId: 'ws_a',
-          roleCode: 'MD',
-          roleLabel: 'MD',
-          scopeKind: 'Global',
-          permissionVersion: '1',
-          capabilities: ['tasks.read', 'tasks.assign'],
-          dashboardWidgets: [],
-        },
-        {
-          workspaceId: 'ws_b',
-          roleCode: 'EMP',
-          roleLabel: 'EMP',
-          scopeKind: 'Division',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: [],
-        },
-      ]
-    );
+    await activateTestSession();
   });
 
   afterEach(() => {
@@ -158,7 +131,7 @@ describe('Phase 5 Final Targeted Closure', () => {
     });
 
     const cleanupSpy = jest.spyOn(attachmentAdapter, 'cleanupAbandonedFiles').mockResolvedValue(undefined);
-    await useSessionStore.getState().selectWorkspace('ws_b');
+    await useSessionStore.getState().activateTestSession('ws_b');
 
     expect(cleanupSpy).toHaveBeenCalled();
     const lastProtectedArg = cleanupSpy.mock.calls[cleanupSpy.mock.calls.length - 1][0];

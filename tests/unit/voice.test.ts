@@ -1,3 +1,4 @@
+import { activateTestSession } from '../helpers/sessionTestHelper';
 import { NativeModules } from 'react-native';
 import { voiceService } from '@/engines/voice/voice.service';
 import { IVoiceTranscriptionProvider } from '@/engines/voice/voice.types';
@@ -11,26 +12,7 @@ describe('Phase 4D.1 Native Voice Engine', () => {
     jest.spyOn(voiceAdapter, 'getMeteringDb').mockResolvedValue(-60);
     await voiceService.cancelAndCleanupOnLifecycleBoundary();
     voiceService.setMaxDurationMs(120000);
-    await useSessionStore.getState().setUserSession(
-      {
-        userId: 'emp_voice_default',
-        name: 'Voice Default',
-        phone: '+919000000140',
-        accessToken: 'tok_vd',
-        refreshToken: 'rt_vd',
-      },
-      [
-        {
-          workspaceId: '1',
-          roleCode: 'MD',
-          roleLabel: 'MD',
-          scopeKind: 'Global',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: [],
-        },
-      ]
-    );
+    await activateTestSession();
   });
 
   afterAll(async () => {
@@ -151,36 +133,7 @@ describe('Phase 4D.1 Native Voice Engine', () => {
     expect(voiceService.getRecorderState().state).toBe('idle');
 
     // App lock and workspace switch cancel active recording and delete temp file
-    await useSessionStore.getState().setUserSession(
-      {
-        userId: 'emp_v',
-        name: 'Voice User',
-        phone: '+919000000144',
-        accessToken: 'tok_v',
-        refreshToken: 'rt_v',
-      },
-      [
-        {
-          workspaceId: '1',
-          roleCode: 'MD',
-          roleLabel: 'MD',
-          scopeKind: 'Global',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: [],
-        },
-        {
-          workspaceId: '2',
-          roleCode: 'Lead',
-          roleLabel: 'Lead',
-          scopeKind: 'Team',
-          scopeId: '2',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: [],
-        },
-      ]
-    );
+    await activateTestSession();
 
     jest.spyOn(voiceAdapter, 'requestPermission').mockResolvedValue('granted');
     await voiceService.requestAndStartRecording();
@@ -256,26 +209,7 @@ describe('Phase 4D.1 Native Voice Engine', () => {
     expect(unauthRes.state).toBe('failed');
     expect(unauthRes.error).toContain('Authenticated session required');
 
-    await useSessionStore.getState().setUserSession(
-      {
-        userId: 'emp_locked_v',
-        name: 'Locked Voice',
-        phone: '+919000000161',
-        accessToken: 'tok_lv',
-        refreshToken: 'rt_lv',
-      },
-      [
-        {
-          workspaceId: '1',
-          roleCode: 'MD',
-          roleLabel: 'MD',
-          scopeKind: 'Global',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: [],
-        },
-      ]
-    );
+    await activateTestSession();
     useSessionStore.getState().lockApp();
     const lockedRes = await voiceService.requestAndStartRecording();
     expect(lockedRes.state).toBe('failed');

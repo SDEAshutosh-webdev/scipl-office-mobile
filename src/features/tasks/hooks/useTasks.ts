@@ -24,9 +24,9 @@ function invalidateTaskRelatedQueries(
 }
 
 export const useInfiniteTasksQuery = (filters?: TaskListParams, pageSize: number = 20) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useInfiniteQuery({
-    queryKey: queryKeys.taskList(activeWorkspaceId, { ...filters, paginated: true, pageSize }),
+    queryKey: queryKeys.taskList(organisationId, { ...filters, paginated: true, pageSize }),
     queryFn: ({ pageParam }) =>
       taskRepository.getTasksPage({
         ...filters,
@@ -39,17 +39,17 @@ export const useInfiniteTasksQuery = (filters?: TaskListParams, pageSize: number
 };
 
 export const useTasksQuery = (filters?: TaskListParams) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useQuery({
-    queryKey: queryKeys.taskList(activeWorkspaceId, filters),
+    queryKey: queryKeys.taskList(organisationId, filters),
     queryFn: () => taskRepository.getTasks(filters),
   });
 };
 
 export const useTaskDetailQuery = (taskId: string) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useQuery({
-    queryKey: queryKeys.taskDetail(activeWorkspaceId, taskId),
+    queryKey: queryKeys.taskDetail(organisationId, taskId),
     queryFn: () => taskRepository.getTaskById(taskId),
     enabled: !!taskId,
   });
@@ -60,9 +60,9 @@ export const useInfiniteTaskTimelineQuery = (
   enabled: boolean = true,
   pageSize: number = 20
 ) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useInfiniteQuery({
-    queryKey: queryKeys.taskTimeline(activeWorkspaceId, taskId),
+    queryKey: queryKeys.taskTimeline(organisationId, taskId),
     queryFn: ({ pageParam }) =>
       taskRepository.getTaskTimelinePage(taskId, {
         cursor: pageParam as string | undefined,
@@ -79,9 +79,9 @@ export const useInfiniteTaskCommentsQuery = (
   enabled: boolean = true,
   pageSize: number = 20
 ) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useInfiniteQuery({
-    queryKey: queryKeys.taskComments(activeWorkspaceId, taskId),
+    queryKey: queryKeys.taskComments(organisationId, taskId),
     queryFn: ({ pageParam }) =>
       taskRepository.getTaskCommentsPage(taskId, {
         cursor: pageParam as string | undefined,
@@ -95,26 +95,26 @@ export const useInfiniteTaskCommentsQuery = (
 
 export const useCreateTaskMutation = () => {
   const queryClient = useQueryClient();
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
 
   return useMutation({
     mutationFn: async (req: TaskCreateRequest) => {
-      const sourceWorkspaceId = useSessionStore.getState().activeWorkspaceId;
+      const sourceWorkspaceId = useSessionStore.getState().organisationId;
       const sourceSessionGen = sessionService.getSessionGeneration();
-      const sourceWorkspaceGen = sessionService.getWorkspaceGeneration();
+      const sourceWorkspaceGen = sessionService.getSessionGeneration();
       const idempotencyKey = resolveStableIdempotencyKey(mutationIdempotencyKeys, req, 'task_create');
       const result = await taskRepository.createTask(req, idempotencyKey);
       return { result, sourceWorkspaceId, sourceSessionGen, sourceWorkspaceGen, idempotencyKey };
     },
     onSuccess: ({ sourceWorkspaceId, sourceSessionGen, sourceWorkspaceGen, idempotencyKey }) => {
       if (
-        useSessionStore.getState().activeWorkspaceId !== sourceWorkspaceId ||
+        useSessionStore.getState().organisationId !== sourceWorkspaceId ||
         sessionService.getSessionGeneration() !== sourceSessionGen ||
-        sessionService.getWorkspaceGeneration() !== sourceWorkspaceGen
+        sessionService.getSessionGeneration() !== sourceWorkspaceGen
       ) {
         return;
       }
-      invalidateTaskRelatedQueries(queryClient, sourceWorkspaceId || activeWorkspaceId);
+      invalidateTaskRelatedQueries(queryClient, sourceWorkspaceId || organisationId);
       useFeedbackStore.getState().emit('task.assigned', {
         dedupeKey: idempotencyKey,
         sessionGeneration: sourceSessionGen,
@@ -126,26 +126,26 @@ export const useCreateTaskMutation = () => {
 
 export const useBulkCreateTasksMutation = () => {
   const queryClient = useQueryClient();
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
 
   return useMutation({
     mutationFn: async (req: TaskBulkCreateRequest) => {
-      const sourceWorkspaceId = useSessionStore.getState().activeWorkspaceId;
+      const sourceWorkspaceId = useSessionStore.getState().organisationId;
       const sourceSessionGen = sessionService.getSessionGeneration();
-      const sourceWorkspaceGen = sessionService.getWorkspaceGeneration();
+      const sourceWorkspaceGen = sessionService.getSessionGeneration();
       const idempotencyKey = resolveStableIdempotencyKey(mutationIdempotencyKeys, req, 'task_bulk');
       const result = await taskRepository.bulkCreateTasks(req, idempotencyKey);
       return { result, sourceWorkspaceId, sourceSessionGen, sourceWorkspaceGen, idempotencyKey };
     },
     onSuccess: ({ sourceWorkspaceId, sourceSessionGen, sourceWorkspaceGen, idempotencyKey }) => {
       if (
-        useSessionStore.getState().activeWorkspaceId !== sourceWorkspaceId ||
+        useSessionStore.getState().organisationId !== sourceWorkspaceId ||
         sessionService.getSessionGeneration() !== sourceSessionGen ||
-        sessionService.getWorkspaceGeneration() !== sourceWorkspaceGen
+        sessionService.getSessionGeneration() !== sourceWorkspaceGen
       ) {
         return;
       }
-      invalidateTaskRelatedQueries(queryClient, sourceWorkspaceId || activeWorkspaceId);
+      invalidateTaskRelatedQueries(queryClient, sourceWorkspaceId || organisationId);
       useFeedbackStore.getState().emit('task.assigned_bulk', {
         dedupeKey: idempotencyKey,
         sessionGeneration: sourceSessionGen,
@@ -157,20 +157,20 @@ export const useBulkCreateTasksMutation = () => {
 
 export const useCreateRecurringTasksMutation = () => {
   const queryClient = useQueryClient();
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
 
   return useMutation({
     mutationFn: async (req: RecurringTaskCreateRequest) => {
-      const sourceWorkspaceId = useSessionStore.getState().activeWorkspaceId;
+      const sourceWorkspaceId = useSessionStore.getState().organisationId;
       const idempotencyKey = resolveStableIdempotencyKey(mutationIdempotencyKeys, req, 'task_recur');
       const result = await taskRepository.createRecurringTasks(req, idempotencyKey);
       return { result, sourceWorkspaceId };
     },
     onSuccess: ({ sourceWorkspaceId }) => {
-      if (useSessionStore.getState().activeWorkspaceId !== sourceWorkspaceId) {
+      if (useSessionStore.getState().organisationId !== sourceWorkspaceId) {
         return;
       }
-      invalidateTaskRelatedQueries(queryClient, sourceWorkspaceId || activeWorkspaceId);
+      invalidateTaskRelatedQueries(queryClient, sourceWorkspaceId || organisationId);
     },
   });
 };
@@ -183,13 +183,13 @@ export interface TaskActionMutationVariables {
 
 export const useTaskActionMutation = (taskId: string) => {
   const queryClient = useQueryClient();
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
 
   return useMutation({
     mutationFn: async (variables: TaskActionMutationVariables) => {
-      const sourceWorkspaceId = useSessionStore.getState().activeWorkspaceId;
+      const sourceWorkspaceId = useSessionStore.getState().organisationId;
       const sourceSessionGen = sessionService.getSessionGeneration();
-      const sourceWorkspaceGen = sessionService.getWorkspaceGeneration();
+      const sourceWorkspaceGen = sessionService.getSessionGeneration();
       const idempotencyKey =
         variables.idempotencyKey ||
         resolveStableIdempotencyKey(mutationIdempotencyKeys, variables, 'task_action');
@@ -216,13 +216,13 @@ export const useTaskActionMutation = (taskId: string) => {
       actionCode,
     }) => {
       if (
-        useSessionStore.getState().activeWorkspaceId !== sourceWorkspaceId ||
+        useSessionStore.getState().organisationId !== sourceWorkspaceId ||
         sessionService.getSessionGeneration() !== sourceSessionGen ||
-        sessionService.getWorkspaceGeneration() !== sourceWorkspaceGen
+        sessionService.getSessionGeneration() !== sourceWorkspaceGen
       ) {
         return;
       }
-      const wsId = sourceWorkspaceId || activeWorkspaceId;
+      const wsId = sourceWorkspaceId || organisationId;
       invalidateTaskRelatedQueries(queryClient, wsId);
       queryClient.invalidateQueries({ queryKey: queryKeys.taskDetail(wsId, taskId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.taskTimeline(wsId, taskId) });
@@ -256,13 +256,13 @@ export type AddTaskCommentVariables =
 
 export const useAddTaskCommentMutation = (taskId: string) => {
   const queryClient = useQueryClient();
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
 
   const mutation = useMutation({
     mutationFn: async (variables: AddTaskCommentVariables) => {
-      const sourceWorkspaceId = useSessionStore.getState().activeWorkspaceId;
+      const sourceWorkspaceId = useSessionStore.getState().organisationId;
       const sourceSessionGen = sessionService.getSessionGeneration();
-      const sourceWorkspaceGen = sessionService.getWorkspaceGeneration();
+      const sourceWorkspaceGen = sessionService.getSessionGeneration();
       const content = typeof variables === 'string' ? variables : variables.content;
       const idempotencyKey =
         typeof variables === 'string'
@@ -274,13 +274,13 @@ export const useAddTaskCommentMutation = (taskId: string) => {
     },
     onSuccess: ({ sourceWorkspaceId, sourceSessionGen, sourceWorkspaceGen, idempotencyKey }) => {
       if (
-        useSessionStore.getState().activeWorkspaceId !== sourceWorkspaceId ||
+        useSessionStore.getState().organisationId !== sourceWorkspaceId ||
         sessionService.getSessionGeneration() !== sourceSessionGen ||
-        sessionService.getWorkspaceGeneration() !== sourceWorkspaceGen
+        sessionService.getSessionGeneration() !== sourceWorkspaceGen
       ) {
         return;
       }
-      const wsId = sourceWorkspaceId || activeWorkspaceId;
+      const wsId = sourceWorkspaceId || organisationId;
       queryClient.invalidateQueries({ queryKey: queryKeys.taskComments(wsId, taskId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.taskDetail(wsId, taskId) });
       useFeedbackStore.getState().emit('comment.posted', {

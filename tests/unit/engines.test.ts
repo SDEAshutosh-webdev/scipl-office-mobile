@@ -1,3 +1,4 @@
+import { activateTestSession } from '../helpers/sessionTestHelper';
 import { attachmentService } from '@/engines/attachments/attachment.service';
 import { voiceService } from '@/engines/voice/voice.service';
 import { telemetryService } from '@/engines/telemetry/telemetry.service';
@@ -20,26 +21,7 @@ describe('Section 9 Dedicated Engines Tests', () => {
 
     it('creates upload session and executes typed upload provider', async () => {
       const { useSessionStore } = require('@/engines/session/session.service');
-      await useSessionStore.getState().setUserSession(
-        {
-          userId: 'emp_eng_1',
-          name: 'Engine Tester',
-          phone: '+919000000101',
-          accessToken: 'tok_eng',
-          refreshToken: 'rt_eng',
-        },
-        [
-          {
-            workspaceId: '1',
-            roleCode: 'MD',
-            roleLabel: 'MD',
-            scopeKind: 'Global',
-            permissionVersion: '1',
-            capabilities: ['tasks.read'],
-            dashboardWidgets: [],
-          },
-        ]
-      );
+      await activateTestSession();
 
       const session = attachmentService.createUploadSession({
         name: 'site_inspection.pdf',
@@ -100,26 +82,7 @@ describe('Section 9 Dedicated Engines Tests', () => {
       jest.spyOn(voiceAdapter, 'startPlayback').mockResolvedValue({ durationMs: 1500 });
       jest.spyOn(voiceAdapter, 'stopPlayback').mockResolvedValue(undefined);
 
-      await useSessionStore.getState().setUserSession(
-        {
-          userId: 'emp_eng',
-          name: 'Engine User',
-          phone: '+919000000150',
-          accessToken: 'tok_eng',
-          refreshToken: 'rt_eng',
-        },
-        [
-          {
-            workspaceId: '1',
-            roleCode: 'MD',
-            roleLabel: 'MD',
-            scopeKind: 'Global',
-            permissionVersion: '1',
-            capabilities: ['tasks.read'],
-            dashboardWidgets: [],
-          },
-        ]
-      );
+      await activateTestSession();
 
       let currentPlaying = false;
       const unsubscribe = voiceService.subscribePlayback((state) => {

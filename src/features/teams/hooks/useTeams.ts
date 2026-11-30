@@ -5,17 +5,17 @@ import { teamRepository } from '../repositories/team.repository';
 import { TeamFilters } from '../types/team.types';
 
 export const useTeamsQuery = (filters?: TeamFilters) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useQuery({
-    queryKey: queryKeys.teamList(activeWorkspaceId, filters),
+    queryKey: queryKeys.teamList(organisationId, filters),
     queryFn: () => teamRepository.getTeams(filters),
   });
 };
 
 export const useInfiniteTeamsQuery = (filters?: TeamFilters, pageSize: number = 20) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useInfiniteQuery({
-    queryKey: queryKeys.teamList(activeWorkspaceId, { ...filters, paginated: true, pageSize }),
+    queryKey: queryKeys.teamList(organisationId, { ...filters, paginated: true, pageSize }),
     queryFn: ({ pageParam }) =>
       teamRepository.getTeamsPage({
         ...filters,
@@ -28,9 +28,9 @@ export const useInfiniteTeamsQuery = (filters?: TeamFilters, pageSize: number = 
 };
 
 export const useTeamDetailQuery = (id: string) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useQuery({
-    queryKey: queryKeys.teamDetail(activeWorkspaceId, id),
+    queryKey: queryKeys.teamDetail(organisationId, id),
     queryFn: () => teamRepository.getTeamById(id),
     enabled: !!id,
   });

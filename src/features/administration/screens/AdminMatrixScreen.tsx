@@ -2,7 +2,7 @@ import React from 'react';
 import { View, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useCapabilityMatrixQuery, useRoleDelegationsQuery } from '../hooks/useAdmin';
-import { sessionService } from '@/engines/session/session.service';
+import { useSessionStore } from '@/engines/session/session.service';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { Badge } from '@/design-system/primitives/Badge';
@@ -12,7 +12,8 @@ import { CapabilityMatrixItem } from '../types/admin.types';
 export const AdminMatrixScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
   const navigation = useNavigation<any>();
-  const activeWorkspace = sessionService.getActiveWorkspace();
+  const profile = useSessionStore((s) => s.profile);
+  const primaryRole = profile?.roleAssignments[0];
 
   const { data: matrix, isLoading: isMatrixLoading } = useCapabilityMatrixQuery();
   const { data: delegations } = useRoleDelegationsQuery();
@@ -46,13 +47,13 @@ export const AdminMatrixScreen: React.FC = () => {
       >
         <View style={styles.cardHeader}>
           <View style={{ flex: 1 }}>
-            <AppText variant="caption" tone="muted">Active Workspace</AppText>
+            <AppText variant="caption" tone="muted">Active Organisation</AppText>
             <AppText variant="h3" weight="700">
-              {activeWorkspace?.roleLabel || 'Standard Access'}
+              {primaryRole?.roleName || primaryRole?.roleCode || 'Standard Access'}
             </AppText>
           </View>
           <Badge
-            label={activeWorkspace?.scopeKind || 'Global'}
+            label={primaryRole?.scopeType || 'organisation'}
             tone="info"
             size="sm"
           />
@@ -60,7 +61,7 @@ export const AdminMatrixScreen: React.FC = () => {
 
         <View style={[styles.workspaceFooter, { borderTopColor: theme.border }]}>
           <AppText variant="caption" tone="secondary">
-            Role Code: <AppText variant="caption" weight="700">{activeWorkspace?.roleCode}</AppText> • Version: {activeWorkspace?.permissionVersion}
+            Role Code: <AppText variant="caption" weight="700">{primaryRole?.roleCode || 'NONE'}</AppText> • Version: {profile?.permissionVersion || 'v1'}
           </AppText>
           <Pressable
             style={[styles.auditBtn, { backgroundColor: theme.primary + '15' }]}

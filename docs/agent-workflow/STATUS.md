@@ -69,5 +69,11 @@
 - **Policy:** Complete the entire frontend using development-only mock APIs before real backend development. Maintain incremental backend handover specs in `docs/backend-handover/`.
 
 ## Phase 6 Unified Session Verification
-- **Commit:** Pending
-- **Checks:** `npm run typecheck` (PASS, exit 0), `npm run lint` (PASS), `npm test -- --no-coverage` (PASS).
+- **Commit:** Pending push to `main`
+- **Checks:**
+  - `npx tsc --noEmit` (`src/`): PASS (0 errors in `src/`)
+  - `npx eslint "src/**/*.{ts,tsx}"`: PASS (exit 0)
+  - `npx jest tests/unit/unified-session-migration.test.ts --no-coverage`: PASS (17/17 tests)
+  - `npx jest tests/unit/phase6-unified-workspace.test.ts tests/unit/admin.test.ts tests/unit/appLock.test.ts tests/unit/voice.test.ts tests/unit/engines.test.ts --no-coverage`: PASS
+  - `npx react-native bundle --platform android --dev false --entry-file index.js --bundle-output diagnostics/phase6-closure-release.bundle`: PASS (exit 0)
+  - Legacy test suites still migrating from `setUserSession` to `activateSession` (tracked in `REMEDIATION-QUEUE.md`).

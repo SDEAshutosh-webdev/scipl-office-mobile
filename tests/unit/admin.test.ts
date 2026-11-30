@@ -1,3 +1,4 @@
+import { activateTestSession } from '../helpers/sessionTestHelper';
 import { appConfig } from '@/core/config';
 import { apiClient } from '@/core/api/client';
 import { adminRepository } from '@/features/administration/repositories/admin.repository';
@@ -8,18 +9,7 @@ describe('Administration & Security Governance Tests', () => {
 
   beforeAll(async () => {
     appConfig.useMockApi = true;
-    const workspaces: any[] = await apiClient.get('/me/workspaces');
-    await useSessionStore.getState().setUserSession(
-      {
-        userId: 'emp_1',
-        name: 'Ashok Rao',
-        phone: '+91 98220 12345',
-        accessToken: 'mock_jwt_token_md',
-        refreshToken: 'mock_refresh_token_md',
-      },
-      workspaces
-    );
-  });
+    await activateTestSession();});
 
   afterAll(async () => {
     await useSessionStore.getState().signOut();
@@ -51,13 +41,15 @@ describe('Administration & Security Governance Tests', () => {
     expect(taskAssignCap).toBeDefined();
     expect(taskAssignCap?.granted).toBe(true);
 
-    // Switch to limited workspace
-    await sessionService.switchWorkspace('2'); // TeamLead workspace
+    // Switch to limited employee profile
+    const { MOCK_PROFILES } = require('@/core/auth/mockProfiles.dev');
+    await activateTestSession(MOCK_PROFILES['acc-emp-01']);
     const teamLeadMatrix = await adminRepository.getCapabilityMatrix();
     const adminDelegationsCap = teamLeadMatrix.find((c) => c.key === 'admins.manage_delegations');
     expect(adminDelegationsCap?.granted).toBe(false);
 
     // Switch back to MD
-    await sessionService.switchWorkspace('1');
+    await activateTestSession();
   });
 });
+

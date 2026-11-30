@@ -144,7 +144,7 @@ class VoiceService {
     const { sessionService } = require('@/engines/session/session.service');
     return {
       sessionGen: sessionService.getSessionGeneration(),
-      workspaceGen: sessionService.getWorkspaceGeneration(),
+      workspaceGen: sessionService.getSessionGeneration(),
     };
   }
 

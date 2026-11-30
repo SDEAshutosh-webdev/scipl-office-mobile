@@ -1,3 +1,4 @@
+import { activateTestSession } from '../helpers/sessionTestHelper';
 import { mockTransport } from '@/core/api/mockTransport';
 import {
   useNotificationStore,
@@ -63,26 +64,7 @@ describe('Notifications System and Actionable Approvals', () => {
       notificationEngine.resolveAuthorizedNavigation('sciploffice://tasks/tsk_101', '1').valid
     ).toBe(false);
 
-    await useSessionStore.getState().setUserSession(
-      {
-        userId: 'emp_not_1',
-        name: 'Notif User',
-        phone: '+919000000190',
-        accessToken: 'tok_n',
-        refreshToken: 'rt_n',
-      },
-      [
-        {
-          workspaceId: '1',
-          roleCode: 'EMP',
-          roleLabel: 'Employee',
-          scopeKind: 'Division',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: [],
-        },
-      ]
-    );
+    await activateTestSession();
 
     useSessionStore.getState().lockApp();
     expect(
@@ -133,26 +115,7 @@ describe('Notifications System and Actionable Approvals', () => {
 
   it('allows tapping a notification previously delivered in foreground and enforces divisions.read', async () => {
     const { useSessionStore } = require('@/engines/session/session.service');
-    await useSessionStore.getState().setUserSession(
-      {
-        userId: 'emp_notif_2',
-        name: 'Notif Tap Tester',
-        phone: '+919000000199',
-        accessToken: 'tok_n2',
-        refreshToken: 'rt_n2',
-      },
-      [
-        {
-          workspaceId: '1',
-          roleCode: 'EMP',
-          roleLabel: 'Employee',
-          scopeKind: 'Division',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: [],
-        },
-      ]
-    );
+    await activateTestSession();
 
     const delivered = notificationEngine.handleIncomingNotification(
       { id: 'push_fg_1', workspaceId: '1', title: 'Assigned', deepLink: 'sciploffice://tasks/tsk_99' },

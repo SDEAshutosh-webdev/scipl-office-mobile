@@ -144,7 +144,7 @@ class NotificationEngine {
     if (session.isLocked) {
       return { valid: false, reason: 'App must be unlocked before navigating.' };
     }
-    if (notificationWorkspaceId && notificationWorkspaceId !== session.activeWorkspaceId) {
+    if (notificationWorkspaceId && notificationWorkspaceId !== session.organisationId) {
       return { valid: false, reason: 'Notification belongs to a different workspace.' };
     }
 
@@ -181,9 +181,9 @@ class NotificationEngine {
     }
     const gen = ++this.registrationGeneration;
     const expectedAccountId = session.user.userId;
-    const expectedWorkspaceId = session.activeWorkspaceId;
+    const expectedWorkspaceId = session.organisationId;
     const expectedSessionGen = sessionService.getSessionGeneration();
-    const expectedWorkspaceGen = sessionService.getWorkspaceGeneration();
+    const expectedWorkspaceGen = sessionService.getSessionGeneration();
 
     const perm = await useNotificationStore.getState().refreshPermissionStatus();
     const afterPerm = useSessionStore.getState();
@@ -194,9 +194,9 @@ class NotificationEngine {
       !afterPerm.user ||
       afterPerm.isLocked ||
       afterPerm.user.userId !== expectedAccountId ||
-      afterPerm.activeWorkspaceId !== expectedWorkspaceId ||
+      afterPerm.organisationId !== expectedWorkspaceId ||
       sessionService.getSessionGeneration() !== expectedSessionGen ||
-      sessionService.getWorkspaceGeneration() !== expectedWorkspaceGen
+      sessionService.getSessionGeneration() !== expectedWorkspaceGen
     ) {
       return null;
     }
@@ -213,9 +213,9 @@ class NotificationEngine {
       !afterReg.user ||
       afterReg.isLocked ||
       afterReg.user.userId !== expectedAccountId ||
-      afterReg.activeWorkspaceId !== expectedWorkspaceId ||
+      afterReg.organisationId !== expectedWorkspaceId ||
       sessionService.getSessionGeneration() !== expectedSessionGen ||
-      sessionService.getWorkspaceGeneration() !== expectedWorkspaceGen
+      sessionService.getSessionGeneration() !== expectedWorkspaceGen
     ) {
       await this.registrationProvider.unregisterDevice(res.deviceToken).catch(() => undefined);
       return null;
@@ -237,7 +237,7 @@ class NotificationEngine {
     if (notification.accountId && notification.accountId !== session.user.userId) {
       return { accepted: false, reason: 'Account mismatch.' };
     }
-    if (notification.workspaceId !== session.activeWorkspaceId) {
+    if (notification.workspaceId !== session.organisationId) {
       return { accepted: false, reason: 'Workspace mismatch.' };
     }
 

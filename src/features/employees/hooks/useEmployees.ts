@@ -5,17 +5,17 @@ import { employeeRepository } from '../repositories/employee.repository';
 import { EmployeeFilters } from '../types/employee.types';
 
 export const useEmployeesQuery = (filters?: EmployeeFilters) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useQuery({
-    queryKey: queryKeys.employeeList(activeWorkspaceId, filters),
+    queryKey: queryKeys.employeeList(organisationId, filters),
     queryFn: () => employeeRepository.getEmployees(filters),
   });
 };
 
 export const useInfiniteEmployeesQuery = (filters?: EmployeeFilters, pageSize: number = 20) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useInfiniteQuery({
-    queryKey: queryKeys.employeeList(activeWorkspaceId, { ...filters, paginated: true, pageSize }),
+    queryKey: queryKeys.employeeList(organisationId, { ...filters, paginated: true, pageSize }),
     queryFn: ({ pageParam }) =>
       employeeRepository.getEmployeesPage({
         ...filters,
@@ -28,9 +28,9 @@ export const useInfiniteEmployeesQuery = (filters?: EmployeeFilters, pageSize: n
 };
 
 export const useEmployeeDetailQuery = (id: string) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useQuery({
-    queryKey: queryKeys.employeeDetail(activeWorkspaceId, id),
+    queryKey: queryKeys.employeeDetail(organisationId, id),
     queryFn: () => employeeRepository.getEmployeeById(id),
     enabled: !!id,
   });

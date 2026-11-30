@@ -11,9 +11,9 @@ export const useNotificationsQuery = (
   tab: 'all' | 'unread' | 'actionable',
   params?: NotificationFilterParams
 ) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useQuery({
-    queryKey: queryKeys.notificationList(activeWorkspaceId, { tab }),
+    queryKey: queryKeys.notificationList(organisationId, { tab }),
     queryFn: () => notificationRepository.getNotifications(params),
   });
 };
@@ -22,12 +22,12 @@ export const useMarkAllNotificationsReadMutation = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const sourceWorkspaceId = useSessionStore.getState().activeWorkspaceId;
+      const sourceWorkspaceId = useSessionStore.getState().organisationId;
       const result = await notificationRepository.markAllAsRead();
       return { result, sourceWorkspaceId };
     },
     onSuccess: ({ sourceWorkspaceId }) => {
-      if (useSessionStore.getState().activeWorkspaceId !== sourceWorkspaceId) return;
+      if (useSessionStore.getState().organisationId !== sourceWorkspaceId) return;
       queryClient.invalidateQueries({ queryKey: queryKeys.notifications(sourceWorkspaceId) });
     },
   });
@@ -37,12 +37,12 @@ export const useNotificationActionMutation = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (vars: { id: string; actionCode: TaskActionCode }) => {
-      const sourceWorkspaceId = useSessionStore.getState().activeWorkspaceId;
+      const sourceWorkspaceId = useSessionStore.getState().organisationId;
       const result = await notificationRepository.executeAction(vars.id, vars.actionCode);
       return { result, sourceWorkspaceId, vars };
     },
     onSuccess: ({ sourceWorkspaceId }) => {
-      if (useSessionStore.getState().activeWorkspaceId !== sourceWorkspaceId) return;
+      if (useSessionStore.getState().organisationId !== sourceWorkspaceId) return;
       queryClient.invalidateQueries({ queryKey: queryKeys.notifications(sourceWorkspaceId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.tasks(sourceWorkspaceId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard(sourceWorkspaceId) });

@@ -16,7 +16,7 @@ export interface LoginScreenProps {
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const { theme, radius } = useAppTheme();
-  const setUserSession = useSessionStore((s) => s.setUserSession);
+  const activateSession = useSessionStore((s) => s.activateSession);
   const requestOtpMutation = useRequestOtpMutation();
   const verifyOtpMutation = useVerifyOtpMutation();
 
@@ -51,28 +51,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
     setError(null);
     setLoading(true);
     try {
-      const { tokenResponse: data, workspaces } = await verifyOtpMutation.mutateAsync({
+      const { tokenResponse: data } = await verifyOtpMutation.mutateAsync({
         phone,
         otp,
       });
 
-      const userPayload = data?.user;
-      const userId = userPayload?.id;
-      const userName = userPayload?.name;
+      const { authRepository } = require('../repositories/auth.repository') as typeof import('../repositories/auth.repository');
+      const profile = await authRepository.fetchProfileWithToken(data.accessToken, data.user?.id);
 
-      if (!userId || !userName) {
-        throw new Error('Authentication response did not contain valid user identity claims');
-      }
-
-      await setUserSession(
+      await activateSession(
         {
-          userId,
-          name: userName,
-          phone: userPayload?.phone || phone,
           accessToken: data.accessToken,
           refreshToken: data.refreshToken,
         },
-        workspaces
+        profile
       );
 
       if (onLoginSuccess) {

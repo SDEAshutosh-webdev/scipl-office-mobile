@@ -4,17 +4,17 @@ import { useSessionStore } from '@/engines/session/session.service';
 import { attendanceRepository } from '../repositories/attendance.repository';
 
 export const useAttendanceSummaryQuery = (period: string = 'today') => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useQuery({
-    queryKey: queryKeys.attendanceSummary(activeWorkspaceId, period),
+    queryKey: queryKeys.attendanceSummary(organisationId, period),
     queryFn: () => attendanceRepository.getSummary(period),
   });
 };
 
 export const useInfiniteAttendanceRecordsQuery = (status?: string, pageSize: number = 20) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useInfiniteQuery({
-    queryKey: queryKeys.attendanceRecords(activeWorkspaceId, { status, paginated: true, pageSize }),
+    queryKey: queryKeys.attendanceRecords(organisationId, { status, paginated: true, pageSize }),
     queryFn: ({ pageParam }) =>
       attendanceRepository.getRecordsPage({
         status,

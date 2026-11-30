@@ -250,7 +250,7 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => {
         }
         if (
           metadata.workspaceGeneration !== undefined &&
-          sessionService.getWorkspaceGeneration() !== metadata.workspaceGeneration
+          sessionService.getSessionGeneration() !== metadata.workspaceGeneration
         ) {
           return;
         }

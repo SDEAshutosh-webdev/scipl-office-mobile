@@ -1,3 +1,4 @@
+import { activateTestSession } from '../helpers/sessionTestHelper';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { AppState, NativeModules } from 'react-native';
@@ -132,26 +133,7 @@ describe('Phase 4C Native Feedback Engine & Sathi Toast Workflow', () => {
 
     // Restore active state and verify stale sessionGeneration is blocked after signOut
     (AppState as { currentState: string }).currentState = 'active';
-    await useSessionStore.getState().setUserSession(
-      {
-        userId: 'emp_fb',
-        name: 'Feedback User',
-        phone: '+919000000111',
-        accessToken: 'tok_fb',
-        refreshToken: 'rt_fb',
-      },
-      [
-        {
-          workspaceId: '1',
-          roleCode: 'MD',
-          roleLabel: 'MD',
-          scopeKind: 'Global',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: [],
-        },
-      ]
-    );
+    await activateTestSession();
     const oldGen = sessionService.getSessionGeneration();
     useFeedbackStore.getState().emit('task.assigned', { message: 'Active toast' });
     expect(useFeedbackStore.getState().currentToast).not.toBeNull();
@@ -256,26 +238,7 @@ describe('Phase 4C Native Feedback Engine & Sathi Toast Workflow', () => {
     try {
       appConfig.apiBaseUrl = `http://127.0.0.1:${port}`;
       appConfig.useMockApi = false;
-      await useSessionStore.getState().setUserSession(
-        {
-          userId: 'emp_1',
-          name: 'Ashok Rao',
-          phone: '+919822012345',
-          accessToken: 'tok_1',
-          refreshToken: 'rt_1',
-        },
-        [
-          {
-            workspaceId: '1',
-            roleCode: 'MD',
-            roleLabel: 'MD',
-            scopeKind: 'Global',
-            permissionVersion: '1',
-            capabilities: ['tasks.assign'],
-            dashboardWidgets: [],
-          },
-        ]
-      );
+      await activateTestSession();
 
       const mutation = useCreateTaskMutation();
       const payload = {
@@ -334,36 +297,7 @@ describe('Phase 4C Native Feedback Engine & Sathi Toast Workflow', () => {
     // 2. A -> B -> A workspace switching clears previous workspace toast actions and rejects stale workspaceGeneration
     const stopSpy = jest.spyOn(audioAdapter, 'stopAll').mockResolvedValue(undefined);
     const playSpy = jest.spyOn(audioAdapter, 'playSound').mockResolvedValue(undefined);
-    await useSessionStore.getState().setUserSession(
-      {
-        userId: 'emp_ws',
-        name: 'WS User',
-        phone: '+919000000122',
-        accessToken: 'tok_ws',
-        refreshToken: 'rt_ws',
-      },
-      [
-        {
-          workspaceId: 'A',
-          roleCode: 'MD',
-          roleLabel: 'MD',
-          scopeKind: 'Global',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: [],
-        },
-        {
-          workspaceId: 'B',
-          roleCode: 'Lead',
-          roleLabel: 'Lead',
-          scopeKind: 'Team',
-          scopeId: '2',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: [],
-        },
-      ]
-    );
+    await activateTestSession();
     const wsGenA = sessionService.getWorkspaceGeneration();
     useFeedbackStore.getState().emit('task.assigned', {
       message: 'Workspace A toast',
@@ -371,10 +305,10 @@ describe('Phase 4C Native Feedback Engine & Sathi Toast Workflow', () => {
     });
     expect(useFeedbackStore.getState().currentToast).not.toBeNull();
 
-    await useSessionStore.getState().selectWorkspace('B');
+    await useSessionStore.getState().activateTestSession('B');
     expect(useFeedbackStore.getState().currentToast).toBeNull();
     expect(stopSpy).toHaveBeenCalled();
-    await useSessionStore.getState().selectWorkspace('A');
+    await useSessionStore.getState().activateTestSession('A');
 
     // Stale callback from original Workspace A (wsGenA) must be rejected even though activeWorkspaceId is 'A' again
     playSpy.mockClear();
@@ -414,26 +348,7 @@ describe('Phase 4C Native Feedback Engine & Sathi Toast Workflow', () => {
     expect(stopSpy).toHaveBeenCalled();
 
     // 2. Confidential operational toast suppressed when app is locked; public login error preserved
-    await useSessionStore.getState().setUserSession(
-      {
-        userId: 'emp_lock_fb',
-        name: 'Locked FB',
-        phone: '+919000000133',
-        accessToken: 'tok_lfb',
-        refreshToken: 'rt_lfb',
-      },
-      [
-        {
-          workspaceId: '1',
-          roleCode: 'MD',
-          roleLabel: 'MD',
-          scopeKind: 'Global',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: [],
-        },
-      ]
-    );
+    await activateTestSession();
     useSessionStore.getState().lockApp();
     useFeedbackStore.getState().emit('task.assigned', {
       message: 'Confidential task details',
@@ -459,26 +374,7 @@ describe('Phase 4C Native Feedback Engine & Sathi Toast Workflow', () => {
     expect(useFeedbackStore.getState().currentToast?.message).toBe('Invalid OTP code.');
 
     // Active protected toast is cleared immediately upon lockApp() and signOut()
-    await useSessionStore.getState().setUserSession(
-      {
-        userId: 'emp_active_toast',
-        name: 'Active Toast',
-        phone: '+919000000134',
-        accessToken: 'tok_at',
-        refreshToken: 'rt_at',
-      },
-      [
-        {
-          workspaceId: '1',
-          roleCode: 'MD',
-          roleLabel: 'MD',
-          scopeKind: 'Global',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: [],
-        },
-      ]
-    );
+    await activateTestSession();
     useFeedbackStore.getState().emit('task.assigned', {
       message: 'Active confidential toast',
       dedupeKey: 'active_conf_1',

@@ -4,9 +4,9 @@ import { useSessionStore } from '@/engines/session/session.service';
 import { divisionRepository } from '../repositories/division.repository';
 
 export const useDivisionsQuery = () => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useQuery({
-    queryKey: queryKeys.divisions(activeWorkspaceId),
+    queryKey: queryKeys.divisions(organisationId),
     queryFn: () => divisionRepository.getDivisions(),
   });
 };
@@ -15,9 +15,9 @@ export const useDivisionOverviewQuery = (
   divisionId: string,
   period: 'today' | 'week' | 'month' | 'custom' = 'today'
 ) => {
-  const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
+  const organisationId = useSessionStore((s) => s.organisationId);
   return useQuery({
-    queryKey: queryKeys.divisionDetail(activeWorkspaceId, divisionId, period),
+    queryKey: queryKeys.divisionDetail(organisationId, divisionId, period),
     queryFn: () => divisionRepository.getDivisionOverview(divisionId, period),
     enabled: !!divisionId,
   });

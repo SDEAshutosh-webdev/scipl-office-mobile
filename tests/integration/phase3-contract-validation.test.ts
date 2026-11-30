@@ -1,3 +1,4 @@
+import { activateTestSession } from '../helpers/sessionTestHelper';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { MutationObserver, QueryClient } from '@tanstack/react-query';
@@ -307,26 +308,7 @@ describe('Phase 3 API Contract Validation & Multi-Page Cursor Pagination', () =>
           executeTransaction: async () => undefined,
         });
         offlineService.resetInitializationForTesting();
-        await useSessionStore.getState().setUserSession(
-          {
-            userId: 'emp_p3_1',
-            name: 'Phase3 User',
-            phone: '+919000000103',
-            accessToken: 'tok_p3',
-            refreshToken: 'rt_p3',
-          },
-          [
-            {
-              workspaceId: '1',
-              roleCode: 'MD',
-              roleLabel: 'MD',
-              scopeKind: 'Global',
-              permissionVersion: '1',
-              capabilities: ['tasks.read', 'tasks.assign'],
-              dashboardWidgets: [],
-            },
-          ]
-        );
+        await activateTestSession();
         useSyncStore.getState().clearOutbox();
         useSyncStore.getState().setBackendReplayApproved(true);
         useSyncStore.getState().setOnlineStatus(false);
