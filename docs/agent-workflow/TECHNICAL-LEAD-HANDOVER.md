@@ -252,6 +252,13 @@ Product owner will provide ZIP at Phase 6. Do not assume its contents, implement
 - **Actions Taken:** Moved `.github/workflows/ci.yml` to `.github/workflows-deferred/ci.yml` (preserved for future activation); verified `.gitignore` and secret scan; fast-forwarded `main` from `chore/phase2a-rn-0.88.1-upgrade` preserving all commit and checkpoint history; pushed `main` to `origin`.
 - **Phase 5 Gate:** Phase 5 Technical Lead review remains pending before Phase 6.
 
+### Progress Entry — 2026-11-30 (Phase 5 Final Targeted Closure — Corrections 1–4)
+- **Approved Future Product Direction (Not Implemented):** Project owner approved a future single unified employee workspace with multiple roles, organisational memberships, and scope-based permissions. Existing workspace mechanisms and security boundaries are preserved without migration during Phase 5.
+- **Corrections Implemented:** (1) Global durable `offline_file_refs` protection in `attachmentService.cleanupAbandonedFiles()` across all accounts/workspaces; (2) `AssignTaskScreen.tsx` & `getSubmittableServerAttachmentIds()` enforce verified `serverAttachmentId`s only; (3) `authenticateAndUnlockWithBiometrics()` wired to `restoreFromOfflineDb` + `cleanupAbandonedFiles()`; (4) Bounded `retryTimer` scheduling in `sync.service.ts` with obsolete-timer cancellation.
+- **Verification (PASS):** `npm run typecheck` (exit 0), `npm run lint` (exit 0), `npm test -- --no-coverage` (exit 0, **29/29 suites, 184/184 tests**, `diagnostics/phase5-closure-jest.log`), `.\gradlew.bat assembleDebug assembleRelease` (exit 0, `BUILD SUCCESSFUL in 4m 6s`, `diagnostics/phase5-closure-gradle.log`).
+- **Retained Release Gates:** Dependency vulnerabilities (prioritising `zod`), SQLite & private-file protection policy, physical native engine verification, iOS compilation & runtime, production signing, and real backend integration (Phase 6A/6B).
+- **Next Proposed Action:** Technical Lead review of `PHASE-05-CLOSURE-PATCH.zip` before authorizing Phase 6.
+
 ### Technical Lead Decision & Progress Entry — 2026-11-30 (Combined Phase 4 Completion — Checkpoints 1–5)
 - **Technical Lead Decision:** Phase 4D.1 accepted for controlled progression; project owner authorized completing all remaining Phase 4 engines in one combined development cycle with sequential internal checkpoints (`b917be5`, `b51f845`, `333be48`, `843ba8c`, + Checkpoint 5).
 - **Implemented:**

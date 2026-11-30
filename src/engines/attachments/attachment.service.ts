@@ -459,7 +459,13 @@ class AttachmentService {
     return cached.scanStatus;
   }
 
-  public getSubmittableServerAttachmentIds(attachments: FileMetadata[]): string[] {
+  public getSubmittableServerAttachmentIds(
+    attachments: Array<{
+      name: string;
+      uploadState?: FileMetadata['uploadState'];
+      serverAttachmentId?: string;
+    }>
+  ): string[] {
     const ids: string[] = [];
     for (const att of attachments) {
       if (att.uploadState !== 'uploaded' || !att.serverAttachmentId) {
@@ -506,7 +512,10 @@ class AttachmentService {
 
   public async cleanupAbandonedFiles(): Promise<void> {
     await this.retryPendingDeletions();
-    await attachmentAdapter.cleanupAbandonedFiles(this.getProtectedUris());
+    const { offlineService } = require('@/engines/offline/offline.service');
+    const durableUris: string[] = await offlineService.getAllDurableProtectedUris();
+    const protectedSet = new Set<string>([...this.getProtectedUris(), ...durableUris]);
+    await attachmentAdapter.cleanupAbandonedFiles(Array.from(protectedSet));
   }
 
   public clear(options?: { skipCleanup?: boolean }): void {

@@ -468,6 +468,17 @@ class OfflineService {
     return records;
   }
 
+  public async getAllDurableProtectedUris(): Promise<string[]> {
+    if (!offlineDbAdapter.isNativeAvailable()) {
+      return [];
+    }
+    await this.initialize();
+    const rows = await offlineDbAdapter.querySql<{ uri: string }>(
+      'SELECT DISTINCT uri FROM offline_file_refs;'
+    );
+    return rows.map((r) => String(r.uri)).filter(Boolean);
+  }
+
   public async retryPendingFileDeletions(): Promise<void> {
     if (!offlineDbAdapter.isNativeAvailable()) return;
     await this.initialize();

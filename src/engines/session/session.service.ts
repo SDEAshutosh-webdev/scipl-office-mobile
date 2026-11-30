@@ -727,6 +727,16 @@ export const sessionService = {
 
     if (currentState.isLocked) {
       useSessionStore.setState({ isLocked: false });
+      if (offlineDbAdapter.isNativeAvailable()) {
+        try {
+          await useSyncStore
+            .getState()
+            .restoreFromOfflineDb(currentState.user.userId, currentState.activeWorkspaceId);
+          await attachmentService.cleanupAbandonedFiles();
+        } catch {
+          // Preserve unrecovered attachments if offline DB recovery fails
+        }
+      }
     }
     return { success: true };
   },

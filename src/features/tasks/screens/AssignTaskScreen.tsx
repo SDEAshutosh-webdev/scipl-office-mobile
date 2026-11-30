@@ -69,7 +69,8 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
           priority,
           dueAtUtc,
           estimatedDurationMinutes: parseInt(duration, 10) || 60,
-          attachmentIds: files.map((f) => f.id),
+          attachmentIds:
+            files.length > 0 ? attachmentService.getSubmittableServerAttachmentIds(files) : [],
           recipient: {
             employeeId: recipientId,
           },
@@ -94,6 +95,17 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
     if (!recipientId) {
       setError('Please select an assignee');
       return;
+    }
+    if (files.length > 0) {
+      try {
+        attachmentService.getSubmittableServerAttachmentIds(files);
+      } catch (err: any) {
+        setError(
+          err?.message ||
+            'Local attachments must be uploaded to the server before submitting.'
+        );
+        return;
+      }
     }
     setError(null);
     assignMutation.mutate();

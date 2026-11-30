@@ -46,11 +46,19 @@ function isPermanentHttpError(err: unknown): boolean {
 
 let activeDrainPromise: Promise<{ succeeded: number; failed: number }> | null = null;
 let autoDrainTimer: NodeJS.Timeout | null = null;
+let retryTimer: NodeJS.Timeout | null = null;
 
 function clearAutoDrainTimer(): void {
   if (autoDrainTimer) {
     clearTimeout(autoDrainTimer);
     autoDrainTimer = null;
+  }
+}
+
+function clearRetryTimer(): void {
+  if (retryTimer) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
   }
 }
 
@@ -67,7 +75,12 @@ export const useSyncStore = create<SyncState>((set, get) => ({
 
   setOnlineStatus: (online: boolean) => {
     set({ isOnline: online });
-    if (online && get().pendingCount > 0 && !get().isSyncing) {
+    if (!online) {
+      clearAutoDrainTimer();
+      clearRetryTimer();
+      return;
+    }
+    if (get().pendingCount > 0 && !get().isSyncing) {
       void get().drainOutbox();
     }
   },
@@ -182,6 +195,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
 
   drainOutbox: async (options?: { ignoreBackoff?: boolean }) => {
     clearAutoDrainTimer();
+    clearRetryTimer();
     if (activeDrainPromise) {
       return activeDrainPromise;
     }
@@ -312,6 +326,32 @@ export const useSyncStore = create<SyncState>((set, get) => ({
           });
         }
 
+        if (isSameScope(scope) && get().isOnline) {
+          const maxAttempts = offlineService.getMaxRetryAttempts();
+          const eligibleFailed = get().outbox.filter(
+            (i) =>
+              i.status === 'Failed' &&
+              i.accountId === scope.accountId &&
+              i.workspaceId === scope.workspaceId &&
+              i.attempts < maxAttempts &&
+              (i.nextRetryAtMs ?? 0) > 0
+          );
+          if (eligibleFailed.length > 0) {
+            const earliestMs = Math.min(...eligibleFailed.map((i) => i.nextRetryAtMs ?? Date.now()));
+            const delayMs = Math.max(10, earliestMs - Date.now());
+            clearRetryTimer();
+            retryTimer = setTimeout(() => {
+              retryTimer = null;
+              if (isSameScope(scope) && get().isOnline && !get().isSyncing) {
+                void get().drainOutbox();
+              }
+            }, delayMs);
+            if (typeof (retryTimer as unknown as { unref?: () => void }).unref === 'function') {
+              (retryTimer as unknown as { unref: () => void }).unref();
+            }
+          }
+        }
+
         return { succeeded, failed };
       } finally {
         set({ isSyncing: false });
@@ -329,6 +369,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
 
   clearOutbox: () => {
     clearAutoDrainTimer();
+    clearRetryTimer();
     set({ outbox: [], pendingCount: 0 });
   },
 }));

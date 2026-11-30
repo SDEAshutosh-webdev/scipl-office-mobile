@@ -24,12 +24,12 @@
 - Production verdict: **NOT APPROVED** — pending Phases 5–7 and mandatory physical hardware release gates.
 
 ## Update after each bounded task
-- Phase / task / approval: Phase 5 Combined Engineering Hardening (Checkpoints 1–6) — Complete; stopped for consolidated Technical Lead review (`PHASE-05-COMPLETE-REVIEW-PACK.zip`).
+- Phase / task / approval: Phase 5 Final Targeted Closure (Corrections 1–4) — Complete; pushed to `main` and packaged in `PHASE-05-CLOSURE-PATCH.zip` for Technical Lead review.
 - Deliverables:
-  - [PHASE-05-COMPLETE-REVIEW-PACK.zip](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/PHASE-05-COMPLETE-REVIEW-PACK.zip)
-  - [PHASE-05-ENGINEERING-HARDENING-REPORT.md](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/docs/audits/PHASE-05-ENGINEERING-HARDENING-REPORT.md)
-  - [phase5-jest.log](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase5-jest.log)
-  - [phase5-gradle.log](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase5-gradle.log)
+  - [PHASE-05-CLOSURE-PATCH.zip](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/PHASE-05-CLOSURE-PATCH.zip)
+  - [PHASE-05-CLOSURE-NOTES.md](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/docs/audits/PHASE-05-CLOSURE-NOTES.md)
+  - [phase5-closure-jest.log](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase5-closure-jest.log)
+  - [phase5-closure-gradle.log](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase5-closure-gradle.log)
   - [phase5-device.txt](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase5-device.txt)
   - [phase5-release.bundle](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase5-release.bundle)
   - [phase5-npm-audit.txt](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase5-npm-audit.txt)

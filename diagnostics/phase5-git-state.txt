@@ -1,0 +1,29 @@
+﻿=== GIT STATE (PHASE 5 FINAL REVIEW PACK) ===
+Direct pushes to main: APPROVED by project owner
+CI/CD & GitHub Actions: DEFERRED (ci.yml moved to .github/workflows-deferred/ci.yml)
+
+--- Current Branch ---
+  chore/phase2a-rn-0.88.1-upgrade e31627b [origin/chore/phase2a-rn-0.88.1-upgrade] chore(github): defer ci workflow and prepare main branch
+* main                            e31627b [origin/main] chore(github): defer ci workflow and prepare main branch
+
+--- Configured Remotes ---
+origin	https://github.com/SDEAshutosh-webdev/scipl-office-mobile.git (fetch)
+origin	https://github.com/SDEAshutosh-webdev/scipl-office-mobile.git (push)
+
+--- Remote main Verification ---
+e31627b4ac0a37b8c3d7dc33cb90f44cbeae6de0	refs/heads/main
+
+--- Recent Commit History ---
+e31627b chore(github): defer ci workflow and prepare main branch
+0e05c43 chore(phase5): engineering hardening and github ci preparation
+e5447df chore(phase4): checkpoint 5 combined regression and completion docs
+843ba8c chore(phase4): checkpoint 4 notifications and realtime foundations
+333be48 chore(phase4): checkpoint 3 offline engine and sqlite persistence
+b51f845 chore(phase4): checkpoint 2 attachment engine
+b917be5 chore(phase4): checkpoint 1 voice engine final closure
+ed1cf3a chore(checkpoint): pre-RN-0.88.1 upgrade Phase 2 closure baseline
+4e46c19 feat(toolchain): add enterprise android build, clean, recover, and device deployment runners
+ec52b78 feat: implement recurring tasks (REC-01), notification inbox (NOT-01), and SignalR client (NOT-02)
+f0879b1 feat(dashboard): implement role-aware task shortcut and tab deep-linking
+e820bad feat(android): add automated build and install script with native android scaffold
+c7c6942 feat: initial SCIPL Office React Native implementation with shared design system, contracts, and native feedback
