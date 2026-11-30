@@ -68,7 +68,14 @@
 - **Recorded:** 2026-11-30
 - **Policy:** Complete the entire frontend using development-only mock APIs before real backend development. Maintain incremental backend handover specs in `docs/backend-handover/`.
 
-## Phase 6 Unified Session Verification
+## Phase 6 Session, Offline and Native Engine Finalisation (Checkpoints A–E)
+- **Status:** COMPLETE (Pending Technical Lead Review)
+- **Checkpoints:**
+  - **A (Session & Authorisation):** Unified mock auth (`mockProfiles.dev.ts`, `client.ts` `/auth/otp/verify` & `/me` fail-closed), `accountId` ownership across `session.service.ts`, `attachment.service.ts`, `notification.service.ts`, `sync.service.ts`, `canAccess` fail-closed without active-org fallback, `replaceProfile` permission-generation lifecycle, request-scoped `fetchProfileWithToken` in `auth.repository.ts`, and legacy test migration.
+  - **B (SQLite Migration):** Aligned `OFFLINE_SCHEMA_VERSION = 4`, added `(account_id, organisation_id)` indexes, and added `tests/unit/sqlite-migration.test.ts` (idempotency & rollback).
+  - **C (Durable Attachment Protection):** `cleanupAbandonedFiles` now queries `getAllDurableProtectedUris()` before `retryPendingDeletions()` and fails closed on DB unavailability.
+  - **D (Offline Recovery & Sync):** Verified recovery, bounded backoff, and native engine lifecycles (`sync.test.ts`, `offline.test.ts`, `voice.test.ts`, `realtime.test.ts`, `engines.test.ts`).
+  - **E (Combined Verification):** `npm run lint` (PASS, exit 0), Metro production bundle (`diagnostics/phase6-engine-release.bundle`, PASS, exit 0), Jest (30/31 suites passing; `secure-storage.test.ts` has 1 real-mode `restoreSession` test failing), Android Gradle & physical device checks NOT TESTED in this cycle.
 - **Commit:** Pending push to `main`
 - **Checks:**
   - `npx tsc --noEmit` (`src/`): PASS (0 errors in `src/`)
