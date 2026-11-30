@@ -379,8 +379,19 @@ class ApiClient {
         throw new Error('Mock /me endpoint is not available in release builds');
       }
       const { getMockProfileForIdentity } = require('@/core/auth/mockProfiles.dev') as typeof import('@/core/auth/mockProfiles.dev');
-      const requestedIdentity = (config?.headers as Record<string, string> | undefined)?.['x-mock-identity'] ?? this.activeUserId;
-      const profile = getMockProfileForIdentity(requestedIdentity);
+      const headers = (config?.headers as Record<string, string> | undefined) ?? {};
+      const authHeader = headers.Authorization || headers.authorization || '';
+      const tokenMatch = authHeader.match(/^Bearer\s+mock_jwt_token_([^_]+)_/);
+      const tokenAccountId = tokenMatch ? tokenMatch[1] : null;
+      const requestedIdentity = headers['x-mock-identity'] ?? this.activeUserId;
+      if (tokenAccountId && requestedIdentity && tokenAccountId !== requestedIdentity) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: 'Mock token ownership mismatch',
+        });
+      }
+      const profile = getMockProfileForIdentity(tokenAccountId ?? requestedIdentity);
       if (!profile) {
         throw new AppError({
           title: 'Unauthorized',
@@ -434,6 +445,14 @@ class ApiClient {
         throw new Error('Mock OTP verification is not available in release builds');
       }
       const phone = (data?.phone || '').trim();
+      const otp = (data?.otp || '').trim();
+      if (!otp || otp !== '123456') {
+        throw new AppError({
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Invalid or expired OTP',
+        });
+      }
       const { getMockProfileForIdentity } = require('@/core/auth/mockProfiles.dev') as typeof import('@/core/auth/mockProfiles.dev');
       const profile = getMockProfileForIdentity(phone);
       if (!profile) {
