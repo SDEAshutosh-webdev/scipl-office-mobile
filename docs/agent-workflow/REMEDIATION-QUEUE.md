@@ -1,10 +1,10 @@
 # Bounded remediation queue (run only one approved phase)
 
-Current phase: Phase 2 (user-confirmed). Reconcile existing progress before acting. Phase 1 remains historical; revisit only a verified blocking defect with appropriate approval.
+Current phase: Phase 4D.1 — Native Voice Engine (Targeted Closure Complete — Pending Technical Lead review of `PHASE-04D1-CLOSURE-PATCH.zip`). Phase 2A, Phase 4A, Phase 4B, and Phase 4C (for development progression; physical verification pending) are approved; Phase 3 preparation is conditionally approved with final API contract decisions deferred to Phase 6A after Phase 6 Claude design and user flows. Reconcile existing progress before acting. Phase 1, Phase 2, Phase 2A, Phase 4A, Phase 4B, and Phase 4C remain historical; revisit only a verified blocking defect with appropriate approval.
 
 Baseline: prior audit reports RN 0.78, Metro alias failure, Java stderr runner failure, direct mock coupling, contract mismatch and native/security stubs. These are reported findings, not a fresh source audit. Inspect current files first; skip already fixed findings only with evidence. Original audit reports should remain under docs/audits or their actual existing location.
 
-## Phase 1 — Build recovery + security containment
+## Phase 1 — Build recovery + security containment (Complete)
 Authorized only when user explicitly asks to execute Phase 1.
 1. Resolve `@/` alias issue in Babel/Metro/TS/Jest; verify compatible resolver and plugin order. Do not convert 44 imports to relative paths.
 2. Repair `scripts/common.mjs`, `build-apk.mjs`, `doctor.mjs` Java detection as needed; capture stderr and actual exit code. Test success and failure. No Windows Registry edits without approval.
@@ -13,20 +13,41 @@ Authorized only when user explicitly asks to execute Phase 1.
 5. Draft supported RN upgrade compatibility plan (including React Navigation/screens/Fabric, Hermes, native toolchains); no RN upgrade now.
 Output `docs/audits/PHASE-01-REMEDIATION-REPORT.md` and update STATUS.md. Stop.
 
-## Phase 2 — Module boundaries and mock isolation
+## Phase 2 — Module boundaries and mock isolation (Complete)
 Resume unfinished work in the current Phase 2. Reconcile Phase 1 evidence and report unresolved blockers rather than repeating Phase 1. Remove direct mock imports from DivisionDetailScreen, AssignTaskScreen, BulkAssignScreen and any other confirmed consumers. Fix employee/team/project/admin repositories bypassing central client. Add missing task/dashboard/attendance/division repositories/hooks as needed; remove fixed IDs from My Tasks using active session and server filtering. Enforce dependency boundaries. Preserve visual behavior. Test transport switch with spy/test HTTP server, no fake fallback in release. Add regression checks for active identity, no mock imports outside transport/composition and authorized test/dev entry points, and workspace isolation. Keep existing UX; canonical wire-contract migration is Phase 3. Output `docs/audits/PHASE-02-REMEDIATION-REPORT.md`, update STATUS.md and stop for review.
 
-## Phase 3 — Canonical contracts
-Jointly review actual OpenAPI with backend developer; align mock and real wire contracts. TaskPage cursor pagination, taskSummary/attendanceSummary, timeline/comments/attendance pages, scoped filters, identity shape, errors, concurrency and idempotency. No permanent dual response formats; mapping only at typed repository boundary. Test fixtures against contract; test multi-page search, mutation invalidation and workspace isolation. Missing backend remains integration blocker. Stop for review.
+## Phase 2A — React Native 0.88.1 upgrade and runtime recovery (Approved)
+Controlled upgrade from RN `0.78.0` to `0.88.1` (`react@19.3.0`, `react-native-screens@4.30.1`, `lucide-react-native@1.83.0`, Gradle `9.4.1`, AGP `9.x`, Kotlin `2.2.0`), removing obsolete `react-native/asset-registry` aliases, resolving peer dependency conflicts for clean `npm install`, and verifying Debug & Release APKs on physical Android hardware. Current UI and flows remain frozen. Output `docs/audits/PHASE-02A-RN-UPGRADE-REPORT.md`, update STATUS.md, and stop for review.
 
-## Phase 4 — Supported native baseline and genuine adapters
-Approve RN migration plan separately, execute small verified steps on a dedicated branch if authorized. Then integrate secure storage/biometrics, sound/haptics, voice, push, realtime and offline persistence by feature need, one compatible dependency at a time. Verify Android/iOS builds and real devices; stubs cannot be marked native complete. Stop at each agreed sub-gate.
+## Phase 3 — Canonical contracts (Preparation Conditionally Approved — Final Decisions Deferred to Phase 6A)
+Provisional wire corrections (`If-Match`, `Idempotency-Key`, `from`/`to`/`timeZone`, `pageSize`, runtime OpenAPI fixture validation) are complete. Final Phase 3 API contract decisions (Decisions #1–#6 in `docs/contracts/BACKEND-FRONTEND-DECISIONS.md`) are deferred to **Phase 6A** until after Phase 6 Claude design and user-flow implementation.
 
-## Phase 5 — Remaining frontend and quality gates
-Finish product gaps, shared component adoption where justified, accessibility/localization, large list performance, error/empty/offline handling, tests and CI. No redesign without request. Verify mock-mode critical journeys with synthetic 1,000+ employee data. Stop for review.
+## Phase 4A — Secure storage and session security (Approved)
+Genuine Android Keystore and iOS Keychain-backed storage (`react-native-keychain@11.0.0`), zero insecure fallback, token/session separation, fail-closed restore, single-flight 401 refresh rotation without retry loops, release HTTPS enforcement, and account/workspace isolation.
 
-## Phase 6 — Real backend integration
+## Phase 4B — Biometrics and app lock (Approved for Development Progression)
+Genuine `BiometricPrompt` / `LocalAuthentication` integration via `react-native-keychain@11.0.0`, session-generation-fenced unlock, deduplicated prompts, anti-flash AppState privacy shield, and fail-closed error handling. Physical biometric verification remains a mandatory release gate.
+
+## Phase 4C — Sound, haptics and mascot (Approved for Development Progression)
+Genuine native Android (`SoundPool` + `Vibrator`/`VibratorManager`) and iOS (`AVAudioPlayer` + `UIImpactFeedbackGenerator`/`UINotificationFeedbackGenerator`) feedback modules, in-house `.wav` assets, persisted preferences, deduplication, session/workspace isolation, and API-confirmed task feedback. Physical verification pending.
+
+## Phase 4D — Remaining native engines (Complete — Pending Consolidated TL Review)
+- **4D.1 Voice Engine (Complete):** Genuine native Android (`MediaRecorder`/`MediaPlayer`) & iOS (`AVAudioRecorder`/`AVAudioPlayer`) voice recording/playback, `operationId` ownership, symlink-safe private cache storage with cleanup & failed-deletion retry, and separate `IVoiceTranscriptionProvider` interface.
+- **4D.2 Attachment Engine (Complete):** Native Android SAF/`MediaStore`+`FileProvider` & iOS `UIDocumentPicker`/`UIImagePicker` with MIME/extension/magic-byte validation, filename sanitization, active-reference protection, and typed `IAttachmentUploadProvider`.
+- **4D.3 Offline SQLite Engine (Complete):** First-party Android `SQLiteOpenHelper` & iOS `sqlite3` transactional persistence, versioned migrations (`v1`–`v2`), durable drafts, persistent outbox with backoff/retry/restart recovery, token-storage guard, and no unapproved backend replay.
+- **4D.4 Notifications & Realtime (Complete):** Native notification permission adapters, `IPushRegistrationProvider`, safe deep-link parsing + capability/auth gating, deduplication, `IRealtimeTransportProvider`, and no production SignalR simulation. Verify consolidated review pack `PHASE-04-COMPLETE-REVIEW-PACK.zip` before Phase 5.
+
+## Phase 5 — Engineering hardening
+Finish product gaps, shared component adoption where justified, accessibility/localization, large list performance, error/empty/offline handling, tests and CI, native app-switcher privacy verification, dependency vulnerability remediation, production cleartext traffic restrictions (`usesCleartextTraffic`), missing iOS Xcode configuration (`SCIPLOffice.xcodeproj`), and iOS audio interruption handling. Freeze existing visual design and flows; no redesign without explicit phase gate. Verify mock-mode critical journeys with synthetic 1,000+ employee data. Stop for review.
+
+## Phase 6 — Claude design and user flows
+Implement approved UI design and user-flow changes recorded in `docs/product/FINAL-DESIGN-AND-FLOW-BACKLOG.md`, preserving reusable primitives, shared components, layouts, forms, semantic tokens and navigation abstractions. Stop for review.
+
+## Phase 6A — Final API contracts
+Jointly finalize and approve the deferred Phase 3 OpenAPI contract decisions (Decisions #1–#6 in `docs/contracts/BACKEND-FRONTEND-DECISIONS.md` and `docs/audits/API-CONTRACT-GAP-MATRIX.md`) against the implemented Phase 6 design and user flows, and generate canonical OpenAPI DTOs + typed repository mappers. Stop for review.
+
+## Phase 6B — Backend integration
 Coordinate contract version and staging endpoints; integrate identity/scope, organisation, tasks, dashboard, attendance, files, notifications and workers incrementally. Validate real permissions, workflow, idempotency, concurrency, KPI parity and offline replay. Mock tests are not server acceptance. Stop for review.
 
-## Phase 7 — Production release gate
+## Phase 7 — Production validation
 Supported native baseline, real signed release configuration, physical iOS/Android test results, security/regression/load evidence, monitoring, distribution and rollback approval. Release remains NOT APPROVED until mandatory gates pass. Do not deploy automatically.

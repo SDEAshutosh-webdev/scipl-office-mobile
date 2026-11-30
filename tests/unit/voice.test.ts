@@ -8,6 +8,7 @@ import { useSessionStore } from '@/engines/session/session.service';
 describe('Phase 4D.1 Native Voice Engine', () => {
   beforeEach(async () => {
     jest.restoreAllMocks();
+    jest.spyOn(voiceAdapter, 'getMeteringDb').mockResolvedValue(-60);
     await voiceService.cancelAndCleanupOnLifecycleBoundary();
     voiceService.setMaxDurationMs(120000);
     await useSessionStore.getState().setUserSession(
@@ -30,6 +31,11 @@ describe('Phase 4D.1 Native Voice Engine', () => {
         },
       ]
     );
+  });
+
+  afterAll(async () => {
+    await voiceService.cancelAndCleanupOnLifecycleBoundary();
+    jest.restoreAllMocks();
   });
 
   it('executes full native recording, playback, metadata, and temp cleanup lifecycle', async () => {

@@ -110,7 +110,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     return newItem;
   },
 
-  drainOutbox: async () => {
+  drainOutbox: async (options?: { ignoreBackoff?: boolean }) => {
     const { isSyncing, isOnline, outbox, backendReplayApproved } = get();
     if (isSyncing || !isOnline) {
       return { succeeded: 0, failed: 0 };
@@ -126,7 +126,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       (i) =>
         (i.status === 'Pending' || i.status === 'Failed') &&
         i.workspaceId === activeWorkspace &&
-        (i.nextRetryAtMs ?? 0) <= nowMs
+        (options?.ignoreBackoff || (i.nextRetryAtMs ?? 0) <= nowMs)
     );
     if (pending.length === 0) {
       return { succeeded: 0, failed: 0 };
@@ -198,12 +198,12 @@ export const useSyncStore = create<SyncState>((set, get) => ({
           outbox: state.outbox.map((i) =>
             i.id === item.id
               ? {
-                  ...i,
-                  status: nextStatus,
-                  attempts: nextAttempt,
-                  nextRetryAtMs,
-                  errorMessage: errMsg,
-                }
+                ...i,
+                status: nextStatus,
+                attempts: nextAttempt,
+                nextRetryAtMs,
+                errorMessage: errMsg,
+              }
               : i
           ),
         }));

@@ -1,32 +1,49 @@
 # Agent handover status
 
-- Active phase: **Phase 2 — Final Closure Verification** (COMPLETE — paused for Technical Lead approval).
-- Phase 1: Complete per [PHASE-01-REMEDIATION-REPORT.md](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/docs/audits/PHASE-01-REMEDIATION-REPORT.md).
-- Phase 2 Remediation: Complete per [PHASE-02-REMEDIATION-REPORT.md](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/docs/audits/PHASE-02-REMEDIATION-REPORT.md).
-- Last verified working tree: Uncommitted Phase 1 + Phase 2 + Phase 2 Closure fixes in `c:\Users\ashutosh.chikhalkar\Desktop\proapp`.
-- Phase 2 Closure progress: Resolved default mock activation inconsistency (`resolveUseMockApi` now defaults to `false` when `USE_MOCK_API` is unset); fixed `refreshAccessToken()` fail-closed behavior in `!appConfig.useMockApi`; hardened workspace/logout isolation across `handleMockPost` abort checks, `realtimeService`, `attachmentService`, `useSyncStore`, and `useNotificationStore`; fixed `MainApplication.kt` `getUseDeveloperSupport() = BuildConfig.DEBUG`; tested Debug & Release APKs on physical device `RZCX62CLK6V`, uncovering a startup blocker (`react-native-screens@3.35.0` missing `ScreenStackItem` required by `@react-navigation/native-stack@7.21.1`).
+- Active phase: **Phase 4 Complete (Checkpoints 1–5)** (COMPLETE — Stopped for consolidated Technical Lead review before Phase 5).
+- Checkpoint: Branch `chore/phase2a-rn-0.88.1-upgrade` + Combined Phase 4 Completion (`b917be5`, `b51f845`, `333be48`, `843ba8c`, + Checkpoint 5).
+- Historical Approvals:
+  - Phase 2A: **APPROVED**
+  - Phase 3 preparation: **CONDITIONALLY APPROVED** (final API contract decisions deferred to Phase 6A)
+  - Phase 4A (including Native Secure Storage & Micro Patch): **APPROVED**
+  - Phase 4B (Biometrics & App Lock + recovery fix): **APPROVED** (physical biometric verification remains a mandatory release gate)
+  - Phase 4C (Native Feedback Engine): **APPROVED for development progression** (physical feedback verification remains pending)
+  - Phase 4D.1 Native Voice Architecture: **ACCEPTED** (closure conditional on Findings 1–9, now implemented)
+- Approved Revised Roadmap:
+  - **Phase 4A:** Secure storage and session security (**APPROVED**)
+  - **Phase 4B:** Biometrics and app lock (**APPROVED**; physical biometric release gate preserved)
+  - **Phase 4C:** Sound, haptics and mascot (**APPROVED for development progression**; physical feedback verification pending)
+  - **Phase 4D.1–4D.4 (Combined Phase 4):** Voice Closure, Attachment Engine, Offline SQLite Engine, Notifications & Realtime Foundations (**COMPLETE — Pending Consolidated TL Review of `PHASE-04-COMPLETE-REVIEW-PACK.zip`**)
+  - **Phase 4D.2+:** Remaining native engines (attachment, offline, notifications)
+  - **Phase 5:** Engineering hardening (includes native app-switcher privacy, dependency vulnerability remediation, production cleartext traffic restrictions, missing iOS Xcode configuration, and iOS audio interruption handling)
+  - **Phase 6:** Claude design and user flows
+  - **Phase 6A:** Final API contracts (deferred from Phase 3 until after Phase 6)
+  - **Phase 6B:** Backend integration
+  - **Phase 7:** Production validation
 - Backend: not ready; explicit development mocks permitted only when `USE_MOCK_API=true` (or `1`) in `__DEV__`.
-- Production verdict: **NOT APPROVED** — physical Android runtime blocked by `react-native-screens@3.35.0` / `@react-navigation/native-stack@7.21.1` incompatibility, 6 unresolved backend contract decisions, and iOS verification pending macOS/Xcode.
+- Production verdict: **NOT APPROVED** — pending Phases 5–7 and mandatory physical hardware release gates.
 
 ## Update after each bounded task
-- Phase / task / approval: Phase 2 — Final Closure Verification (Tasks 1–7 executed; paused for Technical Lead approval).
-- Commit or working-tree baseline: Working tree with Phase 1 + Phase 2 + Phase 2 Closure edits.
+- Phase / task / approval: Combined Phase 4 Completion (Checkpoints 1–5) — Complete; paused for consolidated Technical Lead review (`PHASE-04-COMPLETE-REVIEW-PACK.zip`).
 - Deliverables:
-  - `docs/audits/PHASE-02-CLOSURE-REPORT.md`
-  - `docs/audits/API-CONTRACT-GAP-MATRIX.md`
-  - `docs/audits/RN-UPGRADE-COMPATIBILITY-PLAN.md`
+  - [PHASE-04-COMPLETE-REVIEW-PACK.zip](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/PHASE-04-COMPLETE-REVIEW-PACK.zip)
+  - [PHASE-04-COMPLETION-REPORT.md](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/docs/audits/PHASE-04-COMPLETION-REPORT.md)
+  - [phase4-complete-jest.log](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase4-complete-jest.log)
+  - [phase4-complete-gradle.log](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase4-complete-gradle.log)
+  - [phase4-complete-device.txt](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase4-complete-device.txt)
+  - [phase4-complete-release.bundle](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase4-complete-release.bundle)
 - Commands / exit codes / evidence paths:
   - `npm run typecheck` (`tsc --noEmit`) — exit code `0` (0 errors).
   - `npm run lint` (`eslint "src/**/*.{ts,tsx}" "tests/**/*.{ts,tsx}"`) — exit code `0` (0 errors, 0 warnings).
-  - `npm test` (`jest`) — exit code `0` (**22 passed, 22 total** suites; **106 passed, 106 total** tests).
-  - `npx react-native bundle --platform android --dev false --entry-file index.js --bundle-output diagnostics/phase2-closure-release.bundle --reset-cache` — exit code `0`.
-  - `gradlew.bat assembleDebug assembleRelease --no-daemon` — exit code `0` (`app-release.apk` `60,279,953` bytes; `app-debug.apk` `144,742,285` bytes).
-  - `gradlew.bat assembleDebug --no-daemon` (after `MainApplication.kt` `BuildConfig.DEBUG` fix) — exit code `0`.
+  - `npm test` (`jest`) — exit code `0` (**28 passed, 28 total** suites; **173 passed, 173 total** tests; `diagnostics/phase4-complete-jest.log`).
+  - `npx react-native bundle --platform android --dev false ...` — exit code `0` (`diagnostics/phase4-complete-release.bundle`).
+  - `.\gradlew.bat assembleDebug assembleRelease` — exit code `0` (`BUILD SUCCESSFUL in 1m 39s`, `diagnostics/phase4-complete-gradle.log`).
+  - `HA2392P0` (`TB330XUP`): `app-release.apk` installed (`Success`), `RECORD_AUDIO`/`CAMERA`/`POST_NOTIFICATIONS` granted (`granted=true`), `MainActivity` launched (`PID 16769`), 0 `AndroidRuntime` fatal errors (`diagnostics/phase4-complete-device.txt`).
 - Passed / failed / blocked / not tested:
-  - Passed: TypeScript strict typecheck, ESLint, all 22 Jest suites (106 tests), Metro production bundle, Android Debug & Release APK builds, Debug APK Metro connection on `RZCX62CLK6V`.
-  - Failed / Blocked: Physical Android runtime on `RZCX62CLK6V` (both Debug & Release fail at `NativeStackView.native.js:311` because `react-native-screens@3.35.0` lacks `ScreenStackItem` required by `@react-navigation/native-stack@7.21.1`); real backend integration (backend unavailable); iOS build (Windows host, no macOS/Xcode).
+  - Passed: Checkpoints 1–5, `typecheck`, `lint`, 28/28 Jest suites (173 tests), Metro production bundle, Android Debug & Release builds, device APK install + permissions + release launch on `HA2392P0`.
+  - Partial / Pending: Live interactive Android mic/camera/push/SQLite end-to-end UI tests (pending backend/interactive session).
+  - Blocked: iOS build & device verification (Windows host; macOS/Xcode unavailable); physical biometric & haptic release gates (`TB330XUP` lacks biometric & vibrator hardware).
 - Remaining risks and decisions needed:
-  - Technical Lead approval required to upgrade `react-native-screens` to `^4.x` (or execute the full `RN 0.88.x` upgrade in `RN-UPGRADE-COMPATIBILITY-PLAN.md`) to unblock physical Android runtime verification.
-  - 6 unresolved backend contract decisions in `docs/audits/API-CONTRACT-GAP-MATRIX.md`.
+  - Phase 5 hardening (iOS Xcode project, `usesCleartextTraffic="false"`, app-switcher privacy), Phase 6 design/flows, Phase 6A joint API contracts, Phase 6B backend integration, and physical hardware release gates.
 - Phase recommendation and stop point:
-  - Stop here for Technical Lead approval before any dependency upgrade or Phase 3 work.
+  - Combined Phase 4 complete. Stop here for consolidated Technical Lead review of `PHASE-04-COMPLETE-REVIEW-PACK.zip` before beginning Phase 5.

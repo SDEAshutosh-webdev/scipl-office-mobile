@@ -1,0 +1,233 @@
+# SCIPL Office | Technical Lead Handover
+
+**Baseline review:** 2026-11-28 | **Record version:** 1.0
+**Owner:** Technical lead / product owner for decisions; engineering agent for evidence and task-progress updates.
+**Current gate:** Phase 4A V2 conditionally accepted; final targeted corrections authorized only.
+**Production release:** NOT APPROVED.
+
+This document is the durable decision ledger, not a substitute for inspecting current code, actual logs or approved contracts. Read it with `AGENTS.md`, `.agents/rules/`, `STATUS.md` and `REMEDIATION-QUEUE.md`. No new task or phase is authorized by this file alone. Never infer approval from successful builds or agent-authored reports.
+
+## 1. Product and ownership
+
+- SCIPL Office: native Android/iOS executive and employee workspace for Sthapatya Consultant (I) Pvt. Ltd.; design for 1,000+ employees. No salary/finance expansion. Marathi and English. iPhone experience is important, Android must also work.
+- Mobile developer owns the React Native client; backend developer owns ASP.NET Core/SQL Server APIs, authoritative permissions and business rules. Product owner supplies the final design and flow package prepared by the design team using Claude.
+- Backend is unavailable for final contract decisions. Explicit development mocks are permitted; release must never use mock authentication, synthetic data or simulated security.
+
+## 2. Approved technical foundation
+
+| Area | Baseline / decision |
+|---|---|
+| Mobile | Bare React Native Community CLI 0.88.1, React 19.3.0, strict TypeScript, New Architecture, Hermes, Metro; React Navigation native stack and tabs |
+| Dependencies | RN screens 4.30.1, Lucide React Native 1.83.0, native Keychain 11.0.0 per reviewed package; verify actual lockfile before changes; clean npm ci without forced peer bypass |
+| State | TanStack Query for server state, Zustand for session and small client preferences, React Hook Form + Zod for forms |
+| Boundaries | Feature-first screens -> hooks -> repositories -> central API client/transport; native capabilities through typed adapters and engines; shared code must not import business features |
+| Data | Provisional OpenAPI 3.1 draft v0.1.0; same repository paths for mocks and real API; generated wire DTOs and explicit presentation mappers after joint approval |
+| UI | Semantic tokens, shared primitives/components/forms/layouts, typed navigation, EN/MR; current visual design and user flows frozen until Phase 6 |
+| Native | Keychain/Keystore adapter architecture accepted; biometrics, sound, haptics, voice, files, notifications and offline engine implementation remain separately gated |
+| Security | Fail closed; account/workspace isolation, generation-safe async work, verified persistence and logout, server-authoritative identity/capabilities; no tokens or employee-sensitive data in reports |
+| Offline | Local cached reads/drafts with stale/pending states; queue only approved operations with stable keys, scope revalidation and conflicts; no fake success or mobile recurrence scheduler |
+| Backend direction | .NET 10 modular monolith, SQL Server, EF writes/Dapper reporting, SignalR invalidation, durable SQL outbox, private files and scoped RBAC; planned baseline, not verified implementation |
+
+No Expo, Expo Router, TanStack Router, WebView-based app screens, forced dependency upgrades or disabling the New Architecture/Hermes to bypass problems. No architectural rewrites without approval. Follow existing module paths and dependency boundaries.
+
+## 3. Technical lead decisions and approved sequence
+
+| Phase | Latest technical lead decision |
+|---|---|
+| 1 Build recovery | Approved / complete |
+| 2 Architecture correction | Approved / complete for progression |
+| 2A RN upgrade and Android startup | Approved for progression; iOS release gate still open |
+| 3 API contract preparation | Preparation accepted; final joint approval deferred, NOT complete |
+| 4A Secure storage and session security | Adapter architecture accepted; V2 conditionally accepted; final patch required |
+| 4B Biometrics and app lock | HOLD until explicit 4A closure approval |
+| 4C Sound, haptics and mascot | Pending separate approval |
+| 4D Voice, files, notifications and offline engines | Pending; split into bounded tasks as needed |
+| 5 Engineering hardening | Pending: reliability, performance, security, CI/CD and automated QC |
+| 6 Final design and flows | Pending Claude design ZIP and product approval; implement using existing architecture |
+| 6A Final API contracts | Joint frontend/backend approval after design; canonical DTOs, fixtures and contract validation |
+| 6B Real backend integration | Pending approved contracts and available backend; real auth, scope, workflows and integration tests |
+| 7 Production validation | NOT APPROVED: physical Android/iOS, real API/security/regression/load evidence, signing, monitoring and rollback |
+
+Roadmap change authorized by product owner: defer final Phase 3 contract decisions until after final design. Do not block independent engineering. Do not interpret deferral as permission to invent backend rules or permit mock authentication in release. Major business-rule changes identified in design should be flagged early.
+
+## 4. Active gate — Phase 4A final patch
+
+Previous review package: `PHASE-04A-CLOSURE-REVIEW-PACK-V2.zip` (38 files). Prior technical lead review inspected source and supplied logs; it did not independently execute the app. V2 supplied 25 passing suites / 135 passing tests and successful typecheck, lint, Metro and Android builds. Native Keychain diagnostic output was absent from the supplied log despite claimed success. The repository's V2 STATUS.md claiming completion is superseded for approval purposes by this conditional decision; reconcile status without deleting evidence.
+
+V2 improvements accepted: immediate logout invalidation, mock/real namespaces, normal cached-session validation, deletion outcome checks, persistence-before-activation for initial login, generation checks and serialized persistence, comment operation key implementation. These are not blanket certification of every edge case.
+
+| ID | Priority | Open finding and acceptance criteria |
+|---|---|---|
+| F-01 | P1 | Persist logout tombstone before deletion; preserve through cleanup; remove only after successful new session. Handle combined write/delete failure explicitly, never claim durable logout when all persistence fails; document server revocation in 6B. |
+| F-02 | P1 | Refresh promise ownership: old generation must not clear a newer refresh mutex. Add overlapping-refresh regression. |
+| F-03 | P1 | Every unsuccessful restore clears API credentials and auth safely for the owning generation. Cover empty server workspaces, malformed storage and failed validation; do not invalidate newer sessions. |
+| F-04 | P1 | Account replacement invalidates old account credentials, requests, cache and state before new activation. Cover failed replacement and same workspace ID across different accounts. |
+| F-05 | P2 / evidence gate | Actual native logcat: security level, write/read, namespace isolation, force-stop/restart persistence and deletion. Prior log contains empty diagnostic sections. If unavailable mark BLOCKED, not PASS. |
+| F-06 | P2 | Direct React Query comment-hook retry test; same logical operation reuses idempotency key, intentional new submission gets a new key. |
+| F-07 | P2 | Native harness explicitly opt-in, dedicated test namespace, excluded from production functionality and bundle; use synthetic data only. |
+
+### Only authorized next task
+
+Implement the above targeted corrections per latest technical lead prompt. Do not repeat prior audit, redesign screens, upgrade RN or start Phase 4B. Relevant files: `src/engines/session/session.service.ts`, `src/core/storage/secureStorage.ts`, `src/native/adapters/secureStorage.adapter.ts`, `src/native/diagnostics/secureStorageHarness.dev.ts`, `src/app/App.tsx`, task hooks/repositories and relevant tests. Verify current source first; do not blindly reapply fixes.
+
+Run relevant tests/builds; capture commands, exit codes and logs with revision, working tree and artifact hashes where applicable. Report actual physical-device results separately from Jest mocks. Return `PHASE-04A-FINAL-PATCH.zip` with changed source, tests, closure notes, updated trackers, handover and evidence. Stop for technical lead review. A documentation-only installation of this handover does not implement or verify any of the above.
+
+## 5. Deferred contract and release obligations
+
+Six decisions pending joint approval in `docs/contracts/BACKEND-FRONTEND-DECISIONS.md` and `docs/audits/API-CONTRACT-GAP-MATRIX.md`:
+
+1. Authoritative identity (`/me/profile` proposal); separate account ID and employee ID.
+2. Challenge-based OTP, installation binding and token/session lifecycle.
+3. Canonical workspace scope enums; authoritative capabilities.
+4. Task/resource DTOs, generated types and explicit mappers; recurrence route and complete schema/fixture validation (including numeric-string IDs, dates, nullability, errors, pagination and concurrency).
+5. Scoped paginated audit-log and delegation endpoints.
+6. Notification read-all and reuse of task action APIs; no duplicate workflow rules.
+
+Track remaining contract-independent or integration work without expanding 4A: stable operation idempotency/offline replay, timezone ranges and canonical pagination, full payload validation, outstanding npm findings (last reported one high and four moderate; reassess actual lockfile/audit), app variant and real release signing, iOS native build/device checks, real session validation/revocation, backend integration and end-to-end authorization. Do not claim these are fixed without evidence. Windows host cannot verify iOS builds locally. Native secure storage actual device evidence remains pending review.
+
+## 6. Deferred Claude design package
+
+Product owner will provide ZIP at Phase 6. Do not assume its contents, implement its redesign early or replace the production application with prototype code. Review design and journeys, map screens to reusable primitives/layouts/hooks, identify workflow, KPI, authorization, database and API implications, and record decisions in `docs/product/FINAL-DESIGN-AND-FLOW-BACKLOG.md`. Implement approved changes only. Finalize contracts in 6A and integrate real APIs in 6B before release validation.
+
+## 7. Evidence and handover protocol
+
+- Before a task: read current rules, this file, STATUS, queue, relevant source and latest evidence; check Git status; identify the actual authorized task and its acceptance criteria.
+- After each bounded task: update STATUS and this file's progress entry with changed paths, revision, verification commands/results, evidence paths, unresolved issues and next proposed task. Distinguish PASS, FAIL, BLOCKED, NOT TESTED and reported-but-unverified claims.
+- Keep technical lead decisions and open finding IDs until explicit review changes them. Agent may mark a fix implemented/evidence submitted, but only the technical lead/product owner may approve a phase or change scope.
+- If conflicting documents exist, do not silently reconcile an approval; prefer the latest explicit authorized decision and flag stale trackers. Never treat archived reports as fresh test evidence.
+- Include this handover, STATUS and queue in each review pack; include changed code/tests and actual logs, not credentials, employee data, APKs or node_modules unless explicitly requested and safe.
+- If context is reset or compacted, reread these files and inspect current source before resuming. No chat-history assumptions or automatic next-phase work.
+
+## 8. Progress / decision log (append; keep concise)
+
+| Date | Actor / event | Decision or progress | Evidence / next action |
+|---|---|---|---|
+| 2026-11-28 | Technical lead review through Phase 2A | Phases 1, 2, 2A approved for progression | Prior audit and final closure reports; iOS still blocked |
+| 2026-11-28 | Product owner / technical lead | Final contracts deferred until after design; revised phases 6/6A/6B | Contract gap matrix, design backlog and revised roadmap |
+| 2026-11-28 | Technical lead V2 review | Phase 4A conditional; F-01 to F-07 open | V2 source and logs; final patch only |
+| 2026-11-28 | Handover bootstrap | Continuity documentation prepared; no new source changes or testing | Install add-on; sync stale status; execute final patch when requested |
+| 2026-11-28 | Continuity add-on installed | Copied `project-continuity.md` (`always_on`), `TECHNICAL-LEAD-HANDOVER.md`; updated `AGENTS.md`, `STATUS.md`, `REMEDIATION-QUEUE.md` (docs-only, no source changes) | Execute Phase 4A final targeted corrections (F-01 to F-07) when authorized |
+
+**Next approved engineering work:** Phase 4A final targeted corrections only. **Next review gate:** technical lead decision on `PHASE-04A-FINAL-PATCH.zip`. **Next phase:** Phase 4B only after explicit approval.
+
+### Progress Entry — 2026-11-28 (Phase 4A Final Targeted Corrections 1–7)
+- **Task / Findings:** Phase 4A Final Targeted Corrections 1–7 (logout tombstone ordering & combined failure handling, `refreshPromise` ownership, fail-closed `restoreSession` across all paths, same-workspace & failed account replacement invalidation, opt-in native diagnostic harness on dedicated namespaces, physical Android logcat capture, and direct `useAddTaskCommentMutation` retry idempotency test).
+- **Changed Paths:** `src/engines/session/session.service.ts`, `src/core/storage/secureStorage.ts`, `src/native/adapters/secureStorage.adapter.ts`, `src/native/diagnostics/secureStorageHarness.dev.ts`, `src/app/App.tsx`, `babel.config.js`, `tests/unit/session.test.ts`, `tests/unit/secure-storage.test.ts`, `tests/integration/phase3-contract-validation.test.ts`, `tests/__mocks__/react-native-keychain.ts`, `docs/agent-workflow/STATUS.md`, `docs/audits/PHASE-04A-FINAL-CLOSURE-NOTES.md`.
+- **Verification (PASS):** `npm run typecheck` (exit 0), `npm run lint` (exit 0), `npm test` (exit 0, 25/25 suites, 141/141 tests), Metro release bundle (`Phase4ANativeHarness_count=0`, exit 0), `.\gradlew.bat assembleDebug assembleRelease` (exit 0, `BUILD SUCCESSFUL in 57s`), physical Android `HA2392P0` diagnostic logcat (`diagnostics/phase4a-native-storage-logcat.txt`: `securityLevel=SECURE_SOFTWARE`, `writeRead=PASS`, `namespaceIsolation=PASS`, `restartPersistence=PASS`, `deletion=PASS`).
+- **Blocked / Deferred:** iOS Keychain verification (Windows host); server-side token revocation & final API contracts (Phase 6A/6B).
+- **Next Proposed Action:** Technical Lead review of `PHASE-04A-FINAL-PATCH.zip` before authorizing Phase 4B.
+
+### Technical Lead Decision & Progress Entry — 2026-11-28 (Phase 4A Final Micro Patch)
+- **Technical Lead Decision:**
+  - Native secure storage adapter: **APPROVED**
+  - Physical Android native storage evidence: **ACCEPTED**
+  - Project continuity mechanism: **ACCEPTED**
+  - Two remaining session lifecycle corrections required before integrating biometrics with the session engine.
+- **Micro Patch Implemented:**
+  1. Replaced `Promise.all` with `Promise.allSettled` in `secureStorage.clearCredentials()` so the persistence queue cannot advance while any credential deletion remains active; persisted `markLoggedOut()` invalidation marker before destructive account replacement in `setUserSession()`.
+  2. Centralised immediate fail-closed invalidation (`invalidateSessionImmediate`), prevented `refreshAccessToken()` from starting after logout or during invalid session states, and preserved the controlled `/me/workspaces` server-validation restoration path.
+- **Changed Paths:** `src/core/storage/secureStorage.ts`, `src/engines/session/session.service.ts`, `tests/unit/session.test.ts`, `docs/agent-workflow/STATUS.md`, `docs/agent-workflow/TECHNICAL-LEAD-HANDOVER.md`.
+- **Verification (PASS):** `npm run typecheck` (exit 0), `npm run lint` (exit 0), `npm test` (exit 0, 25/25 suites, 145/145 tests, `diagnostics/phase4a-micro-patch-jest.log`), `.\gradlew.bat assembleDebug assembleRelease` (exit 0). Native storage diagnostics not repeated (adapter unchanged).
+- **Next Proposed Action:** Technical Lead review of `PHASE-04A-MICRO-PATCH.zip` before integrating biometrics with the session engine in Phase 4B.
+
+### Technical Lead Decision & Progress Entry — 2026-11-28 (Phase 4B — Native Biometrics and App Lock)
+- **Technical Lead Decision:** Phase 4A approved for progression (native secure storage accepted; micro patch accepted with 145 passing tests). Authorized Phase 4B only.
+- **Phase 4B Implemented:**
+  - Reused `react-native-keychain@11.0.0` (`BiometricPrompt` / `LocalAuthentication` + `BIOMETRY_CURRENT_SET`) with zero new dependencies; added `USE_BIOMETRIC` to `AndroidManifest.xml` (`Info.plist` already has `NSFaceIDUsageDescription`).
+  - Replaced `__DEV__` biometric simulation in `src/native/adapters/biometric.adapter.ts`; handled unavailable hardware, unenrolled biometrics, cancellation, lockout, and enrollment invalidation (`E_AUTH_INVALIDATED`).
+  - Hardened `session.service.ts` against overlapping restore/logout/refresh reactivating invalidated sessions; centralised `unlockApp`/`lockApp` auth guards; exposed `getSessionGeneration()`.
+  - Hardened `appLock.service.ts` (prompt deduplication, session-generation fencing, background/foreground timeout locking) and `RootNavigator.tsx` (AppState privacy shield); removed fake 4-digit PIN bypass from `AppLockScreen.tsx`.
+- **Verification:** `npm ci` (exit 0), `npm run typecheck` (exit 0), `npm run lint` (exit 0), `npm test` (exit 0, 25/25 suites, 149/149 tests), Metro release bundle (exit 0), `.\gradlew.bat assembleDebug assembleRelease` (exit 0).
+- **Blocked:** Physical Android biometric prompt (`HA2392P0` has no biometric sensors per `dumpsys biometric`); iOS Face ID / Touch ID (Windows host).
+- **Next Proposed Action:** Technical Lead review of `PHASE-04B-REVIEW-PACK.zip` before beginning Phase 4C.
+
+### Technical Lead Decision & Progress Entry — 2026-11-28 (Phase 4B Targeted Security Closure)
+- **Technical Lead Decision:** Native biometric adapter implementation accepted; Phase 4B closure conditional on Findings 1–7.
+- **Closure Fixes Implemented (1–7):**
+  1. Removed direct `unlockApp()` / `sessionService.unlock()` bypass; enforced `sessionService.applyVerifiedBiometricUnlock({ userId, sessionGeneration, lockInstanceId })` bound to native biometric verification.
+  2. Persisted `appLockEnabled` in `secureStorage`; `restoreSession()` preserves `isLocked: appLockEnabled` across process termination.
+  3. Added single-flight `restorePromise` and bumped `sessionGeneration` on `failClosed()` so overlapping `restoreSession()` and pending `refreshAccessToken()` cannot reactivate invalidated sessions within the same generation.
+  4. Persisted `com.scipl.office.biometric.invalidated` on `E_AUTH_INVALIDATED`, blocking silent gate recreation until fresh `setUserSession()` clears it.
+  5. Switched `AppLockService` elapsed-time tracking to monotonic `getMonotonicNowMs()` (`performance.now()` with `Date.now()` fallback) and bound unlock callbacks to `lockInstanceId`.
+  6. Added focused regression tests in `tests/unit/appLock.test.ts`, `tests/unit/session.test.ts`, and `tests/acceptance/acceptance-matrix.test.ts`.
+  7. Physical Android biometric verification remains **BLOCKED** (`HA2392P0` lacks biometric sensors) and is preserved as a mandatory release gate; native app-switcher privacy verification and dependency vulnerability remediation are carried into Phase 5.
+- **Verification:** `npm run typecheck` (exit 0), `npm run lint` (exit 0), `npm test` (exit 0, 25/25 suites, 152/152 tests, `diagnostics/phase4b-closure-jest.log`), `.\gradlew.bat assembleDebug assembleRelease` (`diagnostics/phase4b-closure-gradle.log`).
+- **Next Proposed Action:** Technical Lead review of `PHASE-04B-CLOSURE-PATCH.zip` before beginning Phase 4C.
+
+### Technical Lead Decision & Progress Entry — 2026-11-28 (Phase 4B Final Security Micro Patch)
+- **Technical Lead Decision:** Phase 4B closure conditional; native biometric architecture, persistent lock preferences, and single-flight restoration accepted (152 passing tests). Fix Findings 1–3.
+- **Micro Patch Implemented (1–3):**
+  1. Removed `applyVerifiedBiometricUnlock(proof)` bypass; exposed `sessionService.authenticateAndUnlockWithBiometrics()` which performs native authentication internally and keeps `isLocked: false` transition private to `session.service.ts`.
+  2. Coordinated `biometricAdapter.enrollBiometricGate()` (which clears/verifies invalidation marker and enrolls gate) with `enqueuePersistence` and revalidated `sessionGeneration` before activating credentials in `setUserSession()`.
+  3. Hardened `biometric.adapter.ts`: fails closed on marker read error, persists and verifies `com.scipl.office.biometric.invalidated` before deleting the old gate, separates `enrollBiometricGate()` from `authenticate()` (never recreating missing/invalidated gates on unlock), and verifies native marker deletion in `clearEnrollmentInvalidation()`.
+- **Verification:** `npm run typecheck` (exit 0), `npm run lint` (exit 0), `npm test` (exit 0, 25/25 suites, 154/154 tests, `diagnostics/phase4b-micro-patch-jest.log`), `.\gradlew.bat assembleDebug assembleRelease` (`diagnostics/phase4b-micro-patch-gradle.log`).
+- **Next Proposed Action:** Technical Lead review of `PHASE-04B-MICRO-PATCH.zip` before beginning Phase 4C.
+
+### Technical Lead Decision & Progress Entry — 2026-11-28 (Phase 4C — Native Feedback Engine)
+- **Technical Lead Decision:** Phase 4B approved for development progression (154 passing tests, successful Android builds; physical biometric verification remains a mandatory release gate). Authorized Phase 4C + carry-forward biometric gate recovery fix.
+- **Implemented:**
+  - **Carry-forward:** `NativeBiometricAdapter.enrollBiometricGate()` now removes and verifies removal of any old biometric gate, writes and verifies the replacement gate, and only then clears `com.scipl.office.biometric.invalidated` (tested for native gate-deletion failure in `tests/unit/appLock.test.ts`).
+  - **Phase 4C:** Implemented first-party native Android (`NativeFeedbackAudioModule.kt`, `NativeFeedbackHapticModule.kt`, `FeedbackPackage.kt`) and iOS (`NativeFeedbackAudio.h/.m`, `NativeFeedbackHaptic.h/.m`) modules with 5 in-house synthesized `.wav` assets; replaced console stubs in `audio.adapter.ts` / `haptic.adapter.ts`; hardened `feedback.service.ts` (all semantic events, persisted preferences including `mascotEnabled`, `dedupeKey` + 400ms deduplication, background suppression, `resetOnSessionChange()`), `Toast.tsx` (reduce-motion-aware animation), and `useTasks.ts` (feedback only on confirmed API/mock `onSuccess`).
+- **Verification:** `npm ci` (exit 0), `npm run typecheck` (exit 0), `npm run lint` (exit 0), `npm test` (exit 0, 25/25 suites, 157/157 tests, `diagnostics/phase4c-jest.log`), Metro release bundle (`diagnostics/phase4c-release.bundle`, exit 0), `.\gradlew.bat assembleDebug assembleRelease` (`diagnostics/phase4c-gradle.log`).
+- **Blocked:** Physical Android audible sound/haptic verification (no device attached); iOS verification (Windows host).
+- **Next Proposed Action:** Technical Lead review of `PHASE-04C-REVIEW-PACK.zip` before beginning Phase 4D.
+
+### Technical Lead Decision & Progress Entry — 2026-11-30 (Phase 4C Targeted Closure)
+- **Technical Lead Decision:** Phase 4B biometric recovery correction approved; native feedback architecture approved; Phase 4C closure conditional on Findings 1–7.
+- **Closure Fixes Implemented (1–7):**
+  1. Android `SoundPool`: permanent `OnLoadCompleteListener`, `SampleState` (`LOADING`/`READY`/`FAILED`) + `PendingPlay(promise, generation)` tracking by `sampleId`, settled promises on success/failure/cancel.
+  2. Native & JS `playbackGeneration` cancellation protection in `NativeFeedbackAudioModule.kt`, `NativeFeedbackAudio.m`, and `audio.adapter.ts` so `stopAll()`, logout, workspace change, or backgrounding cancels delayed playback.
+  3. Separated `mascotEnabled` (`showMascot` badge prop on `Toast.tsx`) from essential toast messages; updated `tests/unit/feedback.test.ts`.
+  4. Exposed `sessionService.getWorkspaceGeneration()`, called `resetOnSessionChange()` in `selectWorkspace()`, and gated `useTasks.ts` + `feedback.service.ts` against stale `A -> B -> A` workspace transitions.
+  5. `FeedbackHost` (`App.tsx`) now passes `key={currentToast.id}`, `tone={currentToast.tone}`, and `showMascot={mascotEnabled}` to `Toast`.
+  6. Established master `soundEnabled` + `interactionSoundsEnabled` semantics, serialized preference writes via `preferenceWriteQueue`, and guarded `loadPreferences()` with `preferenceGeneration`.
+  7. Verified `VIBRATE` in `AndroidManifest.xml`; documented iOS `SCIPLOffice.xcodeproj` absence on Windows host and `HA2392P0` vibrator absence (`Can't find service: vibrator`).
+- **Verification:** `npm run typecheck` (exit 0), `npm run lint` (exit 0), `npm test` (exit 0, 25/25 suites, 158/158 tests, `diagnostics/phase4c-closure-jest.log`), `.\gradlew.bat assembleDebug assembleRelease` (`diagnostics/phase4c-closure-gradle.log`).
+- **Next Proposed Action:** Technical Lead review of `PHASE-04C-CLOSURE-PATCH.zip` before beginning Phase 4D.
+
+### Technical Lead Decision & Progress Entry — 2026-11-30 (Phase 4D.1 — Native Voice Engine)
+- **Technical Lead Decision:** Phase 4C approved for development progression (158 passing tests, successful Android builds; physical feedback verification pending). Authorized Phase 4C carry-forward corrections 1–4 + Phase 4D.1 Native Voice Engine.
+- **Implemented:**
+  - **Phase 4C Carry-Forwards:** Suppressed confidential toasts while locked or backgrounded (preserving public login/validation errors), stopped playback immediately when master `soundEnabled` is disabled, added direct preference write-ordering regression test, and tracked production cleartext traffic, missing iOS Xcode configuration, and iOS audio interruption handling under Phase 5.
+  - **Phase 4D.1 Voice Engine:** Implemented first-party `NativeVoiceModule.kt` + `VoicePackage.kt` (Android `MediaRecorder`/`MediaPlayer`, `AudioManager` focus/interruption, private `voice_notes` cache) and `NativeVoice.h/.m` (iOS `AVAudioRecorder`/`AVAudioPlayer`), `voice.adapter.ts`, `voice.types.ts` (including separate `IVoiceTranscriptionProvider`), and `voice.service.ts` (full lifecycle, duplicate prevention, feedback audio conflict prevention, background/lock/logout/workspace cancellation, temp file cleanup).
+- **Verification:** `npm ci` (exit 0), `npm run typecheck` (exit 0), `npm run lint` (exit 0), `npm test` (exit 0, 26/26 suites, 163/163 tests, `diagnostics/phase4d1-jest.log`), Metro release bundle (`diagnostics/phase4d1-release.bundle`, exit 0), `.\gradlew.bat assembleDebug assembleRelease` (`diagnostics/phase4d1-gradle.log`), `HA2392P0` microphone hardware check (`feature:android.hardware.microphone`, `diagnostics/phase4d1-android-mic-hardware.txt`).
+- **Blocked / Pending:** Interactive physical Android voice recording/playback; iOS build & recording/playback (Windows host); physical biometric & haptic release gates.
+- **Next Proposed Action:** Technical Lead review of `PHASE-04D1-REVIEW-PACK.zip` before beginning Phase 4D.2.
+
+### Technical Lead Decision & Progress Entry — 2026-11-30 (Phase 4D.1 Targeted Closure)
+- **Technical Lead Decision:** Native voice architecture accepted; Phase 4D.1 closure conditional on Findings 1–9.
+- **Closure Fixes Implemented (1–9):**
+  1. Added `useVoiceRecording` hook and migrated `HomeScreen.tsx` + `ComponentPlaygroundScreen.tsx` mic buttons to genuine async native recording; removed all simulated synchronous methods and fabricated URIs from `voice.service.ts`.
+  2. Added `lifecycleQueue` serialization and `(voiceGeneration, sessionGeneration, workspaceGeneration)` ownership checks in `voice.service.ts`.
+  3. Enforced authenticated, unlocked, foreground eligibility; handled OS permission-dialog `AppState` transitions during `requesting_permission`.
+  4. Verified completed recording file existence/size/duration, added `cleanupAbandonedTempFiles()`, and enforced canonical private-directory path validation + deletion error reporting on Android & iOS.
+  5. Checked native return values, released partial resources on failure, handled iOS `AVAudioSessionInterruptionNotification`, and removed unsupported pause/resume stubs.
+  6. Suppressed feedback audio in `feedback.service.ts` while `voiceService` is active.
+  7. Made all toasts confidential by default in `feedback.service.ts` (only explicit `sensitivity: 'public'` allowed outside protected content; stripped `onAction` when locked/backgrounded).
+  8. Added focused regression tests in `voice.test.ts`, `feedback.test.ts`, `engines.test.ts`, and `acceptance-matrix.test.ts`.
+- **Verification:** `npm run typecheck` (exit 0), `npm run lint` (exit 0), `npm test` (exit 0, 26/26 suites, 163/163 tests, `diagnostics/phase4d1-closure-jest.log`), `.\gradlew.bat assembleDebug assembleRelease` (`diagnostics/phase4d1-closure-gradle.log`).
+- **Next Proposed Action:** Technical Lead review of `PHASE-04D1-CLOSURE-PATCH.zip` before beginning Phase 4D.2.
+
+### Technical Lead Decision & Progress Entry — 2026-11-30 (Phase 4D.1 — Final Voice Micro Patch)
+- **Technical Lead Decision:** Voice engine architecture, simulated recording removal, and lifecycle queue/eligibility improvements accepted; remaining native ownership, file-security, test, and device checks required before Phase 4D.2.
+- **Micro Patch Implemented (Items 1–7):**
+  1. Bound Android (`NativeVoiceModule.kt`) and iOS (`NativeVoice.m`) recording, playback, interruption, max-duration, and completion callbacks to exact native instance identity and `operationId`; rejected stale events by `operationId` and `voiceGeneration` in `voice.service.ts` and `voice.adapter.ts`.
+  2. Verified `cleanupAbandonedTempFiles()` deletion outcomes, retried failed cleanup on subsequent recording starts, deleted prior temp files on replacement, and rejected `E_DELETE_FAILED` / `E_CLEANUP_FAILED`.
+  3. Removed `mr.stop()` error suppression and elapsed-time duration fallback; rejected `E_CORRUPT_AUDIO` / `E_RECORD_STOP_FAILED` / `E_PLAYBACK_FAILED` for zero/invalid duration or empty files.
+  4. Enforced safe sanitized recording IDs and canonical private-directory containment on iOS (`NativeVoice.m`) for recording creation, playback, and deletion.
+  5. Verified `HomeScreen.tsx` / `HomeNavigator.tsx` / `SearchBar.tsx` wiring to `useVoiceRecording()`; removed private React internals from `tests/unit/voice.test.ts` and added tests for failed cleanup retry, replacement deletion, stale `operationId` rejection, `VoiceMaxDurationReached`, and queued operations.
+  6. Verified `lockApp()` and `signOut()` immediately clear active confidential toasts while preserving explicitly public login feedback in `tests/unit/feedback.test.ts`.
+- **Verification:** `npm run typecheck` (exit 0), `npm run lint` (exit 0), `npm test` (exit 0, 26/26 suites, 164/164 tests, `diagnostics/phase4d1-micro-patch-jest.log`), `.\gradlew.bat assembleDebug assembleRelease` (exit 0, `diagnostics/phase4d1-micro-patch-gradle.log`), `HA2392P0` release APK install + `RECORD_AUDIO` grant + `MainActivity` launch (`PID 14968`, `diagnostics/phase4d1-micro-patch-device.txt`).
+- **Pending / Blocked:** Live interactive mic recording and human-ear audible playback on `HA2392P0` (pending authenticated/interactive UI test); iOS build & recording/playback (Windows host); physical biometric & haptic release gates.
+- **Next Proposed Action:** Technical Lead review of `PHASE-04D1-MICRO-PATCH.zip` before beginning Phase 4D.2.
+
+### Technical Lead Decision & Progress Entry — 2026-11-30 (Combined Phase 4 Completion — Checkpoints 1–5)
+- **Technical Lead Decision:** Phase 4D.1 accepted for controlled progression; project owner authorized completing all remaining Phase 4 engines in one combined development cycle with sequential internal checkpoints (`b917be5`, `b51f845`, `333be48`, `843ba8c`, + Checkpoint 5).
+- **Implemented:**
+  - **Checkpoint 1 (Voice Closure, `b917be5`):** Hardened `audioFocusListener` / native callback `operationId` ownership, iOS symlink resolution, all-files cleanup attempt + `pendingFailedDeletions` retry, and `cancelRecordingAsync()` stopping playback + recording.
+  - **Checkpoint 2 (Attachment Engine, `b51f845`):** First-party Android/iOS camera & document picker (`NativeAttachmentModule.kt`, `NativeAttachment.m`, `FileProvider`), `attachment.adapter.ts`, `attachment.service.ts` (sanitization, magic-byte/extension/size checks, account/workspace isolation, active-reference protection, typed `IAttachmentUploadProvider`), and `FormAttachmentPicker.tsx` / `AssignTaskScreen.tsx` integration.
+  - **Checkpoint 3 (Offline SQLite Engine, `333be48`):** First-party Android/iOS SQLite modules (`NativeOfflineDbModule.kt`, `NativeOfflineDb.m`), `offlineDb.adapter.ts`, versioned migrations (`offline.migrations.ts` v1–v2), `offline.service.ts` + `sync.service.ts` + `session.service.ts` (durable drafts, persistent outbox, backoff, restart recovery, token guard, logout cleanup, no unapproved real-mode replay).
+  - **Checkpoint 4 (Notifications & Realtime, `843ba8c`):** Native notification permission modules (`NativeNotificationModule.kt`, `NativeNotification.m`), `notification.adapter.ts`, `notificationEngine` (safe deep-link parsing, auth/capability gating, deduplication, `IPushRegistrationProvider`), and `realtimeService` (`IRealtimeTransportProvider`, generation fencing, no production SignalR simulation).
+- **Checkpoint 5 Verification:** `npm run typecheck` (exit 0), `npm run lint` (exit 0), `npm test` (exit 0, 28/28 suites, 173/173 tests, `diagnostics/phase4-complete-jest.log`), Metro production bundle (`diagnostics/phase4-complete-release.bundle`, exit 0), `.\gradlew.bat assembleDebug assembleRelease` (exit 0, `diagnostics/phase4-complete-gradle.log`), `HA2392P0` release APK install + `RECORD_AUDIO`/`CAMERA`/`POST_NOTIFICATIONS` grant + `MainActivity` launch (`PID 16769`, `diagnostics/phase4-complete-device.txt`).
+- **Blocked / Pending:** Live interactive Android mic/camera/push/SQLite flows; iOS Xcode build/device verification (Windows host); physical biometric & haptic release gates (`TB330XUP` lacks hardware).
+- **Next Proposed Action:** Consolidated Technical Lead review of `PHASE-04-COMPLETE-REVIEW-PACK.zip` before beginning Phase 5.

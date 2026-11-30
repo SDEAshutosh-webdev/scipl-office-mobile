@@ -30,7 +30,7 @@ export interface SyncState {
     headers?: Record<string, string>,
     attachmentUris?: string[]
   ) => Promise<OutboxItem>;
-  drainOutbox: () => Promise<{ succeeded: number; failed: number }>;
+  drainOutbox: (options?: { ignoreBackoff?: boolean }) => Promise<{ succeeded: number; failed: number }>;
   restoreFromOfflineDb: (accountId: string, workspaceId: string) => Promise<void>;
   setOnlineStatus: (online: boolean) => void;
   clearOutbox: () => void;
