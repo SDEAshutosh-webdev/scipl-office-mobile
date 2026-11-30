@@ -8,6 +8,9 @@ export interface OfflineDraftRecord {
   id: string;
   accountId: string;
   workspaceId: string;
+  organisationId?: string;
+  scopeType?: string;
+  scopeId?: string;
   kind: string;
   payload: Record<string, unknown>;
   attachmentUris: string[];
@@ -19,6 +22,9 @@ export interface PersistedOutboxRecord {
   idempotencyKey: string;
   accountId: string;
   workspaceId: string;
+  organisationId?: string;
+  scopeType?: string;
+  scopeId?: string;
   endpoint: string;
   payload: Record<string, unknown>;
   headers?: Record<string, string>;
@@ -227,8 +233,8 @@ class OfflineService {
     const statements: SqlStatement[] = [
       {
         sql: `INSERT OR REPLACE INTO local_drafts
-          (id, account_id, workspace_id, kind, payload_json, attachment_uris_json, updated_at_utc)
-          VALUES (?, ?, ?, ?, ?, ?, ?);`,
+          (id, account_id, workspace_id, kind, payload_json, attachment_uris_json, updated_at_utc, organisation_id, scope_type, scope_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
         params: [
           record.id,
           record.accountId,
@@ -237,6 +243,9 @@ class OfflineService {
           JSON.stringify(record.payload),
           JSON.stringify(record.attachmentUris),
           record.updatedAtUtc,
+          record.organisationId ?? null,
+          record.scopeType ?? null,
+          record.scopeId ?? null,
         ],
       },
       {
@@ -251,8 +260,13 @@ class OfflineService {
       })),
     ];
 
-    // Commit SQLite transaction BEFORE mutating in-memory file references
-    await offlineDbAdapter.executeTransaction(statements);
+    // Commit SQLite transaction BEFORE mutating in-memory file references, serialized with deletion
+    await attachmentService.withFileLifecycleLock(async () => {
+      await offlineDbAdapter.executeTransaction(statements);
+      for (const uri of record.attachmentUris) {
+        attachmentService.markFileReferenced(uri, ownerRef);
+      }
+    });
 
     for (const prevUri of previousUris) {
       if (!record.attachmentUris.includes(prevUri)) {
@@ -328,38 +342,43 @@ class OfflineService {
     await this.initialize();
 
     const ownerRef = `outbox:${item.id}`;
-    await offlineDbAdapter.executeTransaction([
-      {
-        sql: `INSERT OR REPLACE INTO outbox_operations
-          (id, idempotency_key, account_id, workspace_id, endpoint, payload_json, headers_json, attachment_uris_json, status, attempts, next_retry_at_ms, created_at_utc, error_message)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
-        params: [
-          item.id,
-          item.idempotencyKey,
-          item.accountId,
-          item.workspaceId,
-          item.endpoint,
-          JSON.stringify(item.payload),
-          safeHeaders ? JSON.stringify(safeHeaders) : null,
-          JSON.stringify(item.attachmentUris),
-          item.status,
-          item.attempts,
-          item.nextRetryAtMs,
-          item.createdAtUtc,
-          item.errorMessage ?? null,
-        ],
-      },
-      ...item.attachmentUris.map((uri) => ({
-        sql: `INSERT OR REPLACE INTO offline_file_refs
-          (owner_ref, uri, account_id, workspace_id, created_at_utc)
-          VALUES (?, ?, ?, ?, ?);`,
-        params: [ownerRef, uri, item.accountId, item.workspaceId, item.createdAtUtc],
-      })),
-    ]);
+    await attachmentService.withFileLifecycleLock(async () => {
+      await offlineDbAdapter.executeTransaction([
+        {
+          sql: `INSERT OR REPLACE INTO outbox_operations
+            (id, idempotency_key, account_id, workspace_id, endpoint, payload_json, headers_json, attachment_uris_json, status, attempts, next_retry_at_ms, created_at_utc, error_message, organisation_id, scope_type, scope_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+          params: [
+            item.id,
+            item.idempotencyKey,
+            item.accountId,
+            item.workspaceId,
+            item.endpoint,
+            JSON.stringify(item.payload),
+            safeHeaders ? JSON.stringify(safeHeaders) : null,
+            JSON.stringify(item.attachmentUris),
+            item.status,
+            item.attempts,
+            item.nextRetryAtMs,
+            item.createdAtUtc,
+            item.errorMessage ?? null,
+            item.organisationId ?? null,
+            item.scopeType ?? null,
+            item.scopeId ?? null,
+          ],
+        },
+        ...item.attachmentUris.map((uri) => ({
+          sql: `INSERT OR REPLACE INTO offline_file_refs
+            (owner_ref, uri, account_id, workspace_id, created_at_utc)
+            VALUES (?, ?, ?, ?, ?);`,
+          params: [ownerRef, uri, item.accountId, item.workspaceId, item.createdAtUtc],
+        })),
+      ]);
 
-    for (const uri of item.attachmentUris) {
-      attachmentService.markFileReferenced(uri, ownerRef);
-    }
+      for (const uri of item.attachmentUris) {
+        attachmentService.markFileReferenced(uri, ownerRef);
+      }
+    });
   }
 
   public async updateOutboxStatus(
@@ -481,14 +500,13 @@ class OfflineService {
   public async retryPendingFileDeletions(): Promise<void> {
     if (!offlineDbAdapter.isNativeAvailable()) return;
     await this.initialize();
-    const durableSet = new Set<string>(await this.getAllDurableProtectedUris());
     const pending = await offlineDbAdapter.querySql<{ uri: string }>(
       'SELECT uri FROM pending_file_deletions;'
     );
     for (const row of pending) {
       const uri = String(row.uri);
       try {
-        const deleted = await attachmentService.safeDeleteFile(uri, durableSet);
+        const deleted = await attachmentService.safeDeleteFile(uri);
         if (deleted) {
           await offlineDbAdapter.executeSql('DELETE FROM pending_file_deletions WHERE uri = ?;', [uri]);
         }

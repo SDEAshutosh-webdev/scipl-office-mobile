@@ -162,6 +162,17 @@ class AttachmentService {
     return Array.from(this.activeReferences.keys());
   }
 
+  private fileLifecycleTail: Promise<void> = Promise.resolve();
+
+  public withFileLifecycleLock<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.fileLifecycleTail.then(fn, fn);
+    this.fileLifecycleTail = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }
+
   private async getDurableProtectedSet(): Promise<Set<string> | null> {
     try {
       const { offlineService } = require('@/engines/offline/offline.service');
@@ -173,34 +184,31 @@ class AttachmentService {
     }
   }
 
-  public async safeDeleteFile(uri: string, preloadedDurableSet?: Set<string>): Promise<boolean> {
-    if (this.isFileReferenced(uri)) {
-      return false;
-    }
-    const durableSet = preloadedDurableSet ?? (await this.getDurableProtectedSet());
-    if (!durableSet) {
-      // Fail closed: cannot verify durable safety
-      return false;
-    }
-    if (durableSet.has(uri) || this.isFileReferenced(uri)) {
-      return false;
-    }
-    await attachmentAdapter.deletePrivateFile(uri);
-    this.pendingFailedDeletions.delete(uri);
-    return true;
+  public async safeDeleteFile(uri: string): Promise<boolean> {
+    return this.withFileLifecycleLock(async () => {
+      if (this.isFileReferenced(uri)) {
+        return false;
+      }
+      const durableSet = await this.getDurableProtectedSet();
+      if (!durableSet) {
+        // Fail closed: cannot verify durable safety
+        return false;
+      }
+      if (durableSet.has(uri) || this.isFileReferenced(uri)) {
+        return false;
+      }
+      await attachmentAdapter.deletePrivateFile(uri);
+      this.pendingFailedDeletions.delete(uri);
+      return true;
+    });
   }
 
-  private async retryPendingDeletions(preloadedDurableSet?: Set<string>): Promise<void> {
+  private async retryPendingDeletions(): Promise<void> {
     if (this.pendingFailedDeletions.size === 0) return;
-    const durableSet = preloadedDurableSet ?? (await this.getDurableProtectedSet());
-    if (!durableSet) {
-      // Fail closed when durable storage cannot be queried
-      return;
-    }
     const targets = Array.from(this.pendingFailedDeletions);
     for (const uri of targets) {
       try {
-        await this.safeDeleteFile(uri, durableSet);
+        await this.safeDeleteFile(uri);
       } catch {
         // Keep in pendingFailedDeletions for next retry
       }
@@ -539,13 +547,15 @@ class AttachmentService {
   }
 
   public async cleanupAbandonedFiles(): Promise<void> {
-    const durableSet = await this.getDurableProtectedSet();
-    if (!durableSet) {
-      return;
-    }
-    await this.retryPendingDeletions(durableSet);
-    const protectedSet = new Set<string>([...this.getProtectedUris(), ...durableSet]);
-    await attachmentAdapter.cleanupAbandonedFiles(Array.from(protectedSet));
+    await this.retryPendingDeletions();
+    await this.withFileLifecycleLock(async () => {
+      const durableSet = await this.getDurableProtectedSet();
+      if (!durableSet) {
+        return;
+      }
+      const protectedSet = new Set<string>([...this.getProtectedUris(), ...durableSet]);
+      await attachmentAdapter.cleanupAbandonedFiles(Array.from(protectedSet));
+    });
   }
 
   public clear(options?: { skipCleanup?: boolean }): void {
