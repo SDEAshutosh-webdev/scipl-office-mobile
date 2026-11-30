@@ -20,7 +20,7 @@ describe('Section 9 Dedicated Engines Tests', () => {
     });
 
     it('creates upload session and executes typed upload provider', async () => {
-      const { useSessionStore } = require('@/engines/session/session.service');
+      const { useSessionStore: _useSessionStore } = require('@/engines/session/session.service');
       await activateTestSession();
 
       const session = attachmentService.createUploadSession({
@@ -63,7 +63,7 @@ describe('Section 9 Dedicated Engines Tests', () => {
   describe('Voice Service', () => {
     it('handles genuine async recording and playback state transitions', async () => {
       const { voiceAdapter } = require('@/native/adapters/voice.adapter');
-      const { useSessionStore } = require('@/engines/session/session.service');
+      const { useSessionStore: _useSessionStore } = require('@/engines/session/session.service');
       const { audioAdapter } = require('@/native/adapters/audio.adapter');
 
       jest.spyOn(audioAdapter, 'stopAll').mockResolvedValue(undefined);

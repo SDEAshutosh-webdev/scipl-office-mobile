@@ -1,5 +1,5 @@
 import { offlineService } from '@/engines/offline/offline.service';
-import { offlineDbAdapter, OfflineDbDriver } from '@/native/adapters/offlineDb.adapter';
+import { offlineDbAdapter, IOfflineDbDriver, SqlStatement } from '@/native/adapters/offlineDb.adapter';
 import { OFFLINE_SCHEMA_VERSION } from '@/engines/offline/offline.migrations';
 
 describe('Checkpoint B — SQLite Migration v4 & Durable Ownership', () => {
@@ -43,14 +43,14 @@ describe('Checkpoint B — SQLite Migration v4 & Durable Ownership', () => {
       },
     ];
 
-    const driver: OfflineDbDriver = {
-      executeSql: async (sql, params = []) => {
+    const driver: IOfflineDbDriver = {
+      executeSql: async (sql: string, params: unknown[] = []) => {
         executedSql.push(sql);
         if (sql.includes('INSERT INTO schema_migrations')) {
           appliedVersions.add(Number(params[0]));
         }
       },
-      executeTransaction: async (statements) => {
+      executeTransaction: async (statements: SqlStatement[]) => {
         inTx = true;
         try {
           for (const st of statements) {
@@ -60,17 +60,17 @@ describe('Checkpoint B — SQLite Migration v4 & Durable Ownership', () => {
           inTx = false;
         }
       },
-      querySql: async (sql, params = []) => {
+      querySql: async <T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> => {
         if (sql.includes('SELECT version FROM schema_migrations')) {
-          return Array.from(appliedVersions).map((v) => ({ version: v }));
+          return Array.from(appliedVersions).map((v) => ({ version: v })) as unknown as T[];
         }
         if (sql.includes('FROM local_drafts')) {
-          return legacyDrafts.filter((d) => d.account_id === params[0]);
+          return legacyDrafts.filter((d) => d.account_id === params[0]) as unknown as T[];
         }
         if (sql.includes('FROM outbox_operations')) {
-          return legacyOutbox.filter((o) => o.account_id === params[0]);
+          return legacyOutbox.filter((o) => o.account_id === params[0]) as unknown as T[];
         }
-        return [];
+        return [] as unknown as T[];
       },
     };
 
@@ -100,8 +100,8 @@ describe('Checkpoint B — SQLite Migration v4 & Durable Ownership', () => {
     const appliedVersions = new Set<number>([1, 2, 3]);
     let snapshotVersions = new Set(appliedVersions);
 
-    const driver: OfflineDbDriver = {
-      executeSql: async (sql, params = []) => {
+    const driver: IOfflineDbDriver = {
+      executeSql: async (sql: string, params: unknown[] = []) => {
         if (sql.includes('CREATE INDEX IF NOT EXISTS idx_outbox_account_org_status')) {
           throw new Error('Injected SQLite disk full error');
         }
@@ -109,7 +109,7 @@ describe('Checkpoint B — SQLite Migration v4 & Durable Ownership', () => {
           appliedVersions.add(Number(params[0]));
         }
       },
-      executeTransaction: async (statements) => {
+      executeTransaction: async (statements: SqlStatement[]) => {
         snapshotVersions = new Set(appliedVersions);
         try {
           for (const st of statements) {
@@ -122,11 +122,11 @@ describe('Checkpoint B — SQLite Migration v4 & Durable Ownership', () => {
           throw err;
         }
       },
-      querySql: async (sql) => {
+      querySql: async <T = Record<string, unknown>>(sql: string): Promise<T[]> => {
         if (sql.includes('SELECT version FROM schema_migrations')) {
-          return Array.from(appliedVersions).map((v) => ({ version: v }));
+          return Array.from(appliedVersions).map((v) => ({ version: v })) as unknown as T[];
         }
-        return [];
+        return [] as unknown as T[];
       },
     };
 

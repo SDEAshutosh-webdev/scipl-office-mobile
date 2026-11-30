@@ -1,7 +1,6 @@
 import {
   hasAnyCapability,
   canAccessResource,
-  hasScopedCapability,
   ScopedRoleAssignment,
   OrganisationalMemberships,
 } from '@/core/auth/authorization';

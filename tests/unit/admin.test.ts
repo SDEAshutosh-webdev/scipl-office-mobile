@@ -1,8 +1,7 @@
 import { activateTestSession } from '../helpers/sessionTestHelper';
 import { appConfig } from '@/core/config';
-import { apiClient } from '@/core/api/client';
 import { adminRepository } from '@/features/administration/repositories/admin.repository';
-import { sessionService, useSessionStore } from '@/engines/session/session.service';
+import { useSessionStore } from '@/engines/session/session.service';
 
 describe('Administration & Security Governance Tests', () => {
   const originalUseMock = appConfig.useMockApi;

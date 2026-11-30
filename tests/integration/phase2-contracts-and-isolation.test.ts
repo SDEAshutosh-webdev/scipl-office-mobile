@@ -1,4 +1,3 @@
-import { activateTestSession } from '../helpers/sessionTestHelper';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { apiClient } from '@/core/api/client';

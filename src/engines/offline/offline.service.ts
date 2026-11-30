@@ -1,7 +1,6 @@
 import { offlineDbAdapter, SqlStatement } from '@/native/adapters/offlineDb.adapter';
 import { OFFLINE_MIGRATIONS } from './offline.migrations';
 import { attachmentService } from '@/engines/attachments/attachment.service';
-import { attachmentAdapter } from '@/native/adapters/attachment.adapter';
 
 export type OfflineOutboxStatus = 'Pending' | 'Syncing' | 'Failed' | 'Conflict' | 'DeadLetter';
 

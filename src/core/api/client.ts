@@ -9,7 +9,7 @@ class ApiClient {
   private instance: AxiosInstance;
   private token: string | null = null;
   private workspaceId: string = '1';
-  private organisationId: string = '';
+  private organisationId: string | null = null;
   private activeUserId: string | undefined = undefined;
   private workspaceAbortControllers: Map<string, Set<AbortController>> = new Map();
   private unauthorizedHandler: (() => Promise<string | null>) | null = null;

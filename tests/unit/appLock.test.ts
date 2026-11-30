@@ -5,26 +5,6 @@ import { appLockService, AppLockService } from '@/engines/app-lock/appLock.servi
 import { sessionService, useSessionStore } from '@/engines/session/session.service';
 import { biometricAdapter, NativeBiometricAdapter } from '@/native/adapters/biometric.adapter';
 
-const VALID_USER = {
-  userId: 'emp_1',
-  name: 'Ashok Rao',
-  phone: '+919822012345',
-  accessToken: 'tok_valid',
-  refreshToken: 'rt_valid',
-};
-
-const VALID_WORKSPACES = [
-  {
-    workspaceId: '1',
-    roleCode: 'MD',
-    roleLabel: 'Managing Director',
-    scopeKind: 'Global' as const,
-    permissionVersion: '1',
-    capabilities: ['dashboard.read'],
-    dashboardWidgets: [],
-  },
-];
-
 describe('App Lock Engine & Native Biometric Adapter (Phase 4B Micro Patch)', () => {
   beforeEach(async () => {
     jest.restoreAllMocks();
