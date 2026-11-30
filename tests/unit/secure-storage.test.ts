@@ -61,6 +61,8 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
               teamIds: ['15'],
               projectIds: [],
             },
+            effectiveCapabilities: ['tasks.read'],
+            permissionVersion: '1',
           })
         );
         return;
