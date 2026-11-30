@@ -24,7 +24,7 @@ function getAuthenticatedScope(): SessionScopeSnapshot | null {
     accountId: s.user.accountId,
     workspaceId: s.organisationId,
     sessionGen: sessionService.getSessionGeneration(),
-    workspaceGen: sessionService.getSessionGeneration(),
+    workspaceGen: sessionService.getPermissionGeneration(),
   };
 }
 

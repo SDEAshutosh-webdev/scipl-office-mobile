@@ -183,7 +183,7 @@ class NotificationEngine {
     const expectedAccountId = session.user.accountId;
     const expectedWorkspaceId = session.organisationId;
     const expectedSessionGen = sessionService.getSessionGeneration();
-    const expectedWorkspaceGen = sessionService.getSessionGeneration();
+    const expectedWorkspaceGen = sessionService.getPermissionGeneration();
 
     const perm = await useNotificationStore.getState().refreshPermissionStatus();
     const afterPerm = useSessionStore.getState();
@@ -196,7 +196,7 @@ class NotificationEngine {
       afterPerm.user.accountId !== expectedAccountId ||
       afterPerm.organisationId !== expectedWorkspaceId ||
       sessionService.getSessionGeneration() !== expectedSessionGen ||
-      sessionService.getSessionGeneration() !== expectedWorkspaceGen
+      sessionService.getPermissionGeneration() !== expectedWorkspaceGen
     ) {
       return null;
     }
@@ -215,7 +215,7 @@ class NotificationEngine {
       afterReg.user.accountId !== expectedAccountId ||
       afterReg.organisationId !== expectedWorkspaceId ||
       sessionService.getSessionGeneration() !== expectedSessionGen ||
-      sessionService.getSessionGeneration() !== expectedWorkspaceGen
+      sessionService.getPermissionGeneration() !== expectedWorkspaceGen
     ) {
       await this.registrationProvider.unregisterDevice(res.deviceToken).catch(() => undefined);
       return null;

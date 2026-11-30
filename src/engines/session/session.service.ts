@@ -685,6 +685,29 @@ export const useSessionStore = create<SessionState>((set, get) => {
 
       await queryClient.cancelQueries();
       await queryClient.invalidateQueries();
+
+      const gen = sessionGeneration;
+      await enqueuePersistence(async () => {
+        if (gen !== sessionGeneration) {
+          return;
+        }
+        const current = get();
+        if (!current.isAuthenticated || current.accountId !== validated.accountId) {
+          return;
+        }
+        const existingSession = await secureStorage.getSessionData();
+        if (existingSession && existingSession.accountId === validated.accountId) {
+          await secureStorage.saveSessionData({
+            ...existingSession,
+            roleAssignments: [...validated.roleAssignments],
+            memberships: validated.memberships,
+            effectiveCapabilities: nextCapabilities,
+            permissionVersion: validated.permissionVersion,
+            displayName: validated.displayName,
+            designation: validated.designation,
+          });
+        }
+      });
     },
 
     canSee: (capability: string) => {
@@ -713,6 +736,7 @@ apiClient.setUnauthorizedHandler(() => useSessionStore.getState().refreshAccessT
 
 export const sessionService = {
   getSessionGeneration: () => sessionGeneration,
+  getPermissionGeneration: () => useSessionStore.getState().permissionGeneration,
   authenticateAndUnlockWithBiometrics: async (
     promptMessage: string = 'Unlock SCIPL Office'
   ): Promise<{ success: boolean; error?: string }> => {
