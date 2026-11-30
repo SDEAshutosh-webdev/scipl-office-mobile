@@ -1,0 +1,96 @@
+﻿1
+
+> - STREAM_NOTIFICATION (aliased to: STREAM_RING):
+     Muted: false
+     Muted Internally: false
+     Min: 0
+>    Volume Group: AUDIO_STREAM_NOTIFICATION
+  
+  - STREAM_BLUETOOTH_SCO:
+     Muted: false
+> - VOLUME GROUP AUDIO_STREAM_NOTIFICATION:
+     Muted: false
+     Min: 0
+     Max: 15
+>    Streams: STREAM_NOTIFICATION 
+  - VOLUME GROUP AUDIO_STREAM_ALARM:
+     Muted: false
+     Min: 1
+> Ringer mode: 
+  - mode (internal) = NORMAL
+  - mode (external) = NORMAL
+  - zen mode:ZEN_MODE_OFF
+> - ringer mode affected streams = 0x1a6 
+(STREAM_SYSTEM,STREAM_RING,STREAM_NOTIFICATION,STREAM_SYSTEM_ENFORCED,STREAM_DTMF)
+> - ringer mode muted streams = 0x0
+  - delegate = ZenModeHelper
+  
+  Audio mode: 
+> 11-27 15:33:22:645 sending VOLUME_CHANGED stream:STREAM_RING index:9 (was:8) aliased streams: STREAM_DTMF:9 
+STREAM_NOTIFICATION:9 STREAM_SYSTEM:9 
+  11-27 15:33:22:673 setStreamVolume(stream:STREAM_RING index:10 flags:0x0 oldIndex:9) from com.android.systemui
+> 11-27 15:33:22:684 sending VOLUME_CHANGED stream:STREAM_RING index:10 (was:9) aliased streams: STREAM_DTMF:10 
+STREAM_NOTIFICATION:10 STREAM_SYSTEM:10 
+  11-27 15:33:22:706 setStreamVolume(stream:STREAM_RING index:11 flags:0x0 oldIndex:10) from com.android.systemui
+> 11-27 15:33:22:719 sending VOLUME_CHANGED stream:STREAM_RING index:11 (was:10) aliased streams: STREAM_DTMF:11 
+STREAM_NOTIFICATION:11 STREAM_SYSTEM:11 
+  11-27 15:33:22:734 setStreamVolume(stream:STREAM_RING index:12 flags:0x0 oldIndex:11) from com.android.systemui
+> 11-27 15:33:22:758 sending VOLUME_CHANGED stream:STREAM_RING index:12 (was:11) aliased streams: STREAM_DTMF:12 
+STREAM_NOTIFICATION:12 STREAM_SYSTEM:12 
+  11-27 15:33:22:780 setStreamVolume(stream:STREAM_RING index:13 flags:0x0 oldIndex:12) from com.android.systemui
+> 11-27 15:33:22:790 sending VOLUME_CHANGED stream:STREAM_RING index:13 (was:12) aliased streams: STREAM_DTMF:13 
+STREAM_NOTIFICATION:13 STREAM_SYSTEM:13 
+  11-27 15:33:22:814 setStreamVolume(stream:STREAM_RING index:14 flags:0x0 oldIndex:13) from com.android.systemui
+> 11-27 15:33:22:827 sending VOLUME_CHANGED stream:STREAM_RING index:14 (was:13) aliased streams: STREAM_DTMF:14 
+STREAM_NOTIFICATION:14 STREAM_SYSTEM:14 
+  11-27 15:33:22:854 setStreamVolume(stream:STREAM_RING index:15 flags:0x0 oldIndex:14) from com.android.systemui
+> 11-27 15:33:22:866 sending VOLUME_CHANGED stream:STREAM_RING index:15 (was:14) aliased streams: STREAM_DTMF:15 
+STREAM_NOTIFICATION:15 STREAM_SYSTEM:15 
+  11-27 16:03:03:737 adjustSuggestedStreamVolume(sugg:USE_DEFAULT_STREAM_TYPE dir:ADJUST_LOWER flags:0x1011) from 
+android/android uid:1000
+  11-27 16:03:04:595 setStreamVolume(stream:STREAM_MUSIC index:12 flags:0x0 oldIndex:13) from com.android.systemui
+  11-27 16:03:04:606 sending VOLUME_CHANGED stream:STREAM_MUSIC index:12 (was:13) aliased streams: STREAM_ASSISTANT:12 
+STREAM_ACCESSIBILITY:12 STREAM_TTS:12 
+> 11-27 16:36:40:415 sending VOLUME_CHANGED stream:STREAM_RING index:14 (was:15) aliased streams: STREAM_DTMF:14 
+STREAM_NOTIFICATION:14 STREAM_SYSTEM:14 
+  11-27 16:36:40:447 setStreamVolume(stream:STREAM_RING index:13 flags:0x0 oldIndex:14) from com.android.systemui
+> 11-27 16:36:40:457 sending VOLUME_CHANGED stream:STREAM_RING index:13 (was:14) aliased streams: STREAM_DTMF:13 
+STREAM_NOTIFICATION:13 STREAM_SYSTEM:13 
+  11-27 16:36:40:474 setStreamVolume(stream:STREAM_RING index:12 flags:0x0 oldIndex:13) from com.android.systemui
+> 11-27 16:36:40:485 sending VOLUME_CHANGED stream:STREAM_RING index:12 (was:13) aliased streams: STREAM_DTMF:12 
+STREAM_NOTIFICATION:12 STREAM_SYSTEM:12 
+  11-27 16:36:40:508 setStreamVolume(stream:STREAM_RING index:11 flags:0x0 oldIndex:12) from com.android.systemui
+> 11-27 16:36:40:518 sending VOLUME_CHANGED stream:STREAM_RING index:11 (was:12) aliased streams: STREAM_DTMF:11 
+STREAM_NOTIFICATION:11 STREAM_SYSTEM:11 
+  11-27 16:36:40:547 setStreamVolume(stream:STREAM_RING index:10 flags:0x0 oldIndex:11) from com.android.systemui
+> 11-27 16:36:40:556 sending VOLUME_CHANGED stream:STREAM_RING index:10 (was:11) aliased streams: STREAM_DTMF:10 
+STREAM_NOTIFICATION:10 STREAM_SYSTEM:10 
+  11-27 16:36:40:614 setStreamVolume(stream:STREAM_RING index:9 flags:0x0 oldIndex:10) from com.android.systemui
+> 11-27 16:36:40:624 sending VOLUME_CHANGED stream:STREAM_RING index:9 (was:10) aliased streams: STREAM_DTMF:9 
+STREAM_NOTIFICATION:9 STREAM_SYSTEM:9 
+  11-27 16:36:40:869 setStreamVolume(stream:STREAM_RING index:8 flags:0x0 oldIndex:9) from com.android.systemui
+> 11-27 16:36:40:880 sending VOLUME_CHANGED stream:STREAM_RING index:8 (was:9) aliased streams: STREAM_DTMF:8 
+STREAM_NOTIFICATION:8 STREAM_SYSTEM:8 
+  11-27 16:36:41:514 setStreamVolume(stream:STREAM_RING index:7 flags:0x0 oldIndex:8) from com.android.systemui
+> 11-27 16:36:41:523 sending VOLUME_CHANGED stream:STREAM_RING index:7 (was:8) aliased streams: STREAM_DTMF:7 
+STREAM_NOTIFICATION:7 STREAM_SYSTEM:7 
+  11-28 11:09:14:316 adjustSuggestedStreamVolume(sugg:USE_DEFAULT_STREAM_TYPE dir:ADJUST_RAISE flags:0x1011) from 
+android/android uid:1000
+  11-28 11:09:16:226 adjustSuggestedStreamVolume(sugg:USE_DEFAULT_STREAM_TYPE dir:ADJUST_LOWER flags:0x1011) from 
+android/android uid:1000
+  11-28 11:09:16:250 sending VOLUME_CHANGED stream:STREAM_MUSIC index:7 (was:8) aliased streams: STREAM_ASSISTANT:7 
+STREAM_ACCESSIBILITY:8 STREAM_TTS:7 
+> 	AudioAttributes: usage=USAGE_NOTIFICATION content=CONTENT_TYPE_UNKNOWN flags=0x800 tags= bundle=null forVolume: 
+true stream: STREAM_NOTIFICATION(5)
+  		AudioDeviceAttributes: role:output type:speaker addr: name: profiles:[] descriptors:[]
+  	AudioAttributes: usage=USAGE_VOICE_COMMUNICATION content=CONTENT_TYPE_UNKNOWN flags=0x800 tags= bundle=null 
+forVolume: true stream: STREAM_VOICE_CALL(0)
+  		AudioDeviceAttributes: role:output type:speaker addr: name: profiles:[] descriptors:[]
+> 	AudioAttributes: usage=USAGE_NOTIFICATION content=CONTENT_TYPE_SONIFICATION flags=0x800 tags= bundle=null 
+forVolume: true stream: STREAM_NOTIFICATION(5)
+  		AudioDeviceAttributes: role:output type:speaker addr: name: profiles:[] descriptors:[]
+  	AudioAttributes: usage=USAGE_VOICE_COMMUNICATION content=CONTENT_TYPE_SPEECH flags=0x800 tags= bundle=null 
+forVolume: true stream: STREAM_VOICE_CALL(0)
+  		AudioDeviceAttributes: role:output type:speaker addr: name: profiles:[] descriptors:[]
+
+

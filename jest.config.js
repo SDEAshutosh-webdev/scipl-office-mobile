@@ -1,5 +1,5 @@
 module.exports = {
-  preset: 'react-native',
+  preset: '@react-native/jest-preset',
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json', 'node'],
   setupFilesAfterEnv: [],
   transformIgnorePatterns: [
@@ -7,6 +7,7 @@ module.exports = {
   ],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
+    '^react-native-keychain$': '<rootDir>/tests/__mocks__/react-native-keychain.ts',
   },
   testPathIgnorePatterns: ['/node_modules/', '/android/', '/ios/'],
 };

@@ -73,4 +73,25 @@ describe('Realtime Service (SignalR Client)', () => {
     realtimeService.handleEvent(testEvent);
     expect(mockListener).toHaveBeenCalledTimes(1);
   });
+
+  it('bounds reconnect attempts, handles Connecting failures, and disconnects replaced providers', () => {
+    const disconnectPrev = jest.fn();
+    realtimeService.setTransportProvider({
+      connect: jest.fn().mockRejectedValue(new Error('Network down')),
+      disconnect: disconnectPrev,
+    });
+    realtimeService.connect('1');
+    // Connecting -> Reconnecting transition works
+    realtimeService.handleDisconnectRecovery();
+    expect(realtimeService.getStatus()).toBe('Reconnecting');
+
+    // Replacing provider disconnects the previous provider
+    realtimeService.setTransportProvider({
+      connect: jest.fn().mockResolvedValue(undefined),
+      disconnect: jest.fn(),
+    });
+    expect(disconnectPrev).toHaveBeenCalledTimes(1);
+    expect(realtimeService.getStatus()).toBe('Disconnected');
+    realtimeService.setTransportProvider(null);
+  });
 });

@@ -12,15 +12,15 @@ export const useProjectsQuery = (filters?: ProjectFilters) => {
   });
 };
 
-export const useInfiniteProjectsQuery = (filters?: ProjectFilters, limit: number = 20) => {
+export const useInfiniteProjectsQuery = (filters?: ProjectFilters, pageSize: number = 20) => {
   const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
   return useInfiniteQuery({
-    queryKey: queryKeys.projectList(activeWorkspaceId, { ...filters, paginated: true, limit }),
+    queryKey: queryKeys.projectList(activeWorkspaceId, { ...filters, paginated: true, pageSize }),
     queryFn: ({ pageParam }) =>
       projectRepository.getProjectsPage({
         ...filters,
         cursor: pageParam as string | undefined,
-        limit,
+        pageSize,
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,

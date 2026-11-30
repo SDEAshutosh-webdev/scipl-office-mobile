@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -6,19 +6,31 @@ import { queryClient } from '@/core/query/client';
 import { ThemeProvider } from '@/design-system/themes/ThemeContext';
 import { Toast } from '@/design-system/components/Toast';
 import { useFeedbackStore } from '@/engines/feedback/feedback.service';
+import { useSessionStore } from '@/engines/session/session.service';
+import { useAppState } from '@/shared/hooks/useAppState';
 import { RootNavigator } from '@/navigation/RootNavigator';
 
 const FeedbackHost: React.FC = () => {
-  const { currentToast, dismissToast } = useFeedbackStore();
+  const { currentToast, dismissToast, mascotEnabled } = useFeedbackStore();
+  const isAuthenticated = useSessionStore((s) => s.isAuthenticated);
+  const isLocked = useSessionStore((s) => s.isLocked);
+  const appState = useAppState();
 
-  if (!currentToast) {
+  if (!currentToast || appState !== 'active') {
+    return null;
+  }
+
+  if (isAuthenticated && isLocked && currentToast.sensitivity !== 'public') {
     return null;
   }
 
   return (
     <View style={styles.toastHost} pointerEvents="box-none">
       <Toast
+        key={currentToast.id}
         message={currentToast.message}
+        tone={currentToast.tone}
+        showMascot={mascotEnabled}
         actionLabel={currentToast.actionLabel}
         onAction={currentToast.onAction}
         onDismiss={dismissToast}
@@ -28,6 +40,14 @@ const FeedbackHost: React.FC = () => {
 };
 
 export const App: React.FC = () => {
+  useEffect(() => {
+    void useFeedbackStore.getState().loadPreferences();
+    if (__DEV__ && process.env.ENABLE_NATIVE_STORAGE_DIAGNOSTIC === 'true') {
+      const { runDevNativeSecureStorageHarness } = require('@/native/diagnostics/secureStorageHarness.dev');
+      void runDevNativeSecureStorageHarness();
+    }
+  }, []);
+
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>

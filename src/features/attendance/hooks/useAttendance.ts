@@ -11,15 +11,15 @@ export const useAttendanceSummaryQuery = (period: string = 'today') => {
   });
 };
 
-export const useInfiniteAttendanceRecordsQuery = (status?: string, limit: number = 20) => {
+export const useInfiniteAttendanceRecordsQuery = (status?: string, pageSize: number = 20) => {
   const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
   return useInfiniteQuery({
-    queryKey: queryKeys.attendanceRecords(activeWorkspaceId, { status, paginated: true, limit }),
+    queryKey: queryKeys.attendanceRecords(activeWorkspaceId, { status, paginated: true, pageSize }),
     queryFn: ({ pageParam }) =>
       attendanceRepository.getRecordsPage({
         status,
         cursor: pageParam as string | undefined,
-        limit,
+        pageSize,
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,

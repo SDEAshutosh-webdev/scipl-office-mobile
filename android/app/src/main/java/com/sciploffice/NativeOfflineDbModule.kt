@@ -18,8 +18,20 @@ class NativeOfflineDbModule(private val reactContext: ReactApplicationContext) :
 
   private class OfflineSqliteHelper(context: Context) :
     SQLiteOpenHelper(context, "scipl_office_offline.db", null, 1) {
+    override fun onConfigure(db: SQLiteDatabase) {
+      super.onConfigure(db)
+      db.setForeignKeyConstraintsEnabled(true)
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
       db.execSQL("PRAGMA foreign_keys = ON;")
+    }
+
+    override fun onOpen(db: SQLiteDatabase) {
+      super.onOpen(db)
+      if (!db.isReadOnly) {
+        db.execSQL("PRAGMA foreign_keys = ON;")
+      }
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -45,7 +57,7 @@ class NativeOfflineDbModule(private val reactContext: ReactApplicationContext) :
         ReadableType.Boolean -> if (params.getBoolean(idx)) 1L else 0L
         ReadableType.Number -> params.getDouble(idx)
         ReadableType.String -> params.getString(idx)
-        else -> params.getString(idx)
+        else -> throw IllegalArgumentException("Unsupported SQLite bind parameter type at index $idx")
       }
     }
   }
@@ -83,6 +95,10 @@ class NativeOfflineDbModule(private val reactContext: ReactApplicationContext) :
 
   @ReactMethod
   fun executeSql(sql: String, params: ReadableArray?, promise: Promise) {
+    if (sql.isBlank()) {
+      promise.reject("E_SQLITE_INVALID", "SQL statement must not be blank.")
+      return
+    }
     try {
       synchronized(dbLock) {
         val db = getDb()
@@ -94,6 +110,8 @@ class NativeOfflineDbModule(private val reactContext: ReactApplicationContext) :
         }
       }
       promise.resolve(true)
+    } catch (e: IllegalArgumentException) {
+      promise.reject("E_SQLITE_BIND", e.message ?: "SQLite bind error", e)
     } catch (e: Exception) {
       promise.reject("E_SQLITE_EXEC", e.message ?: "SQLite execute error", e)
     }
@@ -101,6 +119,10 @@ class NativeOfflineDbModule(private val reactContext: ReactApplicationContext) :
 
   @ReactMethod
   fun querySql(sql: String, params: ReadableArray?, promise: Promise) {
+    if (sql.isBlank()) {
+      promise.reject("E_SQLITE_INVALID", "SQL query must not be blank.")
+      return
+    }
     try {
       val rows = Arguments.createArray()
       synchronized(dbLock) {
@@ -126,8 +148,12 @@ class NativeOfflineDbModule(private val reactContext: ReactApplicationContext) :
         db.beginTransaction()
         try {
           for (i in 0 until statements.size()) {
-            val item = statements.getMap(i) ?: continue
-            val sql = item.getString("sql") ?: continue
+            val item = statements.getMap(i)
+              ?: throw IllegalArgumentException("Transaction statement at index $i is null.")
+            val sql = item.getString("sql")
+            if (sql.isNullOrBlank()) {
+              throw IllegalArgumentException("Transaction statement at index $i has blank SQL.")
+            }
             val params = if (item.hasKey("params")) item.getArray("params") else null
             val args = toBindArgs(params)
             if (args.isEmpty()) {
@@ -142,6 +168,8 @@ class NativeOfflineDbModule(private val reactContext: ReactApplicationContext) :
         }
       }
       promise.resolve(true)
+    } catch (e: IllegalArgumentException) {
+      promise.reject("E_SQLITE_BIND", e.message ?: "SQLite transaction bind error", e)
     } catch (e: Exception) {
       promise.reject("E_SQLITE_TX", e.message ?: "SQLite transaction error", e)
     }

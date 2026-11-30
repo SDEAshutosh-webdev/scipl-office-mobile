@@ -53,8 +53,9 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
   const addCommentMutation = useAddTaskCommentMutation(taskId);
 
   const handleAction = (actionCode: TaskActionCode) => {
+    if (!task) return;
     actionMutation.mutate(
-      { code: actionCode },
+      { req: { code: actionCode }, rowVersion: task.rowVersion },
       {
         onSuccess: () => {
           if (onActionComplete) {
@@ -168,7 +169,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
             </AppText>
             <AttachmentList
               attachments={mockFiles}
-              onDownload={(f) => console.log('Downloading file:', f.name)}
+              onDownload={() => undefined}
             />
           </View>
         </View>
@@ -187,7 +188,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
           </AppText>
           <AttachmentList
             attachments={mockFiles}
-            onDownload={(f) => console.log('Downloading file:', f.name)}
+            onDownload={() => undefined}
           />
         </View>
       )}

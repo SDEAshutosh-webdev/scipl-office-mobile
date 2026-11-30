@@ -60,7 +60,8 @@ describe('API Client & Mock Transport Integration', () => {
     // 2. Start -> InProgress
     const inProgressTask = await apiClient.post<TaskItem>(
       `/tasks/${task.id}/actions`,
-      { code: 'start' }
+      { code: 'start' },
+      { headers: { 'If-Match': task.rowVersion } }
     );
     expect(inProgressTask.status).toBe('InProgress');
     expect(inProgressTask.allowedActions).toContain('block');
@@ -69,7 +70,8 @@ describe('API Client & Mock Transport Integration', () => {
     // 3. Block -> Hold
     const holdTask = await apiClient.post<TaskItem>(
       `/tasks/${task.id}/actions`,
-      { code: 'block', reason: 'Waiting for material approval' }
+      { code: 'block', reason: 'Waiting for material approval' },
+      { headers: { 'If-Match': inProgressTask.rowVersion } }
     );
     expect(holdTask.status).toBe('Hold');
     expect(holdTask.allowedActions).toContain('resume');
@@ -77,28 +79,32 @@ describe('API Client & Mock Transport Integration', () => {
     // 4. Resume -> InProgress
     const resumedTask = await apiClient.post<TaskItem>(
       `/tasks/${task.id}/actions`,
-      { code: 'resume' }
+      { code: 'resume' },
+      { headers: { 'If-Match': holdTask.rowVersion } }
     );
     expect(resumedTask.status).toBe('InProgress');
 
     // 5. Submit -> InReview
     const inReviewTask = await apiClient.post<TaskItem>(
       `/tasks/${task.id}/actions`,
-      { code: 'submit' }
+      { code: 'submit' },
+      { headers: { 'If-Match': resumedTask.rowVersion } }
     );
     expect(inReviewTask.status).toBe('InReview');
 
     // 6. ApproveReview -> QA
     const qaTask = await apiClient.post<TaskItem>(
       `/tasks/${task.id}/actions`,
-      { code: 'approveReview' }
+      { code: 'approveReview' },
+      { headers: { 'If-Match': inReviewTask.rowVersion } }
     );
     expect(qaTask.status).toBe('QA');
 
     // 7. PassQA -> Closed
     const closedTask = await apiClient.post<TaskItem>(
       `/tasks/${task.id}/actions`,
-      { code: 'passQA' }
+      { code: 'passQA' },
+      { headers: { 'If-Match': qaTask.rowVersion } }
     );
     expect(closedTask.status).toBe('Closed');
     expect(closedTask.allowedActions).toContain('reopen');

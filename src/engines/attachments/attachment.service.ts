@@ -11,8 +11,13 @@ import {
 } from './attachment.types';
 import { attachmentAdapter } from '@/native/adapters/attachment.adapter';
 
-function getCurrentScope(): AttachmentOwnershipScope | null {
-  const { useSessionStore } = require('@/engines/session/session.service');
+interface AttachmentScopeWithGen extends AttachmentOwnershipScope {
+  sessionGen: number;
+  workspaceGen: number;
+}
+
+function getCurrentScope(): AttachmentScopeWithGen | null {
+  const { useSessionStore, sessionService } = require('@/engines/session/session.service');
   const s = useSessionStore.getState();
   if (!s.isAuthenticated || !s.user || !s.activeWorkspaceId || s.isLocked) {
     return null;
@@ -20,7 +25,20 @@ function getCurrentScope(): AttachmentOwnershipScope | null {
   return {
     accountId: s.user.userId,
     workspaceId: s.activeWorkspaceId,
+    sessionGen: sessionService.getSessionGeneration(),
+    workspaceGen: sessionService.getWorkspaceGeneration(),
   };
+}
+
+function isSameScope(expected: AttachmentScopeWithGen): boolean {
+  const current = getCurrentScope();
+  return Boolean(
+    current &&
+      current.accountId === expected.accountId &&
+      current.workspaceId === expected.workspaceId &&
+      current.sessionGen === expected.sessionGen &&
+      current.workspaceGen === expected.workspaceGen
+  );
 }
 
 function getPreviewInfo(mimeType: string): { previewKind: AttachmentPreviewKind; isPreviewable: boolean } {
@@ -167,15 +185,20 @@ class AttachmentService {
     }
     const gen = this.operationGeneration;
     await this.retryPendingDeletions();
+    if (!isSameScope(scope) || gen !== this.operationGeneration) {
+      throw new Error('Attachment operation cancelled due to session or workspace change.');
+    }
     const sessionId = `doc_${Date.now()}_${gen}`;
     const ownerScopeKey = `${scope.accountId}_${scope.workspaceId}`;
     const picked = await attachmentAdapter.pickDocument(sessionId, ownerScopeKey, ALLOWED_MIME_TYPES);
     if (picked.cancelled) {
       return null;
     }
-    if (gen !== this.operationGeneration) {
+    if (gen !== this.operationGeneration || !isSameScope(scope)) {
       if (picked.uri) {
-        await attachmentAdapter.deletePrivateFile(picked.uri).catch(() => undefined);
+        await attachmentAdapter.deletePrivateFile(picked.uri).catch(() => {
+          if (picked.uri) this.pendingFailedDeletions.add(picked.uri);
+        });
       }
       throw new Error('Attachment operation cancelled due to session or workspace change.');
     }
@@ -198,6 +221,8 @@ class AttachmentService {
     const id = `att_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const metadata: FileMetadata = {
       id,
+      localId: id,
+      uploadState: 'local_only',
       name: validation.sanitizedName,
       sizeBytes: picked.sizeBytes || 0,
       mimeType: picked.mimeType || 'application/octet-stream',
@@ -207,7 +232,7 @@ class AttachmentService {
       previewKind: preview.previewKind,
       isPreviewable: preview.isPreviewable,
       scanStatus: 'PendingScan',
-      ownership: scope,
+      ownership: { accountId: scope.accountId, workspaceId: scope.workspaceId },
     };
     this.cache.set(id, metadata);
     if (metadata.localUri) {
@@ -221,11 +246,18 @@ class AttachmentService {
     if (!scope) {
       throw new Error('Authenticated, unlocked session required to capture photos.');
     }
+    const gen = this.operationGeneration;
     const hasCam = await attachmentAdapter.isCameraAvailable();
+    if (!isSameScope(scope) || gen !== this.operationGeneration) {
+      throw new Error('Camera capture cancelled due to session or workspace change.');
+    }
     if (!hasCam) {
       throw new Error('Device camera hardware is unavailable.');
     }
     const perm = await attachmentAdapter.requestCameraPermission();
+    if (!isSameScope(scope) || gen !== this.operationGeneration) {
+      throw new Error('Camera capture cancelled due to session or workspace change.');
+    }
     if (perm !== 'granted') {
       throw new Error(
         perm === 'blocked'
@@ -234,17 +266,21 @@ class AttachmentService {
       );
     }
 
-    const gen = this.operationGeneration;
     await this.retryPendingDeletions();
+    if (!isSameScope(scope) || gen !== this.operationGeneration) {
+      throw new Error('Camera capture cancelled due to session or workspace change.');
+    }
     const sessionId = `cam_${Date.now()}_${gen}`;
     const ownerScopeKey = `${scope.accountId}_${scope.workspaceId}`;
     const captured = await attachmentAdapter.capturePhoto(sessionId, ownerScopeKey);
     if (captured.cancelled) {
       return null;
     }
-    if (gen !== this.operationGeneration) {
+    if (gen !== this.operationGeneration || !isSameScope(scope)) {
       if (captured.uri) {
-        await attachmentAdapter.deletePrivateFile(captured.uri).catch(() => undefined);
+        await attachmentAdapter.deletePrivateFile(captured.uri).catch(() => {
+          if (captured.uri) this.pendingFailedDeletions.add(captured.uri);
+        });
       }
       throw new Error('Camera capture cancelled due to session or workspace change.');
     }
@@ -267,6 +303,8 @@ class AttachmentService {
     const id = `att_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const metadata: FileMetadata = {
       id,
+      localId: id,
+      uploadState: 'local_only',
       name: validation.sanitizedName,
       sizeBytes: captured.sizeBytes || 0,
       mimeType: captured.mimeType || 'image/jpeg',
@@ -276,7 +314,7 @@ class AttachmentService {
       previewKind: 'image',
       isPreviewable: true,
       scanStatus: 'PendingScan',
-      ownership: scope,
+      ownership: { accountId: scope.accountId, workspaceId: scope.workspaceId },
     };
     this.cache.set(id, metadata);
     if (metadata.localUri) {
@@ -316,11 +354,16 @@ class AttachmentService {
       throw new Error(validation.reason);
     }
 
-    const scope = getCurrentScope() ?? undefined;
+    const scope = getCurrentScope();
+    const ownership = scope
+      ? { accountId: scope.accountId, workspaceId: scope.workspaceId }
+      : undefined;
     const id = file.id || `att_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const preview = getPreviewInfo(file.mimeType);
     const metadata: FileMetadata = {
       id,
+      localId: id,
+      uploadState: 'local_only',
       name: validation.sanitizedName,
       sizeBytes: file.sizeBytes,
       mimeType: file.mimeType,
@@ -330,7 +373,7 @@ class AttachmentService {
       previewKind: preview.previewKind,
       isPreviewable: preview.isPreviewable,
       scanStatus: 'PendingScan',
-      ownership: scope,
+      ownership,
     };
 
     const chunkSize = 1024 * 1024;
@@ -343,7 +386,7 @@ class AttachmentService {
       chunksUploaded: 0,
       progressPercentage: 0,
       status: 'pending',
-      ownership: scope,
+      ownership,
     };
 
     this.uploadSessions.set(session.sessionId, session);
@@ -363,20 +406,30 @@ class AttachmentService {
     if (!session) {
       throw new Error(`Upload session "${sessionId}" not found`);
     }
+    const scope = getCurrentScope();
+    if (!scope) {
+      throw new Error('Authenticated, unlocked session required to upload attachments.');
+    }
     const gen = this.operationGeneration;
     session.status = 'uploading';
+    session.file.uploadState = 'uploading';
     try {
       const result = await provider.uploadAttachment(session, (pct) => {
-        if (gen === this.operationGeneration) {
+        if (gen === this.operationGeneration && isSameScope(scope)) {
           session.progressPercentage = Math.max(0, Math.min(100, pct));
         }
       });
-      if (gen !== this.operationGeneration) {
+      if (gen !== this.operationGeneration || !isSameScope(scope)) {
         throw new Error('Upload cancelled due to session or workspace change.');
+      }
+      if (!result.serverAttachmentId) {
+        throw new Error('Upload provider did not return a server-issued attachment ID.');
       }
       session.status = 'completed';
       session.chunksUploaded = session.chunksTotal;
       session.progressPercentage = 100;
+      session.file.serverAttachmentId = result.serverAttachmentId;
+      session.file.uploadState = 'uploaded';
       session.file.scanStatus = result.scanStatus;
       session.file.remoteUrl = result.remoteUrl;
       session.file.uploadedAtUtc = result.uploadedAtUtc ?? new Date().toISOString();
@@ -384,6 +437,7 @@ class AttachmentService {
       return { ...session };
     } catch (err) {
       session.status = 'failed';
+      session.file.uploadState = 'failed';
       session.error = err instanceof Error ? err.message : 'Upload failed.';
       throw err;
     }
@@ -405,12 +459,25 @@ class AttachmentService {
     return cached.scanStatus;
   }
 
+  public getSubmittableServerAttachmentIds(attachments: FileMetadata[]): string[] {
+    const ids: string[] = [];
+    for (const att of attachments) {
+      if (att.uploadState !== 'uploaded' || !att.serverAttachmentId) {
+        throw new Error(`Attachment "${att.name}" has not been uploaded to the server.`);
+      }
+      ids.push(att.serverAttachmentId);
+    }
+    return ids;
+  }
+
   public getCachedAttachment(id: string): FileMetadata | undefined {
+    const scope = getCurrentScope();
+    if (!scope) {
+      return undefined;
+    }
     const item = this.cache.get(id);
     if (!item) return undefined;
-    const scope = getCurrentScope();
     if (
-      scope &&
       item.ownership &&
       (item.ownership.accountId !== scope.accountId ||
         item.ownership.workspaceId !== scope.workspaceId)
@@ -421,7 +488,20 @@ class AttachmentService {
   }
 
   public getUploadSession(sessionId: string): UploadSession | undefined {
-    return this.uploadSessions.get(sessionId);
+    const scope = getCurrentScope();
+    if (!scope) {
+      return undefined;
+    }
+    const sess = this.uploadSessions.get(sessionId);
+    if (!sess) return undefined;
+    if (
+      sess.ownership &&
+      (sess.ownership.accountId !== scope.accountId ||
+        sess.ownership.workspaceId !== scope.workspaceId)
+    ) {
+      return undefined;
+    }
+    return sess;
   }
 
   public async cleanupAbandonedFiles(): Promise<void> {
@@ -429,7 +509,7 @@ class AttachmentService {
     await attachmentAdapter.cleanupAbandonedFiles(this.getProtectedUris());
   }
 
-  public clear(): void {
+  public clear(options?: { skipCleanup?: boolean }): void {
     this.operationGeneration++;
     for (const [id, meta] of this.cache.entries()) {
       if (meta.localUri) {
@@ -443,7 +523,9 @@ class AttachmentService {
     }
     this.cache.clear();
     this.uploadSessions.clear();
-    void this.cleanupAbandonedFiles().catch(() => undefined);
+    if (!options?.skipCleanup) {
+      void this.cleanupAbandonedFiles().catch(() => undefined);
+    }
   }
 }
 

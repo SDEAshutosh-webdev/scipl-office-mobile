@@ -11,6 +11,10 @@ export class NotificationRepository {
     return apiClient.get<NotificationItem[]>('/notifications', { params });
   }
 
+  public async markAsRead(id: string): Promise<void> {
+    await apiClient.patch<void>(`/notifications/${id}/read`);
+  }
+
   public async markAllAsRead(): Promise<{ count: number }> {
     return apiClient.post<{ count: number }>('/notifications/read-all');
   }

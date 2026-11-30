@@ -1,0 +1,58 @@
+﻿
+feature:android.hardware.microphone
+>  32404  10176  com.google.android.inputmethod.latin
+  Global session refs:
+    session  cnt     pid    uid  name
+>   Input device: 0 (AUDIO_DEVICE_NONE)
+    Audio source: 0 (AUDIO_SOURCE_DEFAULT)
+    Timestamp stats: n=49949 disc=474 cold=339 nRdy=0 err=0 rate=0.999991 jitterMs(ave=5.65503e-05 std=569.39 
+min=-1.31958e+08 max=1.31958e+08) localSR(47999.9, 1.57473e-10) correctedJitterMs(ave=0.00011739 std=569.39 
+min=-1.31958e+08 max=1.31958e+08)
+> 		- flags: 00040288 (conn. mode: insert, insert pref: first, volume mgmt: requires indication, device indication: 
+requires updates, input mode: not set, output mode: not set, mode indication: required)
+  		- name: DAP
+  		- implementor: Dolby Laboratories
+> 		- Input configuration:
+  			Buffer     Frames  Smp rate Channels Format
+  			0xb40000744b47b000 01024   48000    00000003      5 (AUDIO_FORMAT_PCM_FLOAT)
+>   Input device: 0 (AUDIO_DEVICE_NONE)
+    Audio source: 0 (AUDIO_SOURCE_DEFAULT)
+    Timestamp stats: n=19910 disc=62 cold=0 nRdy=0 err=0 rate=0.999998 jitterMs(ave=0.000105064 std=0.0168166 
+min=-0.0459483 max=0.0487183) localSR(47999.9, 1.97039e-11) correctedJitterMs(ave=0.000109493 std=0.00856311 
+min=-0.0384873 max=0.036423)
+>   Input device: 0 (AUDIO_DEVICE_NONE)
+    Audio source: 0 (AUDIO_SOURCE_DEFAULT)
+    Timestamp stats: n=17786 disc=131 cold=66 nRdy=1 err=465 rate=1.0001 jitterMs(ave=3.63486e-05 std=0.0172751 
+min=-0.043923 max=10.6512) localSR(48000.5, 1.59751e-08) correctedJitterMs(ave=0.000152993 std=0.00892309 
+min=-0.0886793 max=2.34709)
+>   Input device: 0 (AUDIO_DEVICE_NONE)
+    Audio source: 0 (AUDIO_SOURCE_DEFAULT)
+    Timestamp stats: n=9241 disc=7 cold=0 nRdy=0 err=0 rate=0.999887 jitterMs(ave=8.04009e-05 std=0.0175608 
+min=-0.0475127 max=0.0435127) localSR(47992.9, 2.78469e-08) correctedJitterMs(ave=0.000112611 std=0.00852759 
+min=-0.0210897 max=0.0315897)
+>   Input device: 0 (AUDIO_DEVICE_NONE)
+    Audio source: 0 (AUDIO_SOURCE_DEFAULT)
+    Timestamp stats: n=1 disc=1 cold=0 nRdy=0 err=0 rate=nan jitterMs(unavail) localSR(nan, nan) 
+correctedJitterMs(unavail)
+> 18 setMicMute n=7 ave=2.42045 std=1.8605 min=0.81223 max=6.02554
+> 19 getMicMute n=15 ave=5.05614 std=13.5368 min=0.142998 max=52.504
+  21 setParameters n=1994 ave=6.38648 std=16.2029 min=0.07823 max=334.125
+  22 getParameters n=4 ave=11.8452 std=10.6351 min=1.28531 max=21.9631
+> 27 getInputBufferSize n=20 ave=17.7429 std=19.2115 min=4.1953 max=67.7439
+> 37 getInputFramesLost n=11056 ave=0.140824 std=0.19605 min=0.022846 max=8.09631
+  38 newAudioUniqueId n=1314 ave=0.0923839 std=0.159673 min=0.01623 max=4.137
+  39 acquireAudioSessionId n=1008 ave=0.126054 std=1.18442 min=0.022998 max=37.5692
+> getInputBufferSize n=20 ave=17.3731 std=18.6894 min=4.05538 max=64.7561
+  getMasterMute n=1 ave=0.726844 min=0.726844 max=0.726844
+  getMasterVolume n=1 ave=3.27261 min=3.27261 max=3.27261
+> getMicMute n=15 ave=4.67044 std=13.5964 min=0.116999 max=52.4482
+  getMmapPolicyInfos n=6 ave=0.714909 std=1.04868 min=0.164306 max=2.84031
+  getParameters n=96 ave=1.15482 std=2.70486 min=0.140614 max=18.8296
+> openInputStream n=67 ave=11.3165 std=7.7629 min=6.44646 max=57.7407
+  openOutputStream n=5 ave=5.80697 std=2.53816 min=3.61438 max=9.98592
+  releaseAudioPatch n=61 ave=1.50454 std=0.395446 min=0.811459 max=3.10677
+> setMicMute n=21 ave=0.768471 std=0.892061 min=0.199383 max=4.12177
+  setMode n=22 ave=6.54306 std=10.2996 min=0.49269 max=35.3935
+  setParameters n=4824 ave=2.43816 std=10.1141 min=0.084075 max=324.097
+
+

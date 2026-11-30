@@ -1,6 +1,7 @@
 import { appConfig } from '@/core/config';
 import { mockTransport } from '@/core/api/mockTransport';
 import { sessionService, useSessionStore } from '@/engines/session/session.service';
+import { appLockService } from '@/engines/app-lock/appLock.service';
 import { syncService, useSyncStore } from '@/engines/sync/sync.service';
 import { attachmentService } from '@/engines/attachments/attachment.service';
 import { voiceService } from '@/engines/voice/voice.service';
@@ -10,8 +11,18 @@ import { useFeedbackStore } from '@/engines/feedback/feedback.service';
 describe('QA Acceptance and Regression Matrix (acceptance-tests.md)', () => {
   const originalUseMock = appConfig.useMockApi;
 
-  beforeAll(() => {
+  beforeAll(async () => {
     appConfig.useMockApi = true;
+    await useSessionStore.getState().setUserSession(
+      {
+        userId: 'emp_1',
+        name: 'Ashok Rao',
+        phone: '+91 98220 12345',
+        accessToken: 'mock_jwt_token_md',
+        refreshToken: 'mock_refresh_token_md',
+      },
+      mockTransport.listWorkspaces()
+    );
   });
 
   afterAll(() => {
@@ -32,7 +43,7 @@ describe('QA Acceptance and Regression Matrix (acceptance-tests.md)', () => {
       await sessionService.lock();
       expect(useSessionStore.getState().isLocked).toBe(true);
 
-      await sessionService.unlock();
+      expect(await appLockService.unlockWithBiometrics()).toBe(true);
       expect(useSessionStore.getState().isLocked).toBe(false);
 
       await useSessionStore.getState().signOut();
@@ -140,18 +151,52 @@ describe('QA Acceptance and Regression Matrix (acceptance-tests.md)', () => {
     });
 
     it('TASK-03: Offline mutation outbox preserves idempotency key across retries', async () => {
-      const item = await syncService.enqueue(
-        '/tasks/tsk_101/actions',
-        { code: 'progress', progressPercentage: 75 },
-        '1'
+      const { offlineDbAdapter } = require('@/native/adapters/offlineDb.adapter');
+      const { offlineService } = require('@/engines/offline/offline.service');
+      offlineDbAdapter.setDriverForTesting({
+        executeSql: async () => undefined,
+        querySql: async () => [],
+        executeTransaction: async () => undefined,
+      });
+      offlineService.resetInitializationForTesting();
+      await useSessionStore.getState().setUserSession(
+        {
+          userId: 'emp_1',
+          name: 'Ashok Rao',
+          phone: '+919822012345',
+          accessToken: 'tok_task03',
+          refreshToken: 'rt_task03',
+        },
+        [
+          {
+            workspaceId: '1',
+            roleCode: 'MD',
+            roleLabel: 'MD',
+            scopeKind: 'Global',
+            permissionVersion: '1',
+            capabilities: ['tasks.read', 'tasks.assign'],
+            dashboardWidgets: [],
+          },
+        ]
       );
+      try {
+        const currentTask = mockTransport.getTask('tsk_101')!;
+        const item = await syncService.enqueue(
+          '/tasks/tsk_101/actions',
+          { code: 'progress', progressPercentage: 75 },
+          '1',
+          { 'If-Match': currentTask.rowVersion }
+        );
 
-      expect(item.idempotencyKey).toBeDefined();
-      expect(item.idempotencyKey).toMatch(/^idemp_/);
+        expect(item.idempotencyKey).toBeDefined();
+        expect(item.idempotencyKey).toMatch(/^idemp_/);
 
-      // Drain queue
-      await syncService.drainQueue();
-      expect(useSyncStore.getState().pendingCount).toBe(0);
+        // Drain queue
+        await syncService.drainQueue();
+        expect(useSyncStore.getState().pendingCount).toBe(0);
+      } finally {
+        offlineDbAdapter.setDriverForTesting(null);
+      }
     });
 
     it('TASK-05: Progress validation enforces 0-100% boundary', () => {
@@ -307,13 +352,28 @@ describe('QA Acceptance and Regression Matrix (acceptance-tests.md)', () => {
       expect(useFeedbackStore.getState().currentToast?.message).toContain('completed');
     });
 
-    it('NAT-04: Voice recording state machine obeys 120s limit and transition integrity', () => {
-      const session = voiceService.startRecording();
+    it('NAT-04: Voice recording state machine obeys 120s limit and transition integrity', async () => {
+      const { voiceAdapter } = require('@/native/adapters/voice.adapter');
+      jest.spyOn(voiceAdapter, 'isHardwareAvailable').mockResolvedValueOnce(true);
+      jest.spyOn(voiceAdapter, 'requestPermission').mockResolvedValueOnce('granted');
+      jest.spyOn(voiceAdapter, 'startRecording').mockResolvedValueOnce({
+        uri: 'file:///private/voice_notes/nat04.m4a',
+        mimeType: 'audio/mp4',
+      });
+      jest.spyOn(voiceAdapter, 'stopRecording').mockResolvedValueOnce({
+        uri: 'file:///private/voice_notes/nat04.m4a',
+        durationMs: 1100,
+        sizeBytes: 9000,
+        mimeType: 'audio/mp4',
+      });
+
+      const session = await voiceService.requestAndStartRecording();
       expect(session.state).toBe('recording');
 
-      const stopped = voiceService.stopRecording();
-      expect(stopped.state).toBe('stopped');
+      const stopped = await voiceService.stopRecordingAsync();
+      expect(stopped.state).toBe('recorded');
       expect(stopped.uri).toBeDefined();
+      await voiceService.cancelAndCleanupOnLifecycleBoundary();
     });
 
     it('Privacy & PII Scrubber: Sanitizes emails, Indian phone numbers, and bearer tokens', () => {

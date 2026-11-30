@@ -1,6 +1,7 @@
 import { offlineDbAdapter, SqlStatement } from '@/native/adapters/offlineDb.adapter';
 import { OFFLINE_MIGRATIONS } from './offline.migrations';
 import { attachmentService } from '@/engines/attachments/attachment.service';
+import { attachmentAdapter } from '@/native/adapters/attachment.adapter';
 
 export type OfflineOutboxStatus = 'Pending' | 'Syncing' | 'Failed' | 'Conflict' | 'DeadLetter';
 
@@ -30,16 +31,107 @@ export interface PersistedOutboxRecord {
   errorMessage?: string;
 }
 
-const SENSITIVE_TOKEN_KEYS = ['accessToken', 'refreshToken', 'otp', 'password', 'pin'];
+const SENSITIVE_KEY_TOKENS = [
+  'accesstoken',
+  'refreshtoken',
+  'idtoken',
+  'authtoken',
+  'token',
+  'authorization',
+  'proxyauthorization',
+  'cookie',
+  'setcookie',
+  'xapikey',
+  'apikey',
+  'secret',
+  'password',
+  'passcode',
+  'otp',
+  'pin',
+  'bearer',
+  'credential',
+  'privatekey',
+  'sessionkey',
+];
 
-function assertNoAuthTokensInPayload(payload: unknown): void {
-  if (!payload || typeof payload !== 'object') return;
-  const serialized = JSON.stringify(payload);
-  for (const key of SENSITIVE_TOKEN_KEYS) {
-    if (serialized.includes(`"${key}"`)) {
+const ALLOWLISTED_PERSISTED_HEADERS = new Set([
+  'idempotency-key',
+  'if-match',
+  'content-type',
+  'x-workspace-id',
+  'x-request-id',
+  'accept-language',
+]);
+
+function normalizeKeyForCredentialCheck(key: string): string {
+  return key.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function isSensitiveKeyName(key: string): boolean {
+  const norm = normalizeKeyForCredentialCheck(key);
+  return SENSITIVE_KEY_TOKENS.some((tok) => norm === tok || norm.endsWith(tok));
+}
+
+function isSensitiveStringValue(val: string): boolean {
+  const trimmed = val.trim();
+  if (/^(Bearer|Basic)\s+[A-Za-z0-9\-._~+/]+=*$/i.test(trimmed)) {
+    return true;
+  }
+  // JWT-shaped 3-part base64url string
+  if (/^eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$/.test(trimmed)) {
+    return true;
+  }
+  return false;
+}
+
+function inspectForCredentials(value: unknown, path: string, seen: WeakSet<object>): void {
+  if (value === null || value === undefined) return;
+  if (typeof value === 'string') {
+    if (isSensitiveStringValue(value)) {
+      throw new Error(`Security violation: refusing to persist credential-like value at "${path}" in offline SQLite storage.`);
+    }
+    return;
+  }
+  if (typeof value !== 'object') return;
+  if (seen.has(value)) return;
+  seen.add(value);
+
+  if (Array.isArray(value)) {
+    value.forEach((item, idx) => inspectForCredentials(item, `${path}[${idx}]`, seen));
+    return;
+  }
+
+  for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+    if (isSensitiveKeyName(key)) {
       throw new Error(`Security violation: refusing to persist "${key}" in offline SQLite storage.`);
     }
+    inspectForCredentials(nested, `${path}.${key}`, seen);
   }
+}
+
+export function assertNoAuthTokensInPayload(payload: unknown, headers?: Record<string, string>): void {
+  const seen = new WeakSet<object>();
+  inspectForCredentials(payload, 'payload', seen);
+  if (headers) {
+    inspectForCredentials(headers, 'headers', seen);
+  }
+}
+
+export function sanitizePersistedHeaders(
+  headers?: Record<string, string>
+): Record<string, string> | undefined {
+  if (!headers) return undefined;
+  const result: Record<string, string> = {};
+  for (const [key, val] of Object.entries(headers)) {
+    const lower = key.toLowerCase();
+    if (isSensitiveKeyName(key) || isSensitiveStringValue(String(val))) {
+      throw new Error(`Security violation: refusing to persist credential header "${key}" in offline SQLite storage.`);
+    }
+    if (ALLOWLISTED_PERSISTED_HEADERS.has(lower)) {
+      result[key] = String(val);
+    }
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
 }
 
 export function computeBackoffDelayMs(attempts: number): number {
@@ -65,7 +157,7 @@ class OfflineService {
 
     this.initPromise = (async () => {
       if (!offlineDbAdapter.isNativeAvailable()) {
-        return;
+        throw new Error('Native SQLite offline database is unavailable.');
       }
       await offlineDbAdapter.executeSql(
         `CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -104,7 +196,6 @@ class OfflineService {
 
   public async getAppliedMigrationVersions(): Promise<number[]> {
     await this.initialize();
-    if (!offlineDbAdapter.isNativeAvailable()) return [];
     const rows = await offlineDbAdapter.querySql<{ version: number }>(
       'SELECT version FROM schema_migrations ORDER BY version ASC;'
     );
@@ -112,52 +203,72 @@ class OfflineService {
   }
 
   public async saveDraft(draft: Omit<OfflineDraftRecord, 'updatedAtUtc'>): Promise<OfflineDraftRecord> {
+    if (!draft.accountId || !draft.workspaceId) {
+      throw new Error('Account and workspace scope are required to save an offline draft.');
+    }
     assertNoAuthTokensInPayload(draft.payload);
     await this.initialize();
+
     const record: OfflineDraftRecord = {
       ...draft,
       updatedAtUtc: new Date().toISOString(),
     };
     const ownerRef = `draft:${record.id}`;
+
+    // Query previous draft attachments so stale refs can be unmarked only after tx succeeds
+    const existingRows = await offlineDbAdapter.querySql<{ attachment_uris_json: string }>(
+      'SELECT attachment_uris_json FROM local_drafts WHERE id = ? AND account_id = ? AND workspace_id = ?;',
+      [record.id, record.accountId, record.workspaceId]
+    );
+    const previousUris: string[] =
+      existingRows.length > 0
+        ? (JSON.parse(String(existingRows[0].attachment_uris_json)) as string[])
+        : [];
+
+    const statements: SqlStatement[] = [
+      {
+        sql: `INSERT OR REPLACE INTO local_drafts
+          (id, account_id, workspace_id, kind, payload_json, attachment_uris_json, updated_at_utc)
+          VALUES (?, ?, ?, ?, ?, ?, ?);`,
+        params: [
+          record.id,
+          record.accountId,
+          record.workspaceId,
+          record.kind,
+          JSON.stringify(record.payload),
+          JSON.stringify(record.attachmentUris),
+          record.updatedAtUtc,
+        ],
+      },
+      {
+        sql: 'DELETE FROM offline_file_refs WHERE owner_ref = ?;',
+        params: [ownerRef],
+      },
+      ...record.attachmentUris.map((uri) => ({
+        sql: `INSERT OR REPLACE INTO offline_file_refs
+          (owner_ref, uri, account_id, workspace_id, created_at_utc)
+          VALUES (?, ?, ?, ?, ?);`,
+        params: [ownerRef, uri, record.accountId, record.workspaceId, record.updatedAtUtc],
+      })),
+    ];
+
+    // Commit SQLite transaction BEFORE mutating in-memory file references
+    await offlineDbAdapter.executeTransaction(statements);
+
+    for (const prevUri of previousUris) {
+      if (!record.attachmentUris.includes(prevUri)) {
+        attachmentService.unmarkFileReferenced(prevUri, ownerRef);
+      }
+    }
     for (const uri of record.attachmentUris) {
       attachmentService.markFileReferenced(uri, ownerRef);
     }
 
-    if (offlineDbAdapter.isNativeAvailable()) {
-      const statements: SqlStatement[] = [
-        {
-          sql: `INSERT OR REPLACE INTO local_drafts
-            (id, account_id, workspace_id, kind, payload_json, attachment_uris_json, updated_at_utc)
-            VALUES (?, ?, ?, ?, ?, ?, ?);`,
-          params: [
-            record.id,
-            record.accountId,
-            record.workspaceId,
-            record.kind,
-            JSON.stringify(record.payload),
-            JSON.stringify(record.attachmentUris),
-            record.updatedAtUtc,
-          ],
-        },
-        {
-          sql: 'DELETE FROM offline_file_refs WHERE owner_ref = ?;',
-          params: [ownerRef],
-        },
-        ...record.attachmentUris.map((uri) => ({
-          sql: `INSERT OR REPLACE INTO offline_file_refs
-            (owner_ref, uri, account_id, workspace_id, created_at_utc)
-            VALUES (?, ?, ?, ?, ?);`,
-          params: [ownerRef, uri, record.accountId, record.workspaceId, record.updatedAtUtc],
-        })),
-      ];
-      await offlineDbAdapter.executeTransaction(statements);
-    }
     return record;
   }
 
   public async listDrafts(accountId: string, workspaceId: string): Promise<OfflineDraftRecord[]> {
     await this.initialize();
-    if (!offlineDbAdapter.isNativeAvailable()) return [];
     const rows = await offlineDbAdapter.querySql<{
       id: string;
       account_id: string;
@@ -185,39 +296,39 @@ class OfflineService {
   public async deleteDraft(id: string, accountId: string, workspaceId: string): Promise<void> {
     await this.initialize();
     const ownerRef = `draft:${id}`;
-    if (offlineDbAdapter.isNativeAvailable()) {
-      const existing = await offlineDbAdapter.querySql<{ attachment_uris_json: string }>(
-        'SELECT attachment_uris_json FROM local_drafts WHERE id = ? AND account_id = ? AND workspace_id = ?;',
-        [id, accountId, workspaceId]
-      );
-      if (existing.length > 0) {
-        const uris = JSON.parse(String(existing[0].attachment_uris_json)) as string[];
-        for (const uri of uris) {
-          attachmentService.unmarkFileReferenced(uri, ownerRef);
-        }
+    const existing = await offlineDbAdapter.querySql<{ attachment_uris_json: string }>(
+      'SELECT attachment_uris_json FROM local_drafts WHERE id = ? AND account_id = ? AND workspace_id = ?;',
+      [id, accountId, workspaceId]
+    );
+
+    await offlineDbAdapter.executeTransaction([
+      {
+        sql: 'DELETE FROM local_drafts WHERE id = ? AND account_id = ? AND workspace_id = ?;',
+        params: [id, accountId, workspaceId],
+      },
+      {
+        sql: 'DELETE FROM offline_file_refs WHERE owner_ref = ? AND account_id = ? AND workspace_id = ?;',
+        params: [ownerRef, accountId, workspaceId],
+      },
+    ]);
+
+    if (existing.length > 0) {
+      const uris = JSON.parse(String(existing[0].attachment_uris_json)) as string[];
+      for (const uri of uris) {
+        attachmentService.unmarkFileReferenced(uri, ownerRef);
       }
-      await offlineDbAdapter.executeTransaction([
-        {
-          sql: 'DELETE FROM local_drafts WHERE id = ? AND account_id = ? AND workspace_id = ?;',
-          params: [id, accountId, workspaceId],
-        },
-        {
-          sql: 'DELETE FROM offline_file_refs WHERE owner_ref = ? AND account_id = ? AND workspace_id = ?;',
-          params: [ownerRef, accountId, workspaceId],
-        },
-      ]);
     }
   }
 
   public async persistOutboxItem(item: PersistedOutboxRecord): Promise<void> {
-    assertNoAuthTokensInPayload(item.payload);
-    await this.initialize();
-    const ownerRef = `outbox:${item.id}`;
-    for (const uri of item.attachmentUris) {
-      attachmentService.markFileReferenced(uri, ownerRef);
+    if (!item.accountId || !item.workspaceId) {
+      throw new Error('Account and workspace scope are required to persist outbox operations.');
     }
-    if (!offlineDbAdapter.isNativeAvailable()) return;
+    assertNoAuthTokensInPayload(item.payload, item.headers);
+    const safeHeaders = sanitizePersistedHeaders(item.headers);
+    await this.initialize();
 
+    const ownerRef = `outbox:${item.id}`;
     await offlineDbAdapter.executeTransaction([
       {
         sql: `INSERT OR REPLACE INTO outbox_operations
@@ -230,7 +341,7 @@ class OfflineService {
           item.workspaceId,
           item.endpoint,
           JSON.stringify(item.payload),
-          item.headers ? JSON.stringify(item.headers) : null,
+          safeHeaders ? JSON.stringify(safeHeaders) : null,
           JSON.stringify(item.attachmentUris),
           item.status,
           item.attempts,
@@ -246,6 +357,10 @@ class OfflineService {
         params: [ownerRef, uri, item.accountId, item.workspaceId, item.createdAtUtc],
       })),
     ]);
+
+    for (const uri of item.attachmentUris) {
+      attachmentService.markFileReferenced(uri, ownerRef);
+    }
   }
 
   public async updateOutboxStatus(
@@ -256,7 +371,6 @@ class OfflineService {
     errorMessage?: string
   ): Promise<void> {
     await this.initialize();
-    if (!offlineDbAdapter.isNativeAvailable()) return;
     await offlineDbAdapter.executeSql(
       `UPDATE outbox_operations
        SET status = ?, attempts = ?, next_retry_at_ms = ?, error_message = ?
@@ -268,22 +382,23 @@ class OfflineService {
   public async removeOutboxItem(id: string, attachmentUris: string[] = []): Promise<void> {
     await this.initialize();
     const ownerRef = `outbox:${id}`;
-    for (const uri of attachmentUris) {
-      attachmentService.unmarkFileReferenced(uri, ownerRef);
-    }
-    if (!offlineDbAdapter.isNativeAvailable()) return;
     await offlineDbAdapter.executeTransaction([
       { sql: 'DELETE FROM outbox_operations WHERE id = ?;', params: [id] },
       { sql: 'DELETE FROM offline_file_refs WHERE owner_ref = ?;', params: [ownerRef] },
     ]);
+    for (const uri of attachmentUris) {
+      attachmentService.unmarkFileReferenced(uri, ownerRef);
+    }
   }
 
   public async recoverScopeAfterRestart(
     accountId: string,
     workspaceId: string
   ): Promise<PersistedOutboxRecord[]> {
+    if (!accountId || !workspaceId) {
+      throw new Error('Account and workspace scope are required for offline recovery.');
+    }
     await this.initialize();
-    if (!offlineDbAdapter.isNativeAvailable()) return [];
 
     // Any operation interrupted mid-flight ('Syncing') on process termination is safely reset to 'Pending'
     await offlineDbAdapter.executeSql(
@@ -328,7 +443,15 @@ class OfflineService {
       errorMessage: r.error_message ? String(r.error_message) : undefined,
     }));
 
-    // Re-register file references so attachment cleanup never deletes files owned by recovered drafts/outbox
+    // Re-register durable file references BEFORE any abandoned-file cleanup runs
+    const allRefRows = await offlineDbAdapter.querySql<{ owner_ref: string; uri: string }>(
+      'SELECT owner_ref, uri FROM offline_file_refs WHERE account_id = ? AND workspace_id = ?;',
+      [accountId, workspaceId]
+    );
+    for (const ref of allRefRows) {
+      attachmentService.markFileReferenced(String(ref.uri), String(ref.owner_ref));
+    }
+
     for (const rec of records) {
       for (const uri of rec.attachmentUris) {
         attachmentService.markFileReferenced(uri, `outbox:${rec.id}`);
@@ -340,24 +463,78 @@ class OfflineService {
         attachmentService.markFileReferenced(uri, `draft:${d.id}`);
       }
     }
+
+    await this.retryPendingFileDeletions();
     return records;
   }
 
-  public async clearAccountData(accountId: string): Promise<void> {
-    await this.initialize();
+  public async retryPendingFileDeletions(): Promise<void> {
     if (!offlineDbAdapter.isNativeAvailable()) return;
+    await this.initialize();
+    const pending = await offlineDbAdapter.querySql<{ uri: string }>(
+      'SELECT uri FROM pending_file_deletions;'
+    );
+    for (const row of pending) {
+      const uri = String(row.uri);
+      if (attachmentService.isFileReferenced(uri)) {
+        continue;
+      }
+      try {
+        await attachmentAdapter.deletePrivateFile(uri);
+        await offlineDbAdapter.executeSql('DELETE FROM pending_file_deletions WHERE uri = ?;', [uri]);
+      } catch {
+        // Keep durable pending_file_deletions row for future retry
+      }
+    }
+  }
+
+  public async clearAccountData(accountId: string): Promise<void> {
+    if (!accountId) return;
+    await this.initialize();
+
     const refs = await offlineDbAdapter.querySql<{ owner_ref: string; uri: string }>(
       'SELECT owner_ref, uri FROM offline_file_refs WHERE account_id = ?;',
       [accountId]
     );
-    for (const ref of refs) {
-      attachmentService.unmarkFileReferenced(String(ref.uri), String(ref.owner_ref));
+    const draftRows = await offlineDbAdapter.querySql<{ attachment_uris_json: string }>(
+      'SELECT attachment_uris_json FROM local_drafts WHERE account_id = ?;',
+      [accountId]
+    );
+    const outboxRows = await offlineDbAdapter.querySql<{ attachment_uris_json: string }>(
+      'SELECT attachment_uris_json FROM outbox_operations WHERE account_id = ?;',
+      [accountId]
+    );
+
+    const urisToDelete = new Set<string>();
+    for (const ref of refs) urisToDelete.add(String(ref.uri));
+    for (const row of draftRows) {
+      const uris = JSON.parse(String(row.attachment_uris_json)) as string[];
+      uris.forEach((u) => urisToDelete.add(u));
     }
-    await offlineDbAdapter.executeTransaction([
+    for (const row of outboxRows) {
+      const uris = JSON.parse(String(row.attachment_uris_json)) as string[];
+      uris.forEach((u) => urisToDelete.add(u));
+    }
+
+    const nowUtc = new Date().toISOString();
+    const statements: SqlStatement[] = [
       { sql: 'DELETE FROM local_drafts WHERE account_id = ?;', params: [accountId] },
       { sql: 'DELETE FROM outbox_operations WHERE account_id = ?;', params: [accountId] },
       { sql: 'DELETE FROM offline_file_refs WHERE account_id = ?;', params: [accountId] },
-    ]);
+      ...Array.from(urisToDelete).map((uri) => ({
+        sql: 'INSERT OR REPLACE INTO pending_file_deletions (uri, account_id, created_at_utc) VALUES (?, ?, ?);',
+        params: [uri, accountId, nowUtc],
+      })),
+    ];
+
+    // Atomic SQLite deletion + durable cleanup registration
+    await offlineDbAdapter.executeTransaction(statements);
+
+    // Only after SQLite commit, unmark in-memory refs and attempt physical file deletion
+    for (const ref of refs) {
+      attachmentService.unmarkFileReferenced(String(ref.uri), String(ref.owner_ref));
+    }
+    await this.retryPendingFileDeletions();
   }
 
   public getMaxRetryAttempts(): number {

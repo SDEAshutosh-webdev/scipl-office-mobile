@@ -162,6 +162,10 @@ export const EmployeeDirectoryScreen: React.FC = () => {
           data={employees}
           keyExtractor={(item) => item.id}
           renderItem={renderEmployeeItem}
+          initialNumToRender={15}
+          maxToRenderPerBatch={12}
+          windowSize={7}
+          removeClippedSubviews
           contentContainerStyle={styles.listContent}
           onRefresh={refetch}
           refreshing={isLoading}

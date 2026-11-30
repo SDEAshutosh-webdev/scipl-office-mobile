@@ -42,8 +42,24 @@ export function resolveUseMockApi(
   return APPROVED_MOCK_ENABLE_VALUES.has(normalized);
 }
 
+const DEFAULT_API_BASE_URL = 'https://api.office.scipl.internal/api/v1';
+
+export function resolveApiBaseUrl(
+  envValue: string | undefined = readApiBaseUrlEnv(),
+  isDev: boolean = typeof __DEV__ !== 'undefined' && Boolean(__DEV__)
+): string {
+  const candidate = envValue?.trim();
+  if (!candidate) {
+    return DEFAULT_API_BASE_URL;
+  }
+  if (!isDev && !candidate.toLowerCase().startsWith('https://')) {
+    return DEFAULT_API_BASE_URL;
+  }
+  return candidate;
+}
+
 export const appConfig = {
-  apiBaseUrl: readApiBaseUrlEnv() || 'https://api.office.scipl.internal/api/v1',
+  apiBaseUrl: resolveApiBaseUrl(),
   useMockApi: resolveUseMockApi(),
   timeoutMs: 15000,
   appName: 'SCIPL Office',

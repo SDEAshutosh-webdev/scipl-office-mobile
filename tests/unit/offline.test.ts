@@ -203,10 +203,10 @@ describe('Phase 4 Checkpoint 3: Offline SQLite Engine', () => {
 
   it('runs versioned migrations idempotently and rejects storing auth tokens in SQLite', async () => {
     const versions = await offlineService.getAppliedMigrationVersions();
-    expect(versions).toEqual([1, 2]);
+    expect(versions).toEqual([1, 2, 3]);
     // Re-initialize does not duplicate migrations
     offlineService.resetInitializationForTesting();
-    expect(await offlineService.getAppliedMigrationVersions()).toEqual([1, 2]);
+    expect(await offlineService.getAppliedMigrationVersions()).toEqual([1, 2, 3]);
 
     await expect(
       offlineService.saveDraft({
@@ -274,5 +274,48 @@ describe('Phase 4 Checkpoint 3: Offline SQLite Engine', () => {
     expect(useSyncStore.getState().outbox).toHaveLength(1);
     expect(computeBackoffDelayMs(1)).toBe(2000);
     expect(computeBackoffDelayMs(3)).toBe(8000);
+  });
+
+  it('fails closed when SQLite is unavailable and rejects credential headers/alternate fields', async () => {
+    await expect(
+      offlineService.persistOutboxItem({
+        id: 'mut_bad_hdr',
+        idempotencyKey: 'idemp_bad_hdr',
+        accountId: 'emp_off_1',
+        workspaceId: '1',
+        endpoint: '/tasks',
+        payload: { title: 'Clean' },
+        headers: { Authorization: 'Bearer secret_tok' },
+        attachmentUris: [],
+        status: 'Pending',
+        attempts: 0,
+        nextRetryAtMs: 0,
+        createdAtUtc: new Date().toISOString(),
+      })
+    ).rejects.toThrow('Security violation');
+
+    await expect(
+      offlineService.saveDraft({
+        id: 'draft_nested_otp',
+        accountId: 'emp_off_1',
+        workspaceId: '1',
+        kind: 'task',
+        payload: { nested: { user_otp: '123456' } },
+        attachmentUris: [],
+      })
+    ).rejects.toThrow('Security violation');
+
+    offlineDbAdapter.setDriverForTesting(null);
+    offlineService.resetInitializationForTesting();
+    await expect(
+      offlineService.saveDraft({
+        id: 'draft_no_db',
+        accountId: 'emp_off_1',
+        workspaceId: '1',
+        kind: 'task',
+        payload: { title: 'Should Fail Closed' },
+        attachmentUris: [],
+      })
+    ).rejects.toThrow('Native SQLite offline database is unavailable');
   });
 });

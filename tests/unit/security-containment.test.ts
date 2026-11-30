@@ -54,35 +54,34 @@ describe('Security Containment & Fail-Closed Safeguards (Task 3)', () => {
     });
   });
 
-  describe('NativeBiometricAdapter Production Fail-Closed', () => {
-    it('refuses authentication and returns false for isAvailable when not in development', async () => {
-      const adapter = new NativeBiometricAdapter();
-
-      // Temporarily toggle global __DEV__ to false
-      const originalDev = (global as any).__DEV__;
-      try {
-        (global as any).__DEV__ = false;
-
-        const isAvailable = await adapter.isAvailable();
-        expect(isAvailable).toBe(false);
-
-        const biometryType = await adapter.getBiometryType();
-        expect(biometryType).toBe('None');
-
-        const result = await adapter.authenticate('Test authentication');
-        expect(result.success).toBe(false);
-        expect(result.error).toContain('not linked');
-      } finally {
-        (global as any).__DEV__ = originalDev;
-      }
+  describe('NativeBiometricAdapter Fail-Closed', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
     });
 
-    it('allows simulated verification in development flow', async () => {
-      const adapter = new NativeBiometricAdapter();
-      const isAvailable = await adapter.isAvailable();
-      expect(isAvailable).toBe(true);
+    it('fails closed when biometric hardware or enrollment is unavailable', async () => {
+      const Keychain = require('react-native-keychain');
+      jest.spyOn(Keychain, 'getSupportedBiometryType').mockResolvedValue(null);
 
-      const result = await adapter.authenticate('Dev test prompt');
+      const adapter = new NativeBiometricAdapter();
+      expect(await adapter.isAvailable()).toBe(false);
+      expect(await adapter.getBiometryType()).toBe('None');
+
+      const result = await adapter.authenticate('Test authentication');
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('unavailable');
+    });
+
+    it('invokes native Keychain biometric verification when hardware is available', async () => {
+      const Keychain = require('react-native-keychain');
+      jest.spyOn(Keychain, 'getSupportedBiometryType').mockResolvedValue(Keychain.BIOMETRY_TYPE.FINGERPRINT);
+
+      const adapter = new NativeBiometricAdapter();
+      await adapter.enrollBiometricGate();
+      expect(await adapter.isAvailable()).toBe(true);
+      expect(await adapter.getBiometryType()).toBe('Biometrics');
+
+      const result = await adapter.authenticate('Verify identity');
       expect(result.success).toBe(true);
     });
   });

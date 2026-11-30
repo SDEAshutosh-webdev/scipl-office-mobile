@@ -2,6 +2,7 @@ import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 import { appConfig } from '../config';
 import { AppError } from '../errors/AppError';
 import { mockTransport } from './mockTransport';
+import { derivePeriodPresetFromRange } from './periodParams';
 import { ProblemDetails } from '@/contracts/models';
 
 class ApiClient {
@@ -10,6 +11,7 @@ class ApiClient {
   private workspaceId: string = '1';
   private activeUserId: string | undefined = undefined;
   private workspaceAbortControllers: Map<string, Set<AbortController>> = new Map();
+  private unauthorizedHandler: (() => Promise<string | null>) | null = null;
 
   constructor() {
     this.instance = axios.create({
@@ -26,6 +28,10 @@ class ApiClient {
 
   public setToken(token: string | null) {
     this.token = token;
+  }
+
+  public setUnauthorizedHandler(handler: (() => Promise<string | null>) | null) {
+    this.unauthorizedHandler = handler;
   }
 
   public setActiveUserId(userId: string | undefined) {
@@ -97,7 +103,34 @@ class ApiClient {
 
     this.instance.interceptors.response.use(
       (response) => response,
-      (error) => {
+      async (error) => {
+        const originalRequest = error.config as (AxiosRequestConfig & { _retry?: boolean }) | undefined;
+        const status = error.response?.status;
+        const url = originalRequest?.url || '';
+
+        if (
+          status === 401 &&
+          originalRequest &&
+          !originalRequest._retry &&
+          !url.includes('/auth/refresh') &&
+          !url.includes('/auth/otp') &&
+          this.unauthorizedHandler
+        ) {
+          originalRequest._retry = true;
+          try {
+            const newToken = await this.unauthorizedHandler();
+            if (newToken) {
+              originalRequest.headers = {
+                ...(originalRequest.headers || {}),
+                Authorization: `Bearer ${newToken}`,
+              };
+              return this.instance.request(originalRequest);
+            }
+          } catch {
+            // Fall through to AppError rejection when refresh fails
+          }
+        }
+
         if (error.response?.data) {
           const problem: ProblemDetails = error.response.data;
           return Promise.reject(new AppError(problem));
@@ -105,7 +138,7 @@ class ApiClient {
         return Promise.reject(
           new AppError({
             title: 'Network or server error',
-            status: error.response?.status || 500,
+            status: status || 500,
             detail: error.message,
           })
         );
@@ -140,6 +173,53 @@ class ApiClient {
     }
   }
 
+  public async patch<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
+    const { signal, cleanup } = this.registerRequestController(config?.signal as AbortSignal | undefined);
+    try {
+      if (appConfig.useMockApi) {
+        return await this.handleMockPatch<T>(url, data, { ...config, signal });
+      }
+      const res: AxiosResponse<T> = await this.instance.patch(url, data, { ...config, signal });
+      return res.data;
+    } finally {
+      cleanup();
+    }
+  }
+
+  public async put<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
+    const { signal, cleanup } = this.registerRequestController(config?.signal as AbortSignal | undefined);
+    try {
+      if (appConfig.useMockApi) {
+        throw new AppError({
+          title: 'Not Found',
+          status: 404,
+          detail: `Mock handler not registered for PUT ${url}`,
+        });
+      }
+      const res: AxiosResponse<T> = await this.instance.put(url, data, { ...config, signal });
+      return res.data;
+    } finally {
+      cleanup();
+    }
+  }
+
+  public async delete<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
+    const { signal, cleanup } = this.registerRequestController(config?.signal as AbortSignal | undefined);
+    try {
+      if (appConfig.useMockApi) {
+        throw new AppError({
+          title: 'Not Found',
+          status: 404,
+          detail: `Mock handler not registered for DELETE ${url}`,
+        });
+      }
+      const res: AxiosResponse<T> = await this.instance.delete(url, { ...config, signal });
+      return res.data;
+    } finally {
+      cleanup();
+    }
+  }
+
   private async handleMockGet<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
     // Artificial latency for realism
     await new Promise((resolve) => setTimeout(resolve, 40));
@@ -153,7 +233,10 @@ class ApiClient {
     }
 
     if (url === '/dashboard/home') {
-      return mockTransport.getDashboardHome(config?.params?.period) as unknown as T;
+      const period =
+        config?.params?.period ||
+        derivePeriodPresetFromRange(config?.params?.from, config?.params?.to);
+      return mockTransport.getDashboardHome(period) as unknown as T;
     }
 
     if (url === '/tasks') {
@@ -161,7 +244,7 @@ class ApiClient {
       return mockTransport.paginate(
         filtered,
         config?.params?.cursor,
-        config?.params?.limit
+        config?.params?.pageSize ?? config?.params?.limit
       ) as unknown as T;
     }
 
@@ -170,7 +253,7 @@ class ApiClient {
       return mockTransport.paginate(
         mockTransport.getTimeline(parts[2]),
         config?.params?.cursor,
-        config?.params?.limit
+        config?.params?.pageSize ?? config?.params?.limit
       ) as unknown as T;
     }
 
@@ -179,7 +262,7 @@ class ApiClient {
       return mockTransport.paginate(
         mockTransport.getComments(parts[2]),
         config?.params?.cursor,
-        config?.params?.limit
+        config?.params?.pageSize ?? config?.params?.limit
       ) as unknown as T;
     }
 
@@ -202,7 +285,10 @@ class ApiClient {
 
     if (url.startsWith('/divisions/') && url.endsWith('/overview')) {
       const parts = url.split('/');
-      return mockTransport.getDivisionOverview(parts[2], config?.params?.period) as unknown as T;
+      const period =
+        config?.params?.period ||
+        derivePeriodPresetFromRange(config?.params?.from, config?.params?.to);
+      return mockTransport.getDivisionOverview(parts[2], period) as unknown as T;
     }
 
     if (url === '/teams') {
@@ -210,7 +296,7 @@ class ApiClient {
       return mockTransport.paginate(
         filtered,
         config?.params?.cursor,
-        config?.params?.limit
+        config?.params?.pageSize ?? config?.params?.limit
       ) as unknown as T;
     }
 
@@ -228,7 +314,7 @@ class ApiClient {
       return mockTransport.paginate(
         filtered,
         config?.params?.cursor,
-        config?.params?.limit
+        config?.params?.pageSize ?? config?.params?.limit
       ) as unknown as T;
     }
 
@@ -246,7 +332,7 @@ class ApiClient {
       return mockTransport.paginate(
         filtered,
         config?.params?.cursor,
-        config?.params?.limit
+        config?.params?.pageSize ?? config?.params?.limit
       ) as unknown as T;
     }
 
@@ -268,7 +354,7 @@ class ApiClient {
       return mockTransport.paginate(
         filtered,
         config?.params?.cursor,
-        config?.params?.limit
+        config?.params?.pageSize ?? config?.params?.limit
       ) as unknown as T;
     }
 
@@ -379,7 +465,20 @@ class ApiClient {
 
     if (url.startsWith('/tasks/') && url.endsWith('/actions')) {
       const parts = url.split('/');
-      return mockTransport.executeTaskAction(parts[2], data) as unknown as T;
+      const headers = config?.headers as Record<string, string> | undefined;
+      const ifMatch = headers?.['If-Match'] ?? headers?.['if-match'];
+      if (!ifMatch || !String(ifMatch).trim()) {
+        throw new AppError({
+          title: 'Precondition Required',
+          status: 428,
+          detail: 'If-Match header is required for task actions.',
+        });
+      }
+      const idempotencyKey = headers?.['Idempotency-Key'] ?? headers?.['idempotency-key'];
+      return mockTransport.executeTaskAction(parts[2], data, {
+        ifMatch: String(ifMatch).trim(),
+        idempotencyKey,
+      }) as unknown as T;
     }
 
     if (url.startsWith('/tasks/') && url.endsWith('/comments')) {
@@ -391,6 +490,29 @@ class ApiClient {
       title: 'Not Found',
       status: 404,
       detail: `Mock handler not registered for POST ${url}`,
+    });
+  }
+
+  private async handleMockPatch<T>(url: string, _data?: any, config?: AxiosRequestConfig): Promise<T> {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    if (config?.signal?.aborted) {
+      throw new AppError({
+        title: 'Request Cancelled',
+        status: 499,
+        detail: `Request to ${url} was aborted due to workspace or navigation change.`,
+      });
+    }
+
+    if (url.startsWith('/notifications/') && url.endsWith('/read')) {
+      const parts = url.split('/');
+      return mockTransport.markNotificationAsRead(parts[2]) as unknown as T;
+    }
+
+    throw new AppError({
+      title: 'Not Found',
+      status: 404,
+      detail: `Mock handler not registered for PATCH ${url}`,
     });
   }
 }

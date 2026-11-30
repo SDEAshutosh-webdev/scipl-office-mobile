@@ -29,10 +29,7 @@ export const ScreenLayout: React.FC<ScreenLayoutProps> = ({
       style={[styles.safeArea, { backgroundColor: theme.background }]}
       edges={['top', 'left', 'right']}
     >
-      <StatusBar
-        barStyle={isDark ? 'light-content' : 'dark-content'}
-        backgroundColor={theme.background}
-      />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       {header}
       {scrollable ? (
         <ScrollView

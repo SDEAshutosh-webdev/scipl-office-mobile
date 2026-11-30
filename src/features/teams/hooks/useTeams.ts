@@ -12,15 +12,15 @@ export const useTeamsQuery = (filters?: TeamFilters) => {
   });
 };
 
-export const useInfiniteTeamsQuery = (filters?: TeamFilters, limit: number = 20) => {
+export const useInfiniteTeamsQuery = (filters?: TeamFilters, pageSize: number = 20) => {
   const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
   return useInfiniteQuery({
-    queryKey: queryKeys.teamList(activeWorkspaceId, { ...filters, paginated: true, limit }),
+    queryKey: queryKeys.teamList(activeWorkspaceId, { ...filters, paginated: true, pageSize }),
     queryFn: ({ pageParam }) =>
       teamRepository.getTeamsPage({
         ...filters,
         cursor: pageParam as string | undefined,
-        limit,
+        pageSize,
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,

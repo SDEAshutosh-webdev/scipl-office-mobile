@@ -93,4 +93,42 @@ describe('Architecture Boundary Enforcement', () => {
     }
     expect(violations).toEqual([]);
   });
+
+  it('forbids direct NativeModules imports outside src/native/', () => {
+    const srcDir = path.resolve(__dirname, '../../src');
+    const allSrcFiles = collectFiles(srcDir, (p) => /\.(ts|tsx)$/.test(p));
+    const nativePrefix = path.normalize('src/native/');
+    const violations: string[] = [];
+    for (const file of allSrcFiles) {
+      const rel = path.normalize(path.relative(process.cwd(), file));
+      if (rel.startsWith(nativePrefix)) continue;
+      const content = fs.readFileSync(file, 'utf8');
+      if (/\bNativeModules\b/.test(content)) {
+        violations.push(rel);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it('enforces production Android cleartext disabled, backup disabled, and native app-switcher privacy', () => {
+    const mainManifest = fs.readFileSync(
+      path.resolve(__dirname, '../../android/app/src/main/AndroidManifest.xml'),
+      'utf8'
+    );
+    expect(mainManifest).toContain('android:usesCleartextTraffic="false"');
+    expect(mainManifest).toContain('android:allowBackup="false"');
+
+    const mainActivity = fs.readFileSync(
+      path.resolve(__dirname, '../../android/app/src/main/java/com/sciploffice/MainActivity.kt'),
+      'utf8'
+    );
+    expect(mainActivity).toContain('FLAG_SECURE');
+
+    const appDelegate = fs.readFileSync(
+      path.resolve(__dirname, '../../ios/SCIPLOffice/AppDelegate.mm'),
+      'utf8'
+    );
+    expect(appDelegate).toContain('applicationWillResignActive');
+    expect(appDelegate).toContain('privacyShieldView');
+  });
 });

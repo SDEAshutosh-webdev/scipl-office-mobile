@@ -168,12 +168,22 @@ describe('Phase 4 Checkpoint 2: Attachment Engine', () => {
     const provider: IAttachmentUploadProvider = {
       uploadAttachment: jest.fn(async (_s, onProgress) => {
         onProgress?.(100);
-        return { remoteUrl: 'https://api.example.test/files/1', scanStatus: 'Ready' as const };
+        return {
+          serverAttachmentId: 'srv_att_2',
+          remoteUrl: 'https://api.example.test/files/1',
+          scanStatus: 'Ready' as const,
+        };
       }),
     };
     const done = await attachmentService.executeUploadWithProvider(session.sessionId, provider);
     expect(done.status).toBe('completed');
+    expect(done.file.serverAttachmentId).toBe('srv_att_2');
     expect(done.file.remoteUrl).toBe('https://api.example.test/files/1');
+
+    // App lock rejects cached attachment access
+    await useSessionStore.getState().lockApp();
+    expect(attachmentService.getCachedAttachment(doc!.id)).toBeUndefined();
+    useSessionStore.setState({ isLocked: false });
 
     // Workspace switch clears attachment cache
     await useSessionStore.getState().selectWorkspace('ws_b');

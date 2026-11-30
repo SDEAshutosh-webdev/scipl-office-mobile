@@ -1,0 +1,367 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 54;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		13B07FBC1A68108700A75B9A /* AppDelegate.mm in Sources */ = {isa = PBXBuildFile; fileRef = 13B07FB01A68108700A75B9A /* AppDelegate.mm */; };
+		13B07FC11A68108700A75B9A /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = 13B07FB71A68108700A75B9A /* main.m */; };
+		A10000010000000000000001 /* NativeAttachment.m in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000001 /* NativeAttachment.m */; };
+		A10000010000000000000002 /* NativeFeedbackAudio.m in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000002 /* NativeFeedbackAudio.m */; };
+		A10000010000000000000003 /* NativeFeedbackHaptic.m in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000003 /* NativeFeedbackHaptic.m */; };
+		A10000010000000000000004 /* NativeNotification.m in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000004 /* NativeNotification.m */; };
+		A10000010000000000000005 /* NativeOfflineDb.m in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000005 /* NativeOfflineDb.m */; };
+		A10000010000000000000006 /* NativeVoice.m in Sources */ = {isa = PBXBuildFile; fileRef = A10000020000000000000006 /* NativeVoice.m */; };
+		A10000030000000000000001 /* sound_assign.wav in Resources */ = {isa = PBXBuildFile; fileRef = A10000040000000000000001 /* sound_assign.wav */; };
+		A10000030000000000000002 /* sound_complete.wav in Resources */ = {isa = PBXBuildFile; fileRef = A10000040000000000000002 /* sound_complete.wav */; };
+		A10000030000000000000003 /* sound_error.wav in Resources */ = {isa = PBXBuildFile; fileRef = A10000040000000000000003 /* sound_error.wav */; };
+		A10000030000000000000004 /* sound_tap.wav in Resources */ = {isa = PBXBuildFile; fileRef = A10000040000000000000004 /* sound_tap.wav */; };
+		A10000030000000000000005 /* sound_warning.wav in Resources */ = {isa = PBXBuildFile; fileRef = A10000040000000000000005 /* sound_warning.wav */; };
+		A10000050000000000000001 /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000060000000000000001 /* libsqlite3.tbd */; };
+		A10000050000000000000002 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000060000000000000002 /* AVFoundation.framework */; };
+		A10000050000000000000003 /* UserNotifications.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000060000000000000003 /* UserNotifications.framework */; };
+		A10000050000000000000004 /* LocalAuthentication.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000060000000000000004 /* LocalAuthentication.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		13B07F961A680F5B00A75B9A /* SCIPLOffice.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SCIPLOffice.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		13B07FAF1A68108700A75B9A /* AppDelegate.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = AppDelegate.h; path = SCIPLOffice/AppDelegate.h; sourceTree = "<group>"; };
+		13B07FB01A68108700A75B9A /* AppDelegate.mm */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.objcpp; name = AppDelegate.mm; path = SCIPLOffice/AppDelegate.mm; sourceTree = "<group>"; };
+		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = SCIPLOffice/Info.plist; sourceTree = "<group>"; };
+		13B07FB71A68108700A75B9A /* main.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = main.m; path = SCIPLOffice/main.m; sourceTree = "<group>"; };
+		A10000020000000000000001 /* NativeAttachment.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = NativeAttachment.m; path = SCIPLOffice/NativeAttachment.m; sourceTree = "<group>"; };
+		A10000020000000000000002 /* NativeFeedbackAudio.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = NativeFeedbackAudio.m; path = SCIPLOffice/NativeFeedbackAudio.m; sourceTree = "<group>"; };
+		A10000020000000000000003 /* NativeFeedbackHaptic.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = NativeFeedbackHaptic.m; path = SCIPLOffice/NativeFeedbackHaptic.m; sourceTree = "<group>"; };
+		A10000020000000000000004 /* NativeNotification.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = NativeNotification.m; path = SCIPLOffice/NativeNotification.m; sourceTree = "<group>"; };
+		A10000020000000000000005 /* NativeOfflineDb.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = NativeOfflineDb.m; path = SCIPLOffice/NativeOfflineDb.m; sourceTree = "<group>"; };
+		A10000020000000000000006 /* NativeVoice.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = NativeVoice.m; path = SCIPLOffice/NativeVoice.m; sourceTree = "<group>"; };
+		A10000020000000000000011 /* NativeAttachment.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NativeAttachment.h; path = SCIPLOffice/NativeAttachment.h; sourceTree = "<group>"; };
+		A10000020000000000000012 /* NativeFeedbackAudio.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NativeFeedbackAudio.h; path = SCIPLOffice/NativeFeedbackAudio.h; sourceTree = "<group>"; };
+		A10000020000000000000013 /* NativeFeedbackHaptic.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NativeFeedbackHaptic.h; path = SCIPLOffice/NativeFeedbackHaptic.h; sourceTree = "<group>"; };
+		A10000020000000000000014 /* NativeNotification.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NativeNotification.h; path = SCIPLOffice/NativeNotification.h; sourceTree = "<group>"; };
+		A10000020000000000000015 /* NativeOfflineDb.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NativeOfflineDb.h; path = SCIPLOffice/NativeOfflineDb.h; sourceTree = "<group>"; };
+		A10000020000000000000016 /* NativeVoice.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = NativeVoice.h; path = SCIPLOffice/NativeVoice.h; sourceTree = "<group>"; };
+		A10000040000000000000001 /* sound_assign.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = sound_assign.wav; path = SCIPLOffice/Sounds/sound_assign.wav; sourceTree = "<group>"; };
+		A10000040000000000000002 /* sound_complete.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = sound_complete.wav; path = SCIPLOffice/Sounds/sound_complete.wav; sourceTree = "<group>"; };
+		A10000040000000000000003 /* sound_error.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = sound_error.wav; path = SCIPLOffice/Sounds/sound_error.wav; sourceTree = "<group>"; };
+		A10000040000000000000004 /* sound_tap.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = sound_tap.wav; path = SCIPLOffice/Sounds/sound_tap.wav; sourceTree = "<group>"; };
+		A10000040000000000000005 /* sound_warning.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = sound_warning.wav; path = SCIPLOffice/Sounds/sound_warning.wav; sourceTree = "<group>"; };
+		A10000060000000000000001 /* libsqlite3.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libsqlite3.tbd; path = usr/lib/libsqlite3.tbd; sourceTree = SDKROOT; };
+		A10000060000000000000002 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		A10000060000000000000003 /* UserNotifications.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UserNotifications.framework; path = System/Library/Frameworks/UserNotifications.framework; sourceTree = SDKROOT; };
+		A10000060000000000000004 /* LocalAuthentication.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = LocalAuthentication.framework; path = System/Library/Frameworks/LocalAuthentication.framework; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		13B07F8C1A680F5B00A75B9A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000050000000000000001 /* libsqlite3.tbd in Frameworks */,
+				A10000050000000000000002 /* AVFoundation.framework in Frameworks */,
+				A10000050000000000000003 /* UserNotifications.framework in Frameworks */,
+				A10000050000000000000004 /* LocalAuthentication.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		13B07FAE1A68108700A75B9A /* SCIPLOffice */ = {
+			isa = PBXGroup;
+			children = (
+				13B07FAF1A68108700A75B9A /* AppDelegate.h */,
+				13B07FB01A68108700A75B9A /* AppDelegate.mm */,
+				13B07FB61A68108700A75B9A /* Info.plist */,
+				13B07FB71A68108700A75B9A /* main.m */,
+				A10000020000000000000011 /* NativeAttachment.h */,
+				A10000020000000000000001 /* NativeAttachment.m */,
+				A10000020000000000000012 /* NativeFeedbackAudio.h */,
+				A10000020000000000000002 /* NativeFeedbackAudio.m */,
+				A10000020000000000000013 /* NativeFeedbackHaptic.h */,
+				A10000020000000000000003 /* NativeFeedbackHaptic.m */,
+				A10000020000000000000014 /* NativeNotification.h */,
+				A10000020000000000000004 /* NativeNotification.m */,
+				A10000020000000000000015 /* NativeOfflineDb.h */,
+				A10000020000000000000005 /* NativeOfflineDb.m */,
+				A10000020000000000000016 /* NativeVoice.h */,
+				A10000020000000000000006 /* NativeVoice.m */,
+				A10000070000000000000001 /* Sounds */,
+			);
+			name = SCIPLOffice;
+			sourceTree = "<group>";
+		};
+		A10000070000000000000001 /* Sounds */ = {
+			isa = PBXGroup;
+			children = (
+				A10000040000000000000001 /* sound_assign.wav */,
+				A10000040000000000000002 /* sound_complete.wav */,
+				A10000040000000000000003 /* sound_error.wav */,
+				A10000040000000000000004 /* sound_tap.wav */,
+				A10000040000000000000005 /* sound_warning.wav */,
+			);
+			name = Sounds;
+			sourceTree = "<group>";
+		};
+		83CBB9F61A601CBA00E9B192 = {
+			isa = PBXGroup;
+			children = (
+				13B07FAE1A68108700A75B9A /* SCIPLOffice */,
+				83CBBA001A601CBA00E9B192 /* Products */,
+				A10000080000000000000001 /* Frameworks */,
+			);
+			indentWidth = 2;
+			sourceTree = "<group>";
+			tabWidth = 2;
+		};
+		83CBBA001A601CBA00E9B192 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				13B07F961A680F5B00A75B9A /* SCIPLOffice.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A10000080000000000000001 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				A10000060000000000000001 /* libsqlite3.tbd */,
+				A10000060000000000000002 /* AVFoundation.framework */,
+				A10000060000000000000003 /* UserNotifications.framework */,
+				A10000060000000000000004 /* LocalAuthentication.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		13B07F861A680F5B00A75B9A /* SCIPLOffice */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 13B07F931A680F5B00A75B9A /* Build configuration list for PBXNativeTarget "SCIPLOffice" */;
+			buildPhases = (
+				FD10A7F022414F080027D42C /* Start Packager */,
+				13B07F871A680F5B00A75B9A /* Sources */,
+				13B07F8C1A680F5B00A75B9A /* Frameworks */,
+				13B07F8E1A680F5B00A75B9A /* Resources */,
+				00DD1BFF1BD5951E006B06BC /* Bundle React Native code and images */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SCIPLOffice;
+			productName = SCIPLOffice;
+			productReference = 13B07F961A680F5B00A75B9A /* SCIPLOffice.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		83CBB9F71A601CBA00E9B192 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 1540;
+				TargetAttributes = {
+					13B07F861A680F5B00A75B9A = {
+						LastSwiftMigration = 1120;
+					};
+				};
+			};
+			buildConfigurationList = 83CBB9FA1A601CBA00E9B192 /* Build configuration list for PBXProject "SCIPLOffice" */;
+			compatibilityVersion = "Xcode 12.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 83CBB9F61A601CBA00E9B192;
+			productRefGroup = 83CBBA001A601CBA00E9B192 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				13B07F861A680F5B00A75B9A /* SCIPLOffice */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		13B07F8E1A680F5B00A75B9A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000030000000000000001 /* sound_assign.wav in Resources */,
+				A10000030000000000000002 /* sound_complete.wav in Resources */,
+				A10000030000000000000003 /* sound_error.wav in Resources */,
+				A10000030000000000000004 /* sound_tap.wav in Resources */,
+				A10000030000000000000005 /* sound_warning.wav in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		00DD1BFF1BD5951E006B06BC /* Bundle React Native code and images */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle React Native code and images";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\n\nWITH_ENVIRONMENT=\"$REACT_NATIVE_PATH/scripts/xcode/with-environment.sh\"\nREACT_NATIVE_XCODE=\"$REACT_NATIVE_PATH/scripts/react-native-xcode.sh\"\n\n/bin/sh -c \"$WITH_ENVIRONMENT $REACT_NATIVE_XCODE\"\n";
+		};
+		FD10A7F022414F080027D42C /* Start Packager */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Start Packager";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "export RCT_METRO_PORT=\"${RCT_METRO_PORT:=8081}\"\necho \"export RCT_METRO_PORT=${RCT_METRO_PORT}\" > \"${SRCROOT}/../node_modules/react-native/scripts/.packager.env\"\nif [ -z \"${RCT_NO_LAUNCH_PACKAGER+xxx}\" ] ; then\n  if nc -w 5 -z localhost ${RCT_METRO_PORT} ; then\n    if ! curl -s \"http://localhost:${RCT_METRO_PORT}/status\" | grep -q \"packager-status:running\" ; then\n      echo \"Port ${RCT_METRO_PORT} already in use, packager is either not running or not running correctly\"\n      exit 2\n    fi\n  else\n    open \"$SRCROOT/../node_modules/react-native/scripts/launchPackager.command\" || echo \"Can't start packager automatically\"\n  fi\nfi\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		13B07F871A680F5B00A75B9A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				13B07FBC1A68108700A75B9A /* AppDelegate.mm in Sources */,
+				13B07FC11A68108700A75B9A /* main.m in Sources */,
+				A10000010000000000000001 /* NativeAttachment.m in Sources */,
+				A10000010000000000000002 /* NativeFeedbackAudio.m in Sources */,
+				A10000010000000000000003 /* NativeFeedbackHaptic.m in Sources */,
+				A10000010000000000000004 /* NativeNotification.m in Sources */,
+				A10000010000000000000005 /* NativeOfflineDb.m in Sources */,
+				A10000010000000000000006 /* NativeVoice.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		13B07F941A680F5B00A75B9A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_MODULES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_BITCODE = NO;
+				INFOPLIST_FILE = SCIPLOffice/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+					"-lc++",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.sciploffice;
+				PRODUCT_NAME = SCIPLOffice;
+				SWIFT_VERSION = 5.0;
+				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Debug;
+		};
+		13B07F951A680F5B00A75B9A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_MODULES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = SCIPLOffice/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+					"-lc++",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.sciploffice;
+				PRODUCT_NAME = SCIPLOffice;
+				SWIFT_VERSION = 5.0;
+				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Release;
+		};
+		83CBBA201A601CBA00E9B192 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++20";
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				MTL_ENABLE_DEBUG_INFO = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+			};
+			name = Debug;
+		};
+		83CBBA211A601CBA00E9B192 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++20";
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				SDKROOT = iphoneos;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		13B07F931A680F5B00A75B9A /* Build configuration list for PBXNativeTarget "SCIPLOffice" */ = {
+			isa = XCBuildConfigurationList;
+			buildConfigurations = (
+				13B07F941A680F5B00A75B9A /* Debug */,
+				13B07F951A680F5B00A75B9A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		83CBB9FA1A601CBA00E9B192 /* Build configuration list for PBXProject "SCIPLOffice" */ = {
+			isa = XCBuildConfigurationList;
+			buildConfigurations = (
+				83CBBA201A601CBA00E9B192 /* Debug */,
+				83CBBA211A601CBA00E9B192 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 83CBB9F71A601CBA00E9B192 /* Project object */;
+}

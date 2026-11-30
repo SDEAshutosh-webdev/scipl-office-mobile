@@ -12,6 +12,7 @@ import { useSyncStore } from '../sync/sync.service';
 import { useFeedbackStore } from '../feedback/feedback.service';
 import { voiceService } from '../voice/voice.service';
 import { offlineService } from '../offline/offline.service';
+import { offlineDbAdapter } from '@/native/adapters/offlineDb.adapter';
 
 export interface UserSession {
   userId: string;
@@ -170,469 +171,512 @@ export const useSessionStore = create<SessionState>((set, get) => {
   };
 
   return {
-  isAuthenticated: appConfig.useMockApi,
-  hasRestoredCredentials: appConfig.useMockApi,
-  isLocked: false,
-  appLockEnabled: true,
-  lockInstanceId: 0,
-  isRestoring: false,
-  activeWorkspaceId: '1',
-  user: appConfig.useMockApi
-    ? {
+    isAuthenticated: appConfig.useMockApi,
+    hasRestoredCredentials: appConfig.useMockApi,
+    isLocked: false,
+    appLockEnabled: true,
+    lockInstanceId: 0,
+    isRestoring: false,
+    activeWorkspaceId: '1',
+    user: appConfig.useMockApi
+      ? {
         userId: 'emp_1',
         name: 'Ashok Rao',
         phone: '+91 98220 12345',
         accessToken: 'mock_jwt_token_md',
         refreshToken: 'mock_refresh_token_md',
       }
-    : null,
-  workspaces: appConfig.useMockApi ? DEFAULT_WORKSPACES : [],
-  capabilities: appConfig.useMockApi ? DEFAULT_WORKSPACES[0].capabilities : [],
-  lastSignOutPersistenceError: null,
+      : null,
+    workspaces: appConfig.useMockApi ? DEFAULT_WORKSPACES : [],
+    capabilities: appConfig.useMockApi ? DEFAULT_WORKSPACES[0].capabilities : [],
+    lastSignOutPersistenceError: null,
 
-  setUserSession: async (session, workspaces) => {
-    if (
-      !appConfig.useMockApi &&
-      (isSyntheticMockToken(session.accessToken) || isSyntheticMockToken(session.refreshToken))
-    ) {
-      throw new Error('Synthetic mock credentials are rejected in real/release mode.');
-    }
-    const gen = ++sessionGeneration;
-    workspaceGeneration++;
-    refreshPromise = null;
+    setUserSession: async (session, workspaces) => {
+      if (
+        !appConfig.useMockApi &&
+        (isSyntheticMockToken(session.accessToken) || isSyntheticMockToken(session.refreshToken))
+      ) {
+        throw new Error('Synthetic mock credentials are rejected in real/release mode.');
+      }
+      const gen = ++sessionGeneration;
+      workspaceGeneration++;
+      refreshPromise = null;
 
-    // Immediately invalidate any previous account's credentials, requests, protected cache, and state
-    // (critical when two accounts share the same workspaceId or when replacement persistence fails).
-    const stillCurrent = await invalidateSessionImmediate(gen, {
-      hasRestoredCredentials: false,
-      resetLastSignOutError: true,
-    });
-    if (!stillCurrent) {
-      return;
-    }
+      // Immediately invalidate any previous account's credentials, requests, protected cache, and state
+      // (critical when two accounts share the same workspaceId or when replacement persistence fails).
+      const stillCurrent = await invalidateSessionImmediate(gen, {
+        hasRestoredCredentials: false,
+        resetLastSignOutError: true,
+      });
+      if (!stillCurrent) {
+        return;
+      }
 
-    const activeWs = workspaces[0];
-    const activeWorkspaceId = activeWs ? activeWs.workspaceId : '1';
+      const activeWs = workspaces[0];
+      const activeWorkspaceId = activeWs ? activeWs.workspaceId : '1';
 
-    await enqueuePersistence(async () => {
+      await enqueuePersistence(async () => {
+        if (gen !== sessionGeneration) {
+          return;
+        }
+        // Persist an invalidation marker BEFORE destructive account replacement,
+        // then clear old credentials, write the new session, and remove the marker only on success.
+        await secureStorage.markLoggedOut();
+        await secureStorage.clearCredentials();
+        await secureStorage.saveTokens(session.accessToken, session.refreshToken);
+        await secureStorage.saveSessionData({
+          user: session,
+          workspaces,
+          activeWorkspaceId,
+        });
+        await secureStorage.clearLogoutMarker();
+      });
+
       if (gen !== sessionGeneration) {
         return;
       }
-      // Persist an invalidation marker BEFORE destructive account replacement,
-      // then clear old credentials, write the new session, and remove the marker only on success.
-      await secureStorage.markLoggedOut();
-      await secureStorage.clearCredentials();
-      await secureStorage.saveTokens(session.accessToken, session.refreshToken);
-      await secureStorage.saveSessionData({
+
+      // Coordinate biometric re-enrollment with session ownership and persistence queue,
+      // and revalidate generation before activating credentials.
+      await enqueuePersistence(async () => {
+        if (gen !== sessionGeneration) {
+          return;
+        }
+        try {
+          await biometricAdapter.enrollBiometricGate();
+        } catch {
+          // Biometric enrollment failure must not bypass generation checks or crash login
+        }
+      });
+
+      if (gen !== sessionGeneration) {
+        return;
+      }
+
+      // Activate API credentials and authenticated state only AFTER persistence & revalidation succeed
+      apiClient.setToken(session.accessToken);
+      apiClient.setActiveUserId(session.userId);
+      apiClient.setWorkspace(activeWorkspaceId);
+
+      set({
+        isAuthenticated: true,
+        hasRestoredCredentials: true,
+        isLocked: false,
         user: session,
         workspaces,
         activeWorkspaceId,
+        capabilities: activeWs ? activeWs.capabilities : [],
+        lastSignOutPersistenceError: null,
       });
-      await secureStorage.clearLogoutMarker();
-    });
 
-    if (gen !== sessionGeneration) {
-      return;
-    }
-
-    // Coordinate biometric re-enrollment with session ownership and persistence queue,
-    // and revalidate generation before activating credentials.
-    await enqueuePersistence(async () => {
-      if (gen !== sessionGeneration) {
-        return;
+      if (offlineDbAdapter.isNativeAvailable()) {
+        try {
+          await useSyncStore.getState().restoreFromOfflineDb(session.userId, activeWorkspaceId);
+          await attachmentService.cleanupAbandonedFiles();
+        } catch {
+          // Do not delete unrecovered attachments if offline DB recovery fails
+        }
       }
-      try {
-        await biometricAdapter.enrollBiometricGate();
-      } catch {
-        // Biometric enrollment failure must not bypass generation checks or crash login
+    },
+
+    restoreSession: async () => {
+      if (restorePromise) {
+        return restorePromise;
       }
-    });
 
-    if (gen !== sessionGeneration) {
-      return;
-    }
+      const gen = sessionGeneration;
+      let currentRestorePromise: Promise<boolean> | null = null;
+      currentRestorePromise = (async () => {
+        set({ isRestoring: true });
 
-    // Activate API credentials and authenticated state only AFTER persistence & revalidation succeed
-    apiClient.setToken(session.accessToken);
-    apiClient.setActiveUserId(session.userId);
-    apiClient.setWorkspace(activeWorkspaceId);
-
-    set({
-      isAuthenticated: true,
-      hasRestoredCredentials: true,
-      isLocked: false,
-      user: session,
-      workspaces,
-      activeWorkspaceId,
-      capabilities: activeWs ? activeWs.capabilities : [],
-      lastSignOutPersistenceError: null,
-    });
-  },
-
-  restoreSession: async () => {
-    if (restorePromise) {
-      return restorePromise;
-    }
-
-    const gen = sessionGeneration;
-    let currentRestorePromise: Promise<boolean> | null = null;
-    currentRestorePromise = (async () => {
-      set({ isRestoring: true });
-
-      const failClosed = async (
-        hasRestoredCredentials: boolean,
-        clearStoredCredentials: boolean
-      ): Promise<false> => {
-        if (gen !== sessionGeneration) {
-          return false;
-        }
-        // Bump sessionGeneration on fail-closed invalidation so any pending refresh or
-        // overlapping operation from the same generation cannot reactivate this session.
-        const nextGen = ++sessionGeneration;
-        refreshPromise = null;
-        await invalidateSessionImmediate(nextGen, {
-          hasRestoredCredentials,
-          isRestoring: false,
-        });
-
-        if (clearStoredCredentials) {
-          await enqueuePersistence(async () => {
-            if (nextGen === sessionGeneration) {
-              try {
-                await secureStorage.clearCredentials();
-              } catch {
-                // Remain fail-closed
-              }
-            }
-          });
-        }
-
-        return false;
-      };
-
-      try {
-        if (await secureStorage.isMarkedLoggedOut()) {
-          return await failClosed(false, true);
-        }
-
-        const appLockEnabled = await secureStorage.isAppLockEnabled();
-        const data = await secureStorage.getSessionData();
-        const accessToken = await secureStorage.getAccessToken();
-        const refreshToken = await secureStorage.getRefreshToken();
-
-        if (gen !== sessionGeneration) {
-          return false;
-        }
-
-        if (data && accessToken) {
-          const shouldLockOnRestore = appLockEnabled;
-          const nextLockId = shouldLockOnRestore ? ++lockInstanceCounter : get().lockInstanceId;
-
-          if (appConfig.useMockApi) {
-            if (gen !== sessionGeneration) {
-              return false;
-            }
-            apiClient.setToken(accessToken);
-            apiClient.setActiveUserId(data.user.userId);
-            apiClient.setWorkspace(data.activeWorkspaceId);
-
-            const currentWs = data.workspaces.find((w: Workspace) => w.workspaceId === data.activeWorkspaceId);
-            set({
-              isAuthenticated: true,
-              hasRestoredCredentials: true,
-              isLocked: shouldLockOnRestore,
-              appLockEnabled,
-              lockInstanceId: nextLockId,
-              user: {
-                ...data.user,
-                accessToken,
-                refreshToken: refreshToken || '',
-              },
-              workspaces: data.workspaces,
-              activeWorkspaceId: data.activeWorkspaceId,
-              capabilities: currentWs ? currentWs.capabilities : [],
-              isRestoring: false,
-            });
-            return true;
+        const failClosed = async (
+          hasRestoredCredentials: boolean,
+          clearStoredCredentials: boolean
+        ): Promise<false> => {
+          if (gen !== sessionGeneration) {
+            return false;
           }
-
-          // Real API mode: credential restoration does NOT grant authentication without server validation.
-          apiClient.setToken(accessToken);
-          apiClient.setActiveUserId(data.user.userId);
-          apiClient.setWorkspace(data.activeWorkspaceId);
-          set({
-            isAuthenticated: false,
-            hasRestoredCredentials: true,
-            isLocked: shouldLockOnRestore,
-            appLockEnabled,
-            lockInstanceId: nextLockId,
-            user: null,
-            workspaces: [],
-            capabilities: [],
+          // Bump sessionGeneration on fail-closed invalidation so any pending refresh or
+          // overlapping operation from the same generation cannot reactivate this session.
+          const nextGen = ++sessionGeneration;
+          refreshPromise = null;
+          await invalidateSessionImmediate(nextGen, {
+            hasRestoredCredentials,
             isRestoring: false,
           });
 
-          try {
-            const serverWorkspaces = await apiClient.get<Workspace[]>('/me/workspaces');
-            if (gen !== sessionGeneration) {
-              return false;
-            }
-            if (!Array.isArray(serverWorkspaces) || serverWorkspaces.length === 0) {
-              return await failClosed(true, false);
-            }
-            const validWs =
-              serverWorkspaces.find((w) => w.workspaceId === data.activeWorkspaceId) ||
-              serverWorkspaces[0];
-            apiClient.setWorkspace(validWs.workspaceId);
+          if (clearStoredCredentials) {
+            await enqueuePersistence(async () => {
+              if (nextGen === sessionGeneration) {
+                try {
+                  await secureStorage.clearCredentials();
+                } catch {
+                  // Remain fail-closed
+                }
+              }
+            });
+          }
 
+          return false;
+        };
+
+        try {
+          if (await secureStorage.isMarkedLoggedOut()) {
+            return await failClosed(false, true);
+          }
+
+          const appLockEnabled = await secureStorage.isAppLockEnabled();
+          const data = await secureStorage.getSessionData();
+          const accessToken = await secureStorage.getAccessToken();
+          const refreshToken = await secureStorage.getRefreshToken();
+
+          if (gen !== sessionGeneration) {
+            return false;
+          }
+
+          if (data && accessToken) {
+            const shouldLockOnRestore = appLockEnabled;
+            const nextLockId = shouldLockOnRestore ? ++lockInstanceCounter : get().lockInstanceId;
+
+            if (appConfig.useMockApi) {
+              if (gen !== sessionGeneration) {
+                return false;
+              }
+              apiClient.setToken(accessToken);
+              apiClient.setActiveUserId(data.user.userId);
+              apiClient.setWorkspace(data.activeWorkspaceId);
+
+              const currentWs = data.workspaces.find((w: Workspace) => w.workspaceId === data.activeWorkspaceId);
+              set({
+                isAuthenticated: true,
+                hasRestoredCredentials: true,
+                isLocked: shouldLockOnRestore,
+                appLockEnabled,
+                lockInstanceId: nextLockId,
+                user: {
+                  ...data.user,
+                  accessToken,
+                  refreshToken: refreshToken || '',
+                },
+                workspaces: data.workspaces,
+                activeWorkspaceId: data.activeWorkspaceId,
+                capabilities: currentWs ? currentWs.capabilities : [],
+                isRestoring: false,
+              });
+              return true;
+            }
+
+            // Real API mode: credential restoration does NOT grant authentication without server validation.
+            apiClient.setToken(accessToken);
+            apiClient.setActiveUserId(data.user.userId);
+            apiClient.setWorkspace(data.activeWorkspaceId);
             set({
-              isAuthenticated: true,
+              isAuthenticated: false,
               hasRestoredCredentials: true,
               isLocked: shouldLockOnRestore,
               appLockEnabled,
               lockInstanceId: nextLockId,
-              user: {
-                ...data.user,
-                accessToken,
-                refreshToken: refreshToken || '',
-              },
-              workspaces: serverWorkspaces,
-              activeWorkspaceId: validWs.workspaceId,
-              capabilities: validWs.capabilities,
+              user: null,
+              workspaces: [],
+              capabilities: [],
               isRestoring: false,
             });
-            return true;
-          } catch {
-            return await failClosed(true, false);
+
+            try {
+              const serverWorkspaces = await apiClient.get<Workspace[]>('/me/workspaces');
+              if (gen !== sessionGeneration) {
+                return false;
+              }
+              if (!Array.isArray(serverWorkspaces) || serverWorkspaces.length === 0) {
+                return await failClosed(true, false);
+              }
+              const validWs =
+                serverWorkspaces.find((w) => w.workspaceId === data.activeWorkspaceId) ||
+                serverWorkspaces[0];
+              apiClient.setWorkspace(validWs.workspaceId);
+
+              set({
+                isAuthenticated: true,
+                hasRestoredCredentials: true,
+                isLocked: shouldLockOnRestore,
+                appLockEnabled,
+                lockInstanceId: nextLockId,
+                user: {
+                  ...data.user,
+                  accessToken,
+                  refreshToken: refreshToken || '',
+                },
+                workspaces: serverWorkspaces,
+                activeWorkspaceId: validWs.workspaceId,
+                capabilities: validWs.capabilities,
+                isRestoring: false,
+              });
+
+              if (offlineDbAdapter.isNativeAvailable()) {
+                try {
+                  if (shouldLockOnRestore) {
+                    await offlineService.recoverScopeAfterRestart(data.user.userId, validWs.workspaceId);
+                  } else {
+                    await useSyncStore.getState().restoreFromOfflineDb(data.user.userId, validWs.workspaceId);
+                  }
+                  await attachmentService.cleanupAbandonedFiles();
+                } catch {
+                  // Preserve attachments when offline DB recovery fails
+                }
+              }
+              return true;
+            } catch {
+              return await failClosed(true, false);
+            }
+          }
+
+          // Missing, partial, or malformed storage must fail closed and clear any leftover credentials
+          return await failClosed(false, Boolean(data || accessToken || refreshToken));
+        } catch {
+          return await failClosed(false, false);
+        } finally {
+          if (restorePromise === currentRestorePromise) {
+            restorePromise = null;
           }
         }
+      })();
 
-        // Missing, partial, or malformed storage must fail closed and clear any leftover credentials
-        return await failClosed(false, Boolean(data || accessToken || refreshToken));
-      } catch {
-        return await failClosed(false, false);
-      } finally {
-        if (restorePromise === currentRestorePromise) {
-          restorePromise = null;
+      restorePromise = currentRestorePromise;
+      return currentRestorePromise;
+    },
+
+    selectWorkspace: async (workspaceId: string) => {
+      const gen = sessionGeneration;
+      const wsGen = ++workspaceGeneration;
+      const ws = get().workspaces.find((w) => w.workspaceId === workspaceId);
+      if (!ws) return;
+
+      // Isolate & purge cache, subscriptions, feedback actions/audio, voice, and attachment state on workspace switch
+      useFeedbackStore.getState().resetOnSessionChange();
+      void voiceService.cancelAndCleanupOnLifecycleBoundary();
+      await queryClient.cancelQueries();
+      if (gen !== sessionGeneration || wsGen !== workspaceGeneration) {
+        return;
+      }
+      queryClient.clear();
+      apiClient.setWorkspace(workspaceId);
+      realtimeService.connect(workspaceId);
+      notificationEngine.resetForSessionChange();
+      attachmentService.clear({ skipCleanup: true });
+
+      const currentUser = get().user;
+      const workspaces = get().workspaces;
+      set({
+        activeWorkspaceId: workspaceId,
+        capabilities: ws.capabilities,
+      });
+
+      if (currentUser && offlineDbAdapter.isNativeAvailable()) {
+        try {
+          await useSyncStore.getState().restoreFromOfflineDb(currentUser.userId, workspaceId);
+          await attachmentService.cleanupAbandonedFiles();
+        } catch {
+          // Do not run abandoned cleanup if durable file refs could not be restored
         }
       }
-    })();
 
-    restorePromise = currentRestorePromise;
-    return currentRestorePromise;
-  },
-
-  selectWorkspace: async (workspaceId: string) => {
-    const gen = sessionGeneration;
-    const wsGen = ++workspaceGeneration;
-    const ws = get().workspaces.find((w) => w.workspaceId === workspaceId);
-    if (!ws) return;
-
-    // Isolate & purge cache, subscriptions, feedback actions/audio, voice, and attachment state on workspace switch
-    useFeedbackStore.getState().resetOnSessionChange();
-    void voiceService.cancelAndCleanupOnLifecycleBoundary();
-    await queryClient.cancelQueries();
-    if (gen !== sessionGeneration || wsGen !== workspaceGeneration) {
-      return;
-    }
-    queryClient.clear();
-    apiClient.setWorkspace(workspaceId);
-    realtimeService.connect(workspaceId);
-    notificationEngine.resetForSessionChange();
-    attachmentService.clear();
-
-    const currentUser = get().user;
-    const workspaces = get().workspaces;
-    set({
-      activeWorkspaceId: workspaceId,
-      capabilities: ws.capabilities,
-    });
-
-    if (currentUser) {
-      await enqueuePersistence(async () => {
-        if (gen !== sessionGeneration || wsGen !== workspaceGeneration) {
-          return;
-        }
-        await secureStorage.saveSessionData({
-          user: currentUser,
-          workspaces,
-          activeWorkspaceId: workspaceId,
+      if (currentUser) {
+        await enqueuePersistence(async () => {
+          if (gen !== sessionGeneration || wsGen !== workspaceGeneration) {
+            return;
+          }
+          await secureStorage.saveSessionData({
+            user: currentUser,
+            workspaces,
+            activeWorkspaceId: workspaceId,
+          });
         });
-      });
-    }
-  },
+      }
+    },
 
-  refreshAccessToken: async () => {
-    const state = get();
-    if (!state.isAuthenticated || !state.user) {
-      return null;
-    }
-    if (refreshPromise) {
-      return refreshPromise;
-    }
+    refreshAccessToken: async () => {
+      const state = get();
+      if (!state.isAuthenticated || !state.user) {
+        return null;
+      }
+      if (refreshPromise) {
+        return refreshPromise;
+      }
 
-    const gen = sessionGeneration;
-    let currentRefreshPromise: Promise<string | null> | null = null;
-    currentRefreshPromise = (async () => {
-      try {
-        if (await secureStorage.isMarkedLoggedOut()) {
-          await invalidateSessionImmediate(gen, { hasRestoredCredentials: false });
-          return null;
-        }
-        const refreshToken = await secureStorage.getRefreshToken();
-        if (gen !== sessionGeneration) {
-          return null;
-        }
-        if (!refreshToken) {
-          await get().signOut();
-          return null;
-        }
+      const gen = sessionGeneration;
+      let currentRefreshPromise: Promise<string | null> | null = null;
+      currentRefreshPromise = (async () => {
+        try {
+          if (await secureStorage.isMarkedLoggedOut()) {
+            await invalidateSessionImmediate(gen, { hasRestoredCredentials: false });
+            return null;
+          }
+          const refreshToken = await secureStorage.getRefreshToken();
+          if (gen !== sessionGeneration) {
+            return null;
+          }
+          if (!refreshToken) {
+            await get().signOut();
+            return null;
+          }
 
-        const res = appConfig.useMockApi
-          ? {
+          const res = appConfig.useMockApi
+            ? {
               accessToken: `mock_refreshed_token_${Date.now()}`,
               refreshToken: `mock_refreshed_rt_${Date.now()}`,
             }
-          : await apiClient.post<{ accessToken: string; refreshToken: string }>(
+            : await apiClient.post<{ accessToken: string; refreshToken: string }>(
               '/auth/refresh',
               { refreshToken }
             );
-        const newAccessToken = res.accessToken;
-        const newRefreshToken = res.refreshToken;
+          const newAccessToken = res.accessToken;
+          const newRefreshToken = res.refreshToken;
 
-        const currentStateAfterPost = get();
-        if (
-          gen !== sessionGeneration ||
-          !currentStateAfterPost.isAuthenticated ||
-          !currentStateAfterPost.user
-        ) {
-          return null;
-        }
-
-        let persisted = false;
-        await enqueuePersistence(async () => {
-          if (gen !== sessionGeneration) {
-            return;
+          const currentStateAfterPost = get();
+          if (
+            gen !== sessionGeneration ||
+            !currentStateAfterPost.isAuthenticated ||
+            !currentStateAfterPost.user
+          ) {
+            return null;
           }
-          await secureStorage.saveTokens(newAccessToken, newRefreshToken);
-          persisted = true;
-        });
 
-        const stateAfterPersist = get();
-        if (
-          !persisted ||
-          gen !== sessionGeneration ||
-          !stateAfterPersist.isAuthenticated ||
-          !stateAfterPersist.user
-        ) {
+          let persisted = false;
+          await enqueuePersistence(async () => {
+            if (gen !== sessionGeneration) {
+              return;
+            }
+            await secureStorage.saveTokens(newAccessToken, newRefreshToken);
+            persisted = true;
+          });
+
+          const stateAfterPersist = get();
+          if (
+            !persisted ||
+            gen !== sessionGeneration ||
+            !stateAfterPersist.isAuthenticated ||
+            !stateAfterPersist.user
+          ) {
+            return null;
+          }
+
+          apiClient.setToken(newAccessToken);
+
+          set({
+            user: {
+              ...stateAfterPersist.user,
+              accessToken: newAccessToken,
+              refreshToken: newRefreshToken,
+            },
+          });
+          return newAccessToken;
+        } catch {
+          if (gen === sessionGeneration) {
+            await get().signOut();
+          }
           return null;
+        } finally {
+          // Ownership check: an old refresh must never clear a newer session's refresh mutex
+          if (refreshPromise === currentRefreshPromise) {
+            refreshPromise = null;
+          }
         }
+      })();
 
-        apiClient.setToken(newAccessToken);
+      refreshPromise = currentRefreshPromise;
+      return currentRefreshPromise;
+    },
 
-        set({
-          user: {
-            ...stateAfterPersist.user,
-            accessToken: newAccessToken,
-            refreshToken: newRefreshToken,
-          },
-        });
-        return newAccessToken;
-      } catch {
-        if (gen === sessionGeneration) {
-          await get().signOut();
-        }
-        return null;
-      } finally {
-        // Ownership check: an old refresh must never clear a newer session's refresh mutex
-        if (refreshPromise === currentRefreshPromise) {
-          refreshPromise = null;
-        }
-      }
-    })();
+    setAppLockEnabled: async (enabled: boolean) => {
+      await secureStorage.setAppLockEnabled(enabled);
+      set({ appLockEnabled: enabled });
+    },
 
-    refreshPromise = currentRefreshPromise;
-    return currentRefreshPromise;
-  },
-
-  setAppLockEnabled: async (enabled: boolean) => {
-    await secureStorage.setAppLockEnabled(enabled);
-    set({ appLockEnabled: enabled });
-  },
-
-  lockApp: () => {
-    const { isAuthenticated, user } = get();
-    if (!isAuthenticated || !user) {
-      return;
-    }
-    const nextLockId = ++lockInstanceCounter;
-    // Clear confidential toasts, voice sessions, and active audio before presenting app-lock screen
-    useFeedbackStore.getState().resetOnSessionChange();
-    void voiceService.cancelAndCleanupOnLifecycleBoundary();
-    set({ isLocked: true, lockInstanceId: nextLockId });
-  },
-
-  /**
-   * Signs out the active user and fences any in-flight async operations.
-   *
-   * Security note (server revocation dependency):
-   * Client-side logout tombstone persistence and Keychain/Keystore deletion cannot
-   * revoke already-issued tokens on the server if local storage deletion fails or
-   * a token was previously exfiltrated. Complete session revocation depends on the
-   * backend revoking the refresh token and enforcing short-lived access tokens (Phase 6B).
-   */
-  signOut: async () => {
-    const prevAccountId = get().user?.userId;
-    const gen = ++sessionGeneration;
-    workspaceGeneration++;
-    refreshPromise = null;
-
-    // 1. Immediately invalidate in-memory auth, API credentials, and active requests/caches
-    //    before any async storage I/O so stale operations cannot observe or restore auth.
-    await invalidateSessionImmediate(gen, {
-      hasRestoredCredentials: false,
-      resetLastSignOutError: true,
-    });
-
-    // 2. Persist logout tombstone BEFORE credential deletion, preserve it throughout
-    //    cleanup (removed only after successful new session establishment), and handle
-    //    combined marker-write + credential-deletion failures explicitly.
-    await enqueuePersistence(async () => {
-      if (gen !== sessionGeneration) {
+    lockApp: () => {
+      const { isAuthenticated, user } = get();
+      if (!isAuthenticated || !user) {
         return;
       }
-      let markerWriteError: unknown = null;
-      let credentialDeleteError: unknown = null;
+      const nextLockId = ++lockInstanceCounter;
+      // Clear confidential toasts, voice sessions, and active audio before presenting app-lock screen
+      useFeedbackStore.getState().resetOnSessionChange();
+      void voiceService.cancelAndCleanupOnLifecycleBoundary();
+      set({ isLocked: true, lockInstanceId: nextLockId });
+    },
 
-      try {
-        await secureStorage.markLoggedOut();
-      } catch (err) {
-        markerWriteError = err;
-      }
+    /**
+     * Signs out the active user and fences any in-flight async operations.
+     *
+     * Security note (server revocation dependency):
+     * Client-side logout tombstone persistence and Keychain/Keystore deletion cannot
+     * revoke already-issued tokens on the server if local storage deletion fails or
+     * a token was previously exfiltrated. Complete session revocation depends on the
+     * backend revoking the refresh token and enforcing short-lived access tokens (Phase 6B).
+     */
+    signOut: async () => {
+      const prevAccountId = get().user?.userId;
+      const gen = ++sessionGeneration;
+      workspaceGeneration++;
+      refreshPromise = null;
 
-      try {
-        await secureStorage.clearCredentials();
-      } catch (err) {
-        credentialDeleteError = err;
-      }
+      // 1. Immediately invalidate in-memory auth, API credentials, and active requests/caches
+      //    before any async storage I/O so stale operations cannot observe or restore auth.
+      await invalidateSessionImmediate(gen, {
+        hasRestoredCredentials: false,
+        resetLastSignOutError: true,
+      });
 
-      if (prevAccountId) {
-        await offlineService.clearAccountData(prevAccountId).catch(() => undefined);
-      }
+      // 2. Persist logout tombstone BEFORE credential deletion, preserve it throughout
+      //    cleanup (removed only after successful new session establishment), and handle
+      //    combined marker-write + credential-deletion failures explicitly.
+      await enqueuePersistence(async () => {
+        if (gen !== sessionGeneration) {
+          return;
+        }
+        let markerWriteError: unknown = null;
+        let credentialDeleteError: unknown = null;
 
-      if (markerWriteError && credentialDeleteError && gen === sessionGeneration) {
-        const message =
-          'Logout persistence failed: both logout tombstone write and credential deletion failed. Server-side token revocation is required for full invalidation.';
-        console.error('[Session]', message, { markerWriteError, credentialDeleteError });
-        set({ lastSignOutPersistenceError: message });
-      }
-    });
-  },
+        try {
+          await secureStorage.markLoggedOut();
+        } catch (err) {
+          markerWriteError = err;
+        }
 
-  can: (capability: string) => {
-    const { capabilities } = get();
-    return capabilities.includes(capability);
-  },
+        try {
+          await secureStorage.clearCredentials();
+        } catch (err) {
+          credentialDeleteError = err;
+        }
+
+        let offlineCleanupError: unknown = null;
+        if (prevAccountId && offlineDbAdapter.isNativeAvailable()) {
+          try {
+            await offlineService.clearAccountData(prevAccountId);
+          } catch (err) {
+            offlineCleanupError = err;
+          }
+        }
+
+        if (offlineCleanupError && gen === sessionGeneration) {
+          const msg =
+            'Logout offline cleanup failed: SQLite account records could not be purged.';
+          console.error('[Session]', msg, { offlineCleanupError });
+          set({ lastSignOutPersistenceError: msg });
+        }
+
+        if (markerWriteError && credentialDeleteError && gen === sessionGeneration) {
+          const message =
+            'Logout persistence failed: both logout tombstone write and credential deletion failed. Server-side token revocation is required for full invalidation.';
+          console.error('[Session]', message, { markerWriteError, credentialDeleteError });
+          set({ lastSignOutPersistenceError: message });
+        }
+      });
+    },
+
+    can: (capability: string) => {
+      const { capabilities } = get();
+      return capabilities.includes(capability);
+    },
   };
 });
 

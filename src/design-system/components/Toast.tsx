@@ -1,5 +1,5 @@
-import React from 'react';
-import { View, StyleSheet, Pressable } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { View, StyleSheet, Pressable, Animated, AccessibilityInfo } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
 import { AppText } from '../primitives/AppText';
 
@@ -8,6 +8,7 @@ export interface ToastProps {
   actionLabel?: string;
   onAction?: () => void;
   tone?: 'success' | 'danger' | 'warning' | 'info';
+  showMascot?: boolean;
   onDismiss?: () => void;
 }
 
@@ -16,9 +17,51 @@ export const Toast: React.FC<ToastProps> = ({
   actionLabel,
   onAction,
   tone = 'success',
+  showMascot = true,
   onDismiss: _onDismiss,
 }) => {
   const { theme, radius } = useAppTheme();
+  const opacity = useRef(new Animated.Value(0)).current;
+  const translateY = useRef(new Animated.Value(10)).current;
+
+  useEffect(() => {
+    let cancelled = false;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((reduceMotion) => {
+        if (cancelled) {
+          return;
+        }
+        if (reduceMotion) {
+          opacity.setValue(1);
+          translateY.setValue(0);
+        } else {
+          opacity.setValue(0);
+          translateY.setValue(10);
+          Animated.parallel([
+            Animated.timing(opacity, {
+              toValue: 1,
+              duration: 180,
+              useNativeDriver: true,
+            }),
+            Animated.timing(translateY, {
+              toValue: 0,
+              duration: 180,
+              useNativeDriver: true,
+            }),
+          ]).start();
+        }
+      })
+      .catch(() => {
+        opacity.setValue(1);
+        translateY.setValue(0);
+      });
+
+    return () => {
+      cancelled = true;
+      opacity.stopAnimation();
+      translateY.stopAnimation();
+    };
+  }, [message, tone, opacity, translateY]);
 
   const getToneStyle = () => {
     switch (tone) {
@@ -37,22 +80,26 @@ export const Toast: React.FC<ToastProps> = ({
   const styleConfig = getToneStyle();
 
   return (
-    <View
+    <Animated.View
       style={[
         styles.container,
         {
           backgroundColor: styleConfig.bg,
           borderRadius: radius.md,
+          opacity,
+          transform: [{ translateY }],
         },
       ]}
       accessibilityLiveRegion="polite"
       accessibilityRole="alert"
     >
-      <View style={styles.mascotBadge}>
-        <AppText variant="captionMedium" color="#FFFFFF">
-          🌟 Sathi
-        </AppText>
-      </View>
+      {showMascot && (
+        <View style={styles.mascotBadge}>
+          <AppText variant="captionMedium" color="#FFFFFF">
+            🌟 Sathi
+          </AppText>
+        </View>
+      )}
       <AppText
         variant="bodyMedium"
         color={styleConfig.text}
@@ -68,7 +115,7 @@ export const Toast: React.FC<ToastProps> = ({
           </AppText>
         </Pressable>
       )}
-    </View>
+    </Animated.View>
   );
 };
 

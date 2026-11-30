@@ -1,4 +1,6 @@
 import { apiClient } from '@/core/api/client';
+import { createIdempotencyKey } from '@/core/api/idempotency';
+import { AppError } from '@/core/errors/AppError';
 import {
   CursorPage,
   RecurringTaskCreateRequest,
@@ -16,18 +18,37 @@ export interface TaskListParams {
   assignedToId?: string;
   assignedById?: string;
   query?: string;
+  from?: string;
+  to?: string;
+  timeZone?: string;
   cursor?: string;
+  pageSize?: number;
   limit?: number;
 }
 
 export interface PageCursorParams {
   cursor?: string;
+  pageSize?: number;
   limit?: number;
+}
+
+function normalizeCursorParams<T extends { pageSize?: number; limit?: number }>(
+  params?: T
+): Omit<T, 'limit'> | undefined {
+  if (!params) return undefined;
+  const { limit, pageSize, ...rest } = params;
+  const resolvedPageSize = pageSize ?? limit;
+  return {
+    ...rest,
+    ...(resolvedPageSize !== undefined ? { pageSize: resolvedPageSize } : {}),
+  } as Omit<T, 'limit'>;
 }
 
 export class TaskRepository {
   public async getTasksPage(params?: TaskListParams): Promise<CursorPage<TaskItem>> {
-    return apiClient.get<CursorPage<TaskItem>>('/tasks', { params });
+    return apiClient.get<CursorPage<TaskItem>>('/tasks', {
+      params: normalizeCursorParams(params),
+    });
   }
 
   public async getTasks(params?: TaskListParams): Promise<TaskItem[]> {
@@ -43,39 +64,78 @@ export class TaskRepository {
     taskId: string,
     params?: PageCursorParams
   ): Promise<CursorPage<TimelineEvent>> {
-    return apiClient.get<CursorPage<TimelineEvent>>(`/tasks/${taskId}/timeline`, { params });
+    return apiClient.get<CursorPage<TimelineEvent>>(`/tasks/${taskId}/timeline`, {
+      params: normalizeCursorParams(params),
+    });
   }
 
   public async getTaskCommentsPage(
     taskId: string,
     params?: PageCursorParams
   ): Promise<CursorPage<TaskComment>> {
-    return apiClient.get<CursorPage<TaskComment>>(`/tasks/${taskId}/comments`, { params });
+    return apiClient.get<CursorPage<TaskComment>>(`/tasks/${taskId}/comments`, {
+      params: normalizeCursorParams(params),
+    });
   }
 
-  public async createTask(req: TaskCreateRequest): Promise<TaskItem> {
-    return apiClient.post<TaskItem>('/tasks', req);
+  public async createTask(req: TaskCreateRequest, idempotencyKey?: string): Promise<TaskItem> {
+    return apiClient.post<TaskItem>('/tasks', req, {
+      headers: { 'Idempotency-Key': idempotencyKey || createIdempotencyKey('task_create') },
+    });
   }
 
-  public async bulkCreateTasks(req: TaskBulkCreateRequest): Promise<TaskItem[]> {
-    return apiClient.post<TaskItem[]>('/tasks/bulk', req);
+  public async bulkCreateTasks(
+    req: TaskBulkCreateRequest,
+    idempotencyKey?: string
+  ): Promise<TaskItem[]> {
+    return apiClient.post<TaskItem[]>('/tasks/bulk', req, {
+      headers: { 'Idempotency-Key': idempotencyKey || createIdempotencyKey('task_bulk') },
+    });
   }
 
   public async createRecurringTasks(
-    req: RecurringTaskCreateRequest
+    req: RecurringTaskCreateRequest,
+    idempotencyKey?: string
   ): Promise<{ scheduleId: string; occurrencesGenerated: number }> {
     return apiClient.post<{ scheduleId: string; occurrencesGenerated: number }>(
       '/tasks/recurring',
-      req
+      req,
+      { headers: { 'Idempotency-Key': idempotencyKey || createIdempotencyKey('task_recur') } }
     );
   }
 
-  public async executeTaskAction(taskId: string, req: TaskActionRequest): Promise<TaskItem> {
-    return apiClient.post<TaskItem>(`/tasks/${taskId}/actions`, req);
+  public async executeTaskAction(
+    taskId: string,
+    req: TaskActionRequest,
+    rowVersion: string,
+    idempotencyKey?: string
+  ): Promise<TaskItem> {
+    if (!rowVersion || !rowVersion.trim()) {
+      throw new AppError({
+        title: 'Precondition Required',
+        status: 428,
+        detail: 'Task rowVersion (If-Match) is required for task actions.',
+      });
+    }
+
+    return apiClient.post<TaskItem>(`/tasks/${taskId}/actions`, req, {
+      headers: {
+        'Idempotency-Key': idempotencyKey || createIdempotencyKey('task_action'),
+        'If-Match': rowVersion.trim(),
+      },
+    });
   }
 
-  public async addTaskComment(taskId: string, content: string): Promise<TaskComment> {
-    return apiClient.post<TaskComment>(`/tasks/${taskId}/comments`, { content });
+  public async addTaskComment(
+    taskId: string,
+    content: string,
+    idempotencyKey?: string
+  ): Promise<TaskComment> {
+    return apiClient.post<TaskComment>(
+      `/tasks/${taskId}/comments`,
+      { content },
+      { headers: { 'Idempotency-Key': idempotencyKey || createIdempotencyKey('task_comment') } }
+    );
   }
 }
 

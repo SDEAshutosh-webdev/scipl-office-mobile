@@ -82,7 +82,8 @@ const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
 const MAX_SEEN_NOTIFICATIONS = 250;
 
 class NotificationEngine {
-  private seenIds: Set<string> = new Set();
+  private seenDeliveryIds: Set<string> = new Set();
+  private seenTapIds: Set<string> = new Set();
   private registrationGeneration = 0;
   private registrationProvider: IPushRegistrationProvider | null = null;
 
@@ -161,10 +162,9 @@ class NotificationEngine {
     }
     if (
       parsed.target.route === 'DivisionDetail' &&
-      !caps.includes('divisions.read') &&
-      !caps.includes('tasks.read')
+      !caps.includes('divisions.read')
     ) {
-      return { valid: false, reason: 'Missing division read capability.' };
+      return { valid: false, reason: 'Missing divisions.read capability.' };
     }
 
     return parsed;
@@ -174,23 +174,49 @@ class NotificationEngine {
     if (!this.registrationProvider) {
       return null;
     }
-    const { useSessionStore } = require('@/engines/session/session.service');
+    const { useSessionStore, sessionService } = require('@/engines/session/session.service');
     const session = useSessionStore.getState();
     if (!session.isAuthenticated || !session.user || session.isLocked) {
       return null;
     }
+    const gen = ++this.registrationGeneration;
+    const expectedAccountId = session.user.userId;
+    const expectedWorkspaceId = session.activeWorkspaceId;
+    const expectedSessionGen = sessionService.getSessionGeneration();
+    const expectedWorkspaceGen = sessionService.getWorkspaceGeneration();
+
     const perm = await useNotificationStore.getState().refreshPermissionStatus();
-    if (perm !== 'granted') {
+    const afterPerm = useSessionStore.getState();
+    if (
+      perm !== 'granted' ||
+      gen !== this.registrationGeneration ||
+      !afterPerm.isAuthenticated ||
+      !afterPerm.user ||
+      afterPerm.isLocked ||
+      afterPerm.user.userId !== expectedAccountId ||
+      afterPerm.activeWorkspaceId !== expectedWorkspaceId ||
+      sessionService.getSessionGeneration() !== expectedSessionGen ||
+      sessionService.getWorkspaceGeneration() !== expectedWorkspaceGen
+    ) {
       return null;
     }
 
-    const gen = ++this.registrationGeneration;
     const res = await this.registrationProvider.registerDevice({
-      accountId: session.user.userId,
-      workspaceId: session.activeWorkspaceId,
+      accountId: expectedAccountId,
+      workspaceId: expectedWorkspaceId,
       platform: Platform.OS === 'ios' ? 'ios' : 'android',
     });
-    if (gen !== this.registrationGeneration) {
+    const afterReg = useSessionStore.getState();
+    if (
+      gen !== this.registrationGeneration ||
+      !afterReg.isAuthenticated ||
+      !afterReg.user ||
+      afterReg.isLocked ||
+      afterReg.user.userId !== expectedAccountId ||
+      afterReg.activeWorkspaceId !== expectedWorkspaceId ||
+      sessionService.getSessionGeneration() !== expectedSessionGen ||
+      sessionService.getWorkspaceGeneration() !== expectedWorkspaceGen
+    ) {
       await this.registrationProvider.unregisterDevice(res.deviceToken).catch(() => undefined);
       return null;
     }
@@ -214,27 +240,41 @@ class NotificationEngine {
     if (notification.workspaceId !== session.activeWorkspaceId) {
       return { accepted: false, reason: 'Workspace mismatch.' };
     }
-    if (this.seenIds.has(notification.id)) {
+
+    const alreadyDelivered = this.seenDeliveryIds.has(notification.id);
+    if (deliveryState !== 'tapped' && alreadyDelivered) {
       return { accepted: false, reason: 'Duplicate notification.' };
     }
-
-    if (this.seenIds.size >= MAX_SEEN_NOTIFICATIONS) {
-      const oldest = this.seenIds.values().next().value;
-      if (oldest) this.seenIds.delete(oldest);
+    if (deliveryState === 'tapped' && this.seenTapIds.has(notification.id)) {
+      return { accepted: false, reason: 'Duplicate notification tap.' };
     }
-    this.seenIds.add(notification.id);
 
-    useNotificationStore
-      .getState()
-      .setUnreadCount(useNotificationStore.getState().unreadCount + 1);
-
-    if (deliveryState === 'tapped' && notification.deepLink) {
-      const nav = this.resolveAuthorizedNavigation(notification.deepLink, notification.workspaceId);
-      if (nav.valid && nav.target) {
-        useNotificationStore.setState({ pendingDeepLink: nav.target });
-        return { accepted: true, navigationTarget: nav.target };
+    if (!alreadyDelivered) {
+      if (this.seenDeliveryIds.size >= MAX_SEEN_NOTIFICATIONS) {
+        const oldest = this.seenDeliveryIds.values().next().value;
+        if (oldest) this.seenDeliveryIds.delete(oldest);
       }
-      return { accepted: true, reason: nav.reason };
+      this.seenDeliveryIds.add(notification.id);
+      useNotificationStore
+        .getState()
+        .setUnreadCount(useNotificationStore.getState().unreadCount + 1);
+    }
+
+    if (deliveryState === 'tapped') {
+      if (this.seenTapIds.size >= MAX_SEEN_NOTIFICATIONS) {
+        const oldestTap = this.seenTapIds.values().next().value;
+        if (oldestTap) this.seenTapIds.delete(oldestTap);
+      }
+      this.seenTapIds.add(notification.id);
+
+      if (notification.deepLink) {
+        const nav = this.resolveAuthorizedNavigation(notification.deepLink, notification.workspaceId);
+        if (nav.valid && nav.target) {
+          useNotificationStore.setState({ pendingDeepLink: nav.target });
+          return { accepted: true, navigationTarget: nav.target };
+        }
+        return { accepted: true, reason: nav.reason };
+      }
     }
 
     return { accepted: true };
@@ -242,7 +282,8 @@ class NotificationEngine {
 
   public resetForSessionChange(): void {
     this.registrationGeneration++;
-    this.seenIds.clear();
+    this.seenDeliveryIds.clear();
+    this.seenTapIds.clear();
     const token = useNotificationStore.getState().registeredDeviceToken;
     useNotificationStore.setState({
       unreadCount: 0,

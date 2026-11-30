@@ -1,60 +1,38 @@
-# SCIPL Office — API Contract Gap Matrix (Phase 2)
+# SCIPL Office — API Contract Gap Matrix (Phase 3)
 
-**Contract Baseline:** `SCIPL-Office-Agent-Pack/contracts/openapi-draft.json` (OpenAPI 3.1.0, v0.1.0)  
+**Authoritative Draft Contract:** `SCIPL-Office-Agent-Pack/contracts/openapi-draft.json` (OpenAPI 3.1.0, v0.1.0)  
+**Joint Decision Document:** [BACKEND-FRONTEND-DECISIONS.md](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/docs/contracts/BACKEND-FRONTEND-DECISIONS.md)  
 **Frontend Canonical Types:** [models.ts](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/src/contracts/models.ts)  
-**Mock Transport:** [mockTransport.ts](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/src/core/api/mockTransport.ts)  
 **Central API Client:** [client.ts](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/src/core/api/client.ts)
 
 ---
 
-## 1. Summary of Contract Alignment Completed in Phase 2
+## 1. Phase 3 Wire-Protocol & Endpoint Verification Matrix
 
-Phase 2 eliminated dual incompatible API structures across `apiClient`, `mockTransport`, repositories, and TanStack Query hooks. Both mock and real transports now conform to one canonical contract structure:
-
-| Endpoint | Previous Mock Shape | Canonical Contract (Phase 2) | OpenAPI Draft Schema | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| `GET /dashboard/home` | `{ taskKpis, attendanceKpis, recentEmployees, priorityTasks }` | `{ period, asOfUtc, taskSummary, attendanceSummary, dailySummary, divisions, teams, projects, people, needsAttention }` | `Dashboard` | **Aligned** |
-| `GET /tasks` | `TaskItem[]` (raw array) | `CursorPage<TaskItem>` (`{ items, nextCursor, asOfUtc }`) | `TaskPage` | **Aligned** (pagination + DTO field notes below) |
-| `GET /tasks/{id}/timeline` | `TimelineEvent[]` | `CursorPage<TimelineEvent>` (`{ items, nextCursor, asOfUtc }`) | `TimelinePage` | **Aligned** |
-| `GET /tasks/{id}/comments` | `TaskComment[]` | `CursorPage<TaskComment>` (`{ items, nextCursor, asOfUtc }`) | `CommentPage` | **Aligned** |
-| `POST /tasks/{id}/actions` | `{ code, progressPercentage?, newAssigneeId? }`, `qaPass`/`qaFail` | `{ code, reason?, progress?, recipient? }`, `passQA`/`failQA`/`requestChanges` | `ActionRequest` | **Aligned** |
-| `GET /employees` | `EmployeeItem[]` (bypassed `apiClient`) | `CursorPage<EmployeeItem>` (`{ items, nextCursor, asOfUtc }`) | `EmployeePage` | **Aligned** |
-| `GET /teams` | `TeamItem[]` (bypassed `apiClient`) | `CursorPage<TeamItem>` (`{ items, nextCursor, asOfUtc }`) | `ResourcePage` | **Aligned** |
-| `GET /projects` | `ProjectItem[]` (bypassed `apiClient`) | `CursorPage<ProjectItem>` (`{ items, nextCursor, asOfUtc }`) | `ResourcePage` | **Aligned** |
-| `GET /divisions/{id}/overview` | Direct `mockFixtures` import in screen | `{ resource, period, asOfUtc, taskSummary, attendanceSummary, leaders, people, teams, projects, tasks }` | `ResourceOverview` | **Aligned** |
-| `GET /attendance/records` | `AttendanceRecord[]` | `CursorPage<AttendanceRecord>` (`{ items, nextCursor, asOfUtc }`) | `AttendancePage` | **Aligned** |
-| `GET /me/capabilities` | Local session lookup only | `Workspace` (`workspaceId, roleCode, roleLabel, scopeKind, scopeId, permissionVersion, capabilities, dashboardWidgets`) | `Workspace` | **Aligned** |
-| `POST /auth/otp/verify` | `{ accessToken, refreshToken, expiresIn, activeWorkspaceId, user }` | `{ accessToken, refreshToken, expiresInSeconds, workspaceSelectionRequired, user? }` | `TokenResponse` | **Partial (See Decision #1)** |
+| Area / Endpoint | OpenAPI Draft Spec | Current Mobile / Mock State | Phase 3 Status |
+| :--- | :--- | :--- | :--- |
+| `PATCH /notifications/{id}/read` | `PATCH`, returns `204` | Previously used `POST` | **Aligned in Phase 3** (`apiClient.patch` + `notificationRepository.markAsRead`) |
+| `Idempotency-Key` Header | Required on `POST /tasks`, `/tasks/bulk`, `/tasks/{id}/actions`, `/tasks/{id}/comments`, `/tasks/{id}/attachments`, `/task-recurrences`, `/files/upload-sessions*` | `sync.service.ts` used `x-idempotency-key`; `task.repository.ts` omitted header | **Aligned in Phase 3** (canonical `Idempotency-Key` header sent by `taskRepository` & `syncService`) |
+| `If-Match` Concurrency Header | Required on `POST /tasks/{id}/actions`, `PUT/PATCH /task-recurrences/{id}*`, `PUT /me/preferences`, `PUT/DELETE /admin/*` | Optional in mobile | **Aligned in Phase 3** (`taskRepository.executeTaskAction` accepts `rowVersion` -> `If-Match`) |
+| Pagination Query Params | `cursor`, `pageSize`, `search` -> `CursorPage<T>` (`{ items, nextCursor, asOfUtc }`) | Repositories passed `limit`; `mockTransport` defaulted `limit=20` | **Aligned in Phase 3** (`mockTransport` & `client` accept `pageSize ?? limit`; multi-page cursor verified) |
+| Error Format | `application/problem+json` `ProblemDetails` (`{ type, title, status, detail, traceId, errors }`) | `AppError` parses `ProblemDetails` | **Aligned** |
+| Date / Time Formats | UTC ISO-8601 (`date-time`: `*Utc`), local `date` (`from`, `to`, `businessDate`), IANA `timeZone` (`Asia/Kolkata`) | Mock uses UTC ISO-8601 (`*Utc`) and `Asia/Kolkata` | **Aligned** (query param `from`/`to`/`timeZone` vs `period` mapped at repo boundary in Phase 3/6) |
+| `POST /task-recurrences` vs `/tasks/recurring` | `POST /task-recurrences` (`RecurrenceRequest` -> `201 Recurrence`) | Mobile uses `POST /tasks/recurring` returning `{ scheduleId, occurrencesGenerated }` | **Pending Decision #4** (DTO mapper + endpoint alignment) |
+| `POST /auth/otp/request`, `/auth/otp/verify` | `OtpRequest` -> `202 OtpChallenge` -> `OtpVerify` (`challengeId`, `code`, `installationKey`) | Mobile sends `{ phone, otp }`, expects `TokenResponse.user` | **Pending Decisions #1 & #2** |
+| `GET /me/profile` | Missing in draft | Mobile needs `userAccountId`, `employeeId`, `displayName`, `mobileE164`, `designation` | **Pending Decision #1** |
+| `Workspace.scopeKind` | `"Organisation" \| "Division" \| "Team" \| "Project" \| "Self"` | Mobile uses `"Global"` instead of `"Organisation"`, omits `"Self"` | **Pending Decision #3** |
+| DTO Field Names (`TaskSummary`, `TaskDetail`, `ResourceSummary`, `EmployeeSummary`, `Comment`, `TimelineEvent`, `AttendanceRecord`, `Notification`) | OpenAPI DTO shapes | Mobile presentation models (`TaskItem`, `TeamItem`, `ProjectItem`, `EmployeeItem`, etc.) | **Pending Decision #4** (generated DTOs + repo mappers) |
+| `GET /admin/audit-logs`, `GET /admin/delegations` | Omitted in draft | Mobile consumes unpaginated arrays | **Pending Decision #5** |
+| `POST /notifications/read-all`, `/notifications/{id}/action` | Omitted in draft | Mobile calls `/notifications/read-all` and `/notifications/{id}/action` | **Pending Decision #6** |
 
 ---
 
-## 2. Unresolved Backend Contract Decisions (Action Required by Backend Developer)
+## 2. Discrepancies Between Mock Fixtures and Proposed Backend Contract
 
-Per Phase 2 governance, the frontend has **not** invented silent workarounds for unresolved backend questions. The following decisions must be finalized with the ASP.NET Core backend team before live integration:
+1. **Nested vs Flat Fields:** Mock `TaskItem` uses `progressPercentage`, `rowVersion`, `attachmentsCount`, `commentsCount`, `assignedBy.id` whereas OpenAPI `TaskSummary`/`TaskDetail` uses `progress`, `version`, `attachmentCount`, `commentCount`, `assignedBy.employeeId`.
+2. **Dashboard & Overview `period` Query:** Mobile passes `?period=today|week|month`; OpenAPI requires `?from=YYYY-MM-DD&to=YYYY-MM-DD&timeZone=Asia/Kolkata`.
+3. **Notification Schema:** Mock `NotificationItem` uses `title`, `body`, `isRead`, `type`, `actionable`; OpenAPI `Notification` uses `titleKey`, `eventType`, `resourceType`, `resourceId`, `readAtUtc` (nullable).
+4. **Comment & Timeline Schema:** Mock uses `Comment.content` and `TimelineEvent.action`/`timestampUtc`; OpenAPI uses `Comment.body` and `TimelineEvent.actionCode`/`occurredAtUtc`/`fromStatus`/`toStatus`.
+5. **Attendance Schema:** Mock uses flat `employeeId`, `employeeName`, `checkInTime` (`"09:05 AM"`); OpenAPI uses `employee: PersonRef`, `checkInAtUtc` (nullable ISO-8601), `isFinal: boolean`.
 
-1. **Authenticated User Identity Source (`TokenResponse.user` vs `/me/profile` vs JWT Claims):**
-   - `openapi-draft.json` defines `TokenResponse` as `{ accessToken, refreshToken, expiresInSeconds, workspaceSelectionRequired }` without a `user` object, and there is no `/me/profile` endpoint in `paths`.
-   - The frontend needs `userId`, `name`, and `phone` (for `assignedByMe` / `assignedToMe` scoping and header display).
-   - **Decision Needed:** Either include `user: { id, name, phone, designation }` in `TokenResponse`, add `GET /api/v1/me/profile`, or document standard JWT claims (`sub`, `name`, `phone_number`).
-
-2. **OTP Request/Verify Payload Shape:**
-   - `openapi-draft.json` specifies `OtpVerify` as `{ challengeId, code, installationKey }`, whereas current mobile `LoginScreen` / `authRepository` sends `{ phone, otp }`.
-   - **Decision Needed:** Confirm whether `POST /auth/otp/request` returns `challengeId` (`OtpChallenge`) that `LoginScreen` must pass into `POST /auth/otp/verify`.
-
-3. **Workspace `scopeKind` Enum Alignment:**
-   - `openapi-draft.json` uses `"Organisation" | "Division" | "Team" | "Project" | "Self"`.
-   - Current frontend `Workspace.scopeKind` uses `"Global" | "Division" | "Team" | "Project"`.
-   - **Decision Needed:** Confirm whether backend standardizes on `"Organisation"` (and `"Self"`) so frontend types and capability checks can be updated in sync.
-
-4. **Task & Resource DTO Field Names (Summary vs Detail):**
-   - `openapi-draft.json` `TaskSummary` uses `progress`, `version`, and `PersonRef` (`employeeId`, `name`, `roleLabel`), whereas UI components currently consume `TaskItem` (`progressPercentage`, `rowVersion`, `assignedBy.id`, `attachmentsCount`, `commentsCount`).
-   - Similarly, `ResourceSummary` uses `{ id, name, peopleCount, taskSummary }` while `TeamItem`/`ProjectItem` expect `lead`/`manager` and `completionPercentage`.
-   - **Decision Needed:** Confirm if `/teams` and `/projects` list endpoints will return enriched `TeamItem`/`ProjectItem` fields or minimal `ResourceSummary` (in which case repository DTO mappers will map `ResourceSummary` -> presentation models).
-
-5. **Admin Audit Logs & Delegations Endpoints:**
-   - `openapi-draft.json` includes `/admin/roles`, `/admin/grants`, `/admin/delegations/{id}` (delete/update) but omits `GET /admin/audit-logs` and `GET /admin/delegations` list endpoints.
-   - **Decision Needed:** Confirm exact paths and pagination schemas (`CursorPage`) for `GET /admin/audit-logs` and `GET /admin/delegations`.
-
-6. **Notifications Endpoints:**
-   - `openapi-draft.json` defines `GET /notifications` and `POST /notifications/{id}/read`, but omits `POST /notifications/read-all` and `POST /notifications/{id}/action`.
-   - **Decision Needed:** Confirm whether `read-all` and inline notification actions will be added to the backend API or handled via `/tasks/{id}/actions` + `/notifications/{id}/read`.
+*All 5 discrepancies are documented for explicit repository DTO mapping once Decisions #1–#6 are jointly approved; no silent fallback or dual wire formats are permitted.*

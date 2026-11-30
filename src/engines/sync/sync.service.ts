@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { OutboxItem, SyncState } from './sync.types';
+import { OutboxItem, OutboxStatus, SyncState } from './sync.types';
 import { apiClient } from '@/core/api/client';
 import { appConfig } from '@/core/config';
 import { queryClient } from '@/core/query/client';
@@ -7,9 +7,51 @@ import { queryKeys } from '@/core/query/keys';
 import { useFeedbackStore } from '../feedback/feedback.service';
 import { computeBackoffDelayMs, offlineService } from '../offline/offline.service';
 
-function getActiveAccountId(): string {
-  const { useSessionStore } = require('@/engines/session/session.service');
-  return useSessionStore.getState().user?.userId || 'anonymous';
+interface SessionScopeSnapshot {
+  accountId: string;
+  workspaceId: string;
+  sessionGen: number;
+  workspaceGen: number;
+}
+
+function getAuthenticatedScope(): SessionScopeSnapshot | null {
+  const { useSessionStore, sessionService } = require('@/engines/session/session.service');
+  const s = useSessionStore.getState();
+  if (!s.isAuthenticated || !s.user || !s.activeWorkspaceId || s.isLocked) {
+    return null;
+  }
+  return {
+    accountId: s.user.userId,
+    workspaceId: s.activeWorkspaceId,
+    sessionGen: sessionService.getSessionGeneration(),
+    workspaceGen: sessionService.getWorkspaceGeneration(),
+  };
+}
+
+function isSameScope(expected: SessionScopeSnapshot): boolean {
+  const current = getAuthenticatedScope();
+  return Boolean(
+    current &&
+      current.accountId === expected.accountId &&
+      current.workspaceId === expected.workspaceId &&
+      current.sessionGen === expected.sessionGen &&
+      current.workspaceGen === expected.workspaceGen
+  );
+}
+
+function isPermanentHttpError(err: unknown): boolean {
+  const status = (err as { status?: number } | null)?.status;
+  return status === 400 || status === 401 || status === 403 || status === 404 || status === 422;
+}
+
+let activeDrainPromise: Promise<{ succeeded: number; failed: number }> | null = null;
+let autoDrainTimer: NodeJS.Timeout | null = null;
+
+function clearAutoDrainTimer(): void {
+  if (autoDrainTimer) {
+    clearTimeout(autoDrainTimer);
+    autoDrainTimer = null;
+  }
 }
 
 export const useSyncStore = create<SyncState>((set, get) => ({
@@ -31,7 +73,16 @@ export const useSyncStore = create<SyncState>((set, get) => ({
   },
 
   restoreFromOfflineDb: async (accountId: string, workspaceId: string) => {
+    const scope = getAuthenticatedScope();
+    if (!scope || scope.accountId !== accountId || scope.workspaceId !== workspaceId) {
+      throw new Error('Authenticated, unlocked matching scope required for offline recovery.');
+    }
+
     const recovered = await offlineService.recoverScopeAfterRestart(accountId, workspaceId);
+    if (!isSameScope(scope)) {
+      return;
+    }
+
     const items: OutboxItem[] = recovered.map((r) => ({
       id: r.id,
       idempotencyKey: r.idempotencyKey,
@@ -60,7 +111,14 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     headers?: Record<string, string>,
     attachmentUris: string[] = []
   ) => {
-    const accountId = getActiveAccountId();
+    const scope = getAuthenticatedScope();
+    if (!scope) {
+      throw new Error('Authenticated, unlocked session required to queue offline mutations.');
+    }
+    if (scope.workspaceId !== workspaceId) {
+      throw new Error('Cannot enqueue mutation for an inactive workspace.');
+    }
+
     const id = `mut_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const idempotencyKey = `idemp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const createdAtUtc = new Date().toISOString();
@@ -68,8 +126,8 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     const newItem: OutboxItem = {
       id,
       idempotencyKey,
-      accountId,
-      workspaceId,
+      accountId: scope.accountId,
+      workspaceId: scope.workspaceId,
       endpoint,
       payload,
       ...(headers ? { headers } : {}),
@@ -83,8 +141,8 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     await offlineService.persistOutboxItem({
       id,
       idempotencyKey,
-      accountId,
-      workspaceId,
+      accountId: scope.accountId,
+      workspaceId: scope.workspaceId,
       endpoint,
       payload: (payload ?? {}) as Record<string, unknown>,
       headers,
@@ -95,6 +153,11 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       createdAtUtc,
     });
 
+    if (!isSameScope(scope)) {
+      await offlineService.removeOutboxItem(id, attachmentUris).catch(() => undefined);
+      throw new Error('Offline enqueue cancelled due to session or workspace change.');
+    }
+
     const updated = [...get().outbox, newItem];
     set({
       outbox: updated,
@@ -102,15 +165,27 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     });
 
     if (get().isOnline && !get().isSyncing) {
-      setTimeout(() => {
-        void get().drainOutbox();
+      clearAutoDrainTimer();
+      autoDrainTimer = setTimeout(() => {
+        autoDrainTimer = null;
+        if (isSameScope(scope)) {
+          void get().drainOutbox();
+        }
       }, 50);
+      if (typeof (autoDrainTimer as unknown as { unref?: () => void }).unref === 'function') {
+        (autoDrainTimer as unknown as { unref: () => void }).unref();
+      }
     }
 
     return newItem;
   },
 
   drainOutbox: async (options?: { ignoreBackoff?: boolean }) => {
+    clearAutoDrainTimer();
+    if (activeDrainPromise) {
+      return activeDrainPromise;
+    }
+
     const { isSyncing, isOnline, outbox, backendReplayApproved } = get();
     if (isSyncing || !isOnline) {
       return { succeeded: 0, failed: 0 };
@@ -120,108 +195,140 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       return { succeeded: 0, failed: 0 };
     }
 
+    const scope = getAuthenticatedScope();
+    if (!scope) {
+      return { succeeded: 0, failed: 0 };
+    }
+
     const nowMs = Date.now();
-    const activeWorkspace = apiClient.getWorkspaceId();
     const pending = outbox.filter(
       (i) =>
         (i.status === 'Pending' || i.status === 'Failed') &&
-        i.workspaceId === activeWorkspace &&
+        i.accountId === scope.accountId &&
+        i.workspaceId === scope.workspaceId &&
         (options?.ignoreBackoff || (i.nextRetryAtMs ?? 0) <= nowMs)
     );
     if (pending.length === 0) {
       return { succeeded: 0, failed: 0 };
     }
 
-    set({ isSyncing: true });
-    let succeeded = 0;
-    let failed = 0;
+    const runDrain = async (): Promise<{ succeeded: number; failed: number }> => {
+      set({ isSyncing: true });
+      let succeeded = 0;
+      let failed = 0;
 
-    for (const item of pending) {
-      if (apiClient.getWorkspaceId() !== item.workspaceId) {
-        continue;
-      }
-      const nextAttempt = item.attempts + 1;
       try {
-        set((state) => ({
-          outbox: state.outbox.map((i) =>
-            i.id === item.id ? { ...i, status: 'Syncing', attempts: nextAttempt } : i
-          ),
-        }));
-        await offlineService.updateOutboxStatus(item.id, 'Syncing', nextAttempt, 0);
+        for (const item of pending) {
+          if (!isSameScope(scope)) {
+            break;
+          }
+          const nextAttempt = item.attempts + 1;
+          try {
+            set((state) => ({
+              outbox: state.outbox.map((i) =>
+                i.id === item.id ? { ...i, status: 'Syncing', attempts: nextAttempt } : i
+              ),
+            }));
+            await offlineService.updateOutboxStatus(item.id, 'Syncing', nextAttempt, 0);
 
-        await apiClient.post(item.endpoint, item.payload, {
-          headers: {
-            ...(item.headers || {}),
-            'Idempotency-Key': item.idempotencyKey,
-            'x-workspace-id': item.workspaceId,
-          },
-        });
+            if (!isSameScope(scope)) {
+              await offlineService
+                .updateOutboxStatus(item.id, 'Pending', item.attempts, item.nextRetryAtMs ?? 0)
+                .catch(() => undefined);
+              break;
+            }
 
-        if (apiClient.getWorkspaceId() === item.workspaceId) {
-          queryClient.invalidateQueries({ queryKey: queryKeys.tasks(item.workspaceId) });
-          queryClient.invalidateQueries({ queryKey: queryKeys.home(item.workspaceId) });
+            await apiClient.post(item.endpoint, item.payload, {
+              headers: {
+                ...(item.headers || {}),
+                'Idempotency-Key': item.idempotencyKey,
+                'x-workspace-id': item.workspaceId,
+              },
+            });
+
+            if (!isSameScope(scope)) {
+              // Server committed for the prior scope; remove durable outbox item without mutating new scope UI
+              await offlineService.removeOutboxItem(item.id, item.attachmentUris ?? []).catch(() => undefined);
+              break;
+            }
+
+            queryClient.invalidateQueries({ queryKey: queryKeys.tasks(item.workspaceId) });
+            queryClient.invalidateQueries({ queryKey: queryKeys.home(item.workspaceId) });
+
+            await offlineService.removeOutboxItem(item.id, item.attachmentUris ?? []);
+
+            set((state) => {
+              const remaining = state.outbox.filter((i) => i.id !== item.id);
+              return {
+                outbox: remaining,
+                pendingCount: remaining.filter((i) => i.status === 'Pending').length,
+              };
+            });
+
+            succeeded++;
+          } catch (err: any) {
+            failed++;
+            const isConflict = err?.status === 409 || err?.status === 412;
+            const isPermanent = isPermanentHttpError(err);
+            const maxAttempts = offlineService.getMaxRetryAttempts();
+            const nextStatus: OutboxStatus = isConflict
+              ? 'Conflict'
+              : isPermanent || nextAttempt >= maxAttempts
+                ? 'DeadLetter'
+                : 'Failed';
+            const nextRetryAtMs =
+              nextStatus === 'Failed' ? Date.now() + computeBackoffDelayMs(nextAttempt) : 0;
+            const errMsg = err?.message || 'Network sync error';
+
+            await offlineService
+              .updateOutboxStatus(item.id, nextStatus, nextAttempt, nextRetryAtMs, errMsg)
+              .catch(() => undefined);
+
+            if (isSameScope(scope)) {
+              set((state) => {
+                const updated = state.outbox.map((i) =>
+                  i.id === item.id
+                    ? {
+                        ...i,
+                        status: nextStatus,
+                        attempts: nextAttempt,
+                        nextRetryAtMs,
+                        errorMessage: errMsg,
+                      }
+                    : i
+                );
+                return {
+                  outbox: updated,
+                  pendingCount: updated.filter((i) => i.status === 'Pending').length,
+                };
+              });
+            }
+          }
         }
 
-        await offlineService.removeOutboxItem(item.id, item.attachmentUris ?? []);
+        if (succeeded > 0 && isSameScope(scope)) {
+          useFeedbackStore.getState().emit('task.assigned', {
+            message: `${succeeded} offline change${succeeded > 1 ? 's' : ''} synchronized successfully.`,
+          });
+        }
 
-        set((state) => {
-          const remaining = state.outbox.filter((i) => i.id !== item.id);
-          return {
-            outbox: remaining,
-            pendingCount: remaining.filter((i) => i.status === 'Pending').length,
-          };
-        });
-
-        succeeded++;
-      } catch (err: any) {
-        failed++;
-        const isConflict = err?.status === 409 || err?.status === 412;
-        const maxAttempts = offlineService.getMaxRetryAttempts();
-        const nextStatus = isConflict
-          ? 'Conflict'
-          : nextAttempt >= maxAttempts
-            ? 'DeadLetter'
-            : 'Failed';
-        const nextRetryAtMs =
-          nextStatus === 'Failed' ? Date.now() + computeBackoffDelayMs(nextAttempt) : 0;
-        const errMsg = err?.message || 'Network sync error';
-
-        await offlineService.updateOutboxStatus(
-          item.id,
-          nextStatus,
-          nextAttempt,
-          nextRetryAtMs,
-          errMsg
-        );
-
-        set((state) => ({
-          outbox: state.outbox.map((i) =>
-            i.id === item.id
-              ? {
-                ...i,
-                status: nextStatus,
-                attempts: nextAttempt,
-                nextRetryAtMs,
-                errorMessage: errMsg,
-              }
-              : i
-          ),
-        }));
+        return { succeeded, failed };
+      } finally {
+        set({ isSyncing: false });
       }
-    }
+    };
 
-    set({ isSyncing: false });
-
-    if (succeeded > 0) {
-      useFeedbackStore.getState().emit('task.assigned', {
-        message: `${succeeded} offline change${succeeded > 1 ? 's' : ''} synchronized successfully.`,
-      });
-    }
-
-    return { succeeded, failed };
+    const currentPromise = runDrain().finally(() => {
+      if (activeDrainPromise === currentPromise) {
+        activeDrainPromise = null;
+      }
+    });
+    activeDrainPromise = currentPromise;
+    return currentPromise;
   },
 
   clearOutbox: () => {
+    clearAutoDrainTimer();
     set({ outbox: [], pendingCount: 0 });
   },
 }));

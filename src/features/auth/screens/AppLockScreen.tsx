@@ -3,7 +3,6 @@ import { View, StyleSheet } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { AppButton } from '@/design-system/primitives/AppButton';
-import { FormTextInput } from '@/design-system/forms/FormTextInput';
 import { FormError } from '@/design-system/forms/FormError';
 import { AuthenticationLayout } from '@/design-system/layouts/AuthenticationLayout';
 import { useSessionStore } from '@/engines/session/session.service';
@@ -11,27 +10,27 @@ import { appLockService } from '@/engines/app-lock/appLock.service';
 
 export const AppLockScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
-  const { unlockApp, user, signOut } = useSessionStore();
-  const [pin, setPin] = useState('');
+  const { user, signOut } = useSessionStore();
   const [error, setError] = useState<string | null>(null);
-  const [showPinInput, setShowPinInput] = useState(false);
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
 
   const handleBiometricUnlock = async () => {
-    setError(null);
-    const success = await appLockService.unlockWithBiometrics();
-    if (!success) {
-      setError('Biometric authentication cancelled or unavailable. Use PIN instead.');
-      setShowPinInput(true);
-    }
-  };
-
-  const handlePinUnlock = () => {
-    if (pin.length < 4) {
-      setError('Please enter your 4-digit PIN');
+    if (isAuthenticating) {
       return;
     }
     setError(null);
-    unlockApp();
+    setIsAuthenticating(true);
+    try {
+      const success = await appLockService.unlockWithBiometrics();
+      if (!success) {
+        setError(
+          appLockService.getLastAuthError() ||
+            'Biometric authentication failed or was cancelled. Please try again or sign out.'
+        );
+      }
+    } finally {
+      setIsAuthenticating(false);
+    }
   };
 
   return (
@@ -53,46 +52,18 @@ export const AppLockScreen: React.FC = () => {
           SCIPL Office Locked
         </AppText>
         <AppText variant="body" tone="secondary" align="center" style={styles.sub}>
-          Signed in as {user?.name || 'Authorized User'}. Unlock with device biometrics or passcode to continue.
+          Signed in as {user?.name || 'Authorized User'}. Verify with device biometrics to continue.
         </AppText>
 
         <FormError error={error} />
 
-        {!showPinInput ? (
-          <>
-            <AppButton
-              label="Unlock with Biometrics (Face ID)"
-              onPress={handleBiometricUnlock}
-              fullWidth
-              style={styles.unlockBtn}
-            />
-            <AppButton
-              label="Enter PIN / Passcode"
-              variant="secondary"
-              onPress={() => setShowPinInput(true)}
-              fullWidth
-              style={styles.unlockBtn}
-            />
-          </>
-        ) : (
-          <View style={{ width: '100%', marginBottom: 12 }}>
-            <FormTextInput
-              label="App Security PIN"
-              placeholder="Enter 4-digit PIN"
-              value={pin}
-              onChangeText={setPin}
-              secureTextEntry
-              keyboardType="number-pad"
-              maxLength={6}
-            />
-            <AppButton
-              label="Verify PIN & Unlock"
-              onPress={handlePinUnlock}
-              fullWidth
-              style={styles.unlockBtn}
-            />
-          </View>
-        )}
+        <AppButton
+          label={isAuthenticating ? 'Verifying Biometrics...' : 'Unlock with Biometrics'}
+          onPress={handleBiometricUnlock}
+          disabled={isAuthenticating}
+          fullWidth
+          style={styles.unlockBtn}
+        />
 
         <AppButton
           label="Sign Out"
@@ -123,11 +94,10 @@ const styles = StyleSheet.create({
   },
   sub: {
     marginTop: 8,
-    marginBottom: 16,
-    lineHeight: 20,
+    marginBottom: 24,
   },
   unlockBtn: {
-    marginBottom: 10,
+    marginBottom: 12,
   },
   signOutBtn: {
     marginTop: 4,

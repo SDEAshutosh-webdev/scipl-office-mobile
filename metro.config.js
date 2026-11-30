@@ -12,18 +12,6 @@ const config = {
     extraNodeModules: {
       '@': path.resolve(__dirname, 'src'),
     },
-    resolveRequest: (context, moduleName, platform) => {
-      if (moduleName === 'react-native/asset-registry') {
-        return {
-          filePath: path.resolve(
-            __dirname,
-            'node_modules/react-native/Libraries/Image/AssetRegistry.js'
-          ),
-          type: 'sourceFile',
-        };
-      }
-      return context.resolveRequest(context, moduleName, platform);
-    },
   },
 };
 

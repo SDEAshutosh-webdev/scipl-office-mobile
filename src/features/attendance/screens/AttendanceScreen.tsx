@@ -104,6 +104,10 @@ export const AttendanceScreen: React.FC = () => {
       <FlatList
         data={filtered}
         keyExtractor={(item) => item.id}
+        initialNumToRender={15}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        removeClippedSubviews
         renderItem={({ item }) => (
           <View
             style={[
@@ -161,7 +165,7 @@ export const AttendanceScreen: React.FC = () => {
               message={error instanceof Error ? error.message : 'Backend connection failed.'}
               onRetry={refetch}
             />
-          ) : null
+          ) : undefined
         }
       />
     </ListLayout>

@@ -36,6 +36,8 @@
 	<string>SCIPL Office uses location for attendance punch verification if enabled.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>SCIPL Office uses microphone for voice note attachments and task assignment dictation.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>SCIPL Office uses camera to capture photos for task attachments.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>SCIPL Office accesses photos for task attachments.</string>
 	<key>NSFaceIDUsageDescription</key>

@@ -6,7 +6,7 @@ export interface OfflineMigration {
   statements: SqlStatement[];
 }
 
-export const OFFLINE_SCHEMA_VERSION = 2;
+export const OFFLINE_SCHEMA_VERSION = 3;
 
 export const OFFLINE_MIGRATIONS: OfflineMigration[] = [
   {
@@ -75,6 +75,19 @@ export const OFFLINE_MIGRATIONS: OfflineMigration[] = [
       {
         sql: `CREATE INDEX IF NOT EXISTS idx_offline_file_refs_scope
           ON offline_file_refs (account_id, workspace_id);`,
+      },
+    ],
+  },
+  {
+    version: 3,
+    name: 'add_pending_file_deletions_table',
+    statements: [
+      {
+        sql: `CREATE TABLE IF NOT EXISTS pending_file_deletions (
+          uri TEXT PRIMARY KEY,
+          account_id TEXT NOT NULL,
+          created_at_utc TEXT NOT NULL
+        );`,
       },
     ],
   },

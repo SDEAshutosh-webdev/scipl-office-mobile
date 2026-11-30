@@ -138,6 +138,10 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
         renderItem={({ item }) => (
           <TaskCard task={item} onPress={() => onSelectTask(item.id)} />
         )}
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        removeClippedSubviews
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         refreshing={isLoading}
@@ -162,7 +166,7 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
               actionLabel={onNavigateAssign ? 'Assign New Task' : undefined}
               onAction={onNavigateAssign}
             />
-          ) : null
+          ) : undefined
         }
       />
     </ListLayout>

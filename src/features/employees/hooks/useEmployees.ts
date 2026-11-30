@@ -12,15 +12,15 @@ export const useEmployeesQuery = (filters?: EmployeeFilters) => {
   });
 };
 
-export const useInfiniteEmployeesQuery = (filters?: EmployeeFilters, limit: number = 20) => {
+export const useInfiniteEmployeesQuery = (filters?: EmployeeFilters, pageSize: number = 20) => {
   const activeWorkspaceId = useSessionStore((s) => s.activeWorkspaceId);
   return useInfiniteQuery({
-    queryKey: queryKeys.employeeList(activeWorkspaceId, { ...filters, paginated: true, limit }),
+    queryKey: queryKeys.employeeList(activeWorkspaceId, { ...filters, paginated: true, pageSize }),
     queryFn: ({ pageParam }) =>
       employeeRepository.getEmployeesPage({
         ...filters,
         cursor: pageParam as string | undefined,
-        limit,
+        pageSize,
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,

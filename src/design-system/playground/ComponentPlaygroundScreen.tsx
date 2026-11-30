@@ -17,10 +17,12 @@ import { ConfirmationDialog } from '../components/ConfirmationDialog';
 import { FormTextInput } from '../forms/FormTextInput';
 import { FormSwitch } from '../forms/FormSwitch';
 import { useFeedbackStore } from '@/engines/feedback/feedback.service';
+import { useVoiceRecording } from '@/engines/voice/useVoiceRecording';
 
 export const ComponentPlaygroundScreen: React.FC = () => {
   const { theme, isDark, setMode, spacing, radius } = useAppTheme();
   const { emit } = useFeedbackStore();
+  const { toggleRecording } = useVoiceRecording();
 
   const [activeSection, setActiveSection] = useState<'primitives' | 'compounds' | 'forms' | 'feedback'>('primitives');
   const [period, setPeriod] = useState<PeriodPreset>('today');
@@ -135,7 +137,9 @@ export const ComponentPlaygroundScreen: React.FC = () => {
               value={searchQuery}
               onChangeText={setSearchQuery}
               placeholder="Search components..."
-              onMicPress={() => emit('navigation.select')}
+              onMicPress={() => {
+                void toggleRecording();
+              }}
             />
 
             <Divider style={{ marginVertical: spacing.md }} />

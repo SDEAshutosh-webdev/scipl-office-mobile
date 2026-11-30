@@ -18,6 +18,7 @@ import { useSessionStore } from '@/engines/session/session.service';
 import { TaskItem, DivisionItem, EmployeeItem } from '@/contracts/models';
 import { useNotificationStore } from '@/engines/notifications/notification.service';
 import { usePreferencesStore } from '@/engines/preferences/preferences.service';
+import { useVoiceRecording } from '@/engines/voice/useVoiceRecording';
 
 export interface HomeScreenProps {
   onNavigateAssign: () => void;
@@ -44,6 +45,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const { user, capabilities } = useSessionStore();
   const { unreadCount } = useNotificationStore();
   const { homeSectionOrder } = usePreferencesStore();
+  const { toggleRecording } = useVoiceRecording();
   const [period, setPeriod] = useState<PeriodPreset>('today');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -145,7 +147,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <QuickActionCard
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        onMicPress={onOpenVoiceModal ? onOpenVoiceModal : () => {}}
+        onMicPress={onOpenVoiceModal ? onOpenVoiceModal : () => { void toggleRecording(); }}
         onAssignPress={onNavigateAssign}
         onMyTasksPress={() =>
           onNavigateTasks(isExecutiveAssigner ? 'assignedByMe' : 'assignedToMe')

@@ -33,6 +33,21 @@ class RealtimeService {
   private provider: IRealtimeTransportProvider | null = null;
 
   public setTransportProvider(provider: IRealtimeTransportProvider | null): void {
+    if (this.provider && this.provider !== provider) {
+      this.connectionGeneration++;
+      const prev = this.provider;
+      this.provider = null;
+      if (this.connectTimer) {
+        clearTimeout(this.connectTimer);
+        this.connectTimer = null;
+      }
+      if (this.reconnectTimer) {
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+      }
+      this.status = 'Disconnected';
+      void Promise.resolve(prev.disconnect()).catch(() => undefined);
+    }
     this.provider = provider;
   }
 
@@ -40,7 +55,7 @@ class RealtimeService {
     return this.status;
   }
 
-  public connect(workspaceId: string): void {
+  public connect(workspaceId: string, isInternalReconnect: boolean = false): void {
     if (this.connectTimer) {
       clearTimeout(this.connectTimer);
       this.connectTimer = null;
@@ -52,8 +67,10 @@ class RealtimeService {
 
     const gen = ++this.connectionGeneration;
     this.currentWorkspaceId = workspaceId;
-    this.status = 'Connecting';
-    this.reconnectAttempts = 0;
+    this.status = isInternalReconnect ? 'Reconnecting' : 'Connecting';
+    if (!isInternalReconnect) {
+      this.reconnectAttempts = 0;
+    }
 
     if (this.provider) {
       const activeProvider = this.provider;
@@ -190,7 +207,7 @@ class RealtimeService {
     if (this.status === 'Disconnected' || this.status === 'Unavailable') {
       return;
     }
-    if (this.status === 'Connected') {
+    if (this.status === 'Connected' || this.status === 'Connecting') {
       this.status = 'Reconnecting';
     }
 
@@ -207,7 +224,7 @@ class RealtimeService {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = setTimeout(() => {
       if (gen === this.connectionGeneration && this.status === 'Reconnecting') {
-        this.connect(this.currentWorkspaceId);
+        this.connect(this.currentWorkspaceId, true);
       }
     }, baseDelay + jitter);
     if (typeof (this.reconnectTimer as unknown as { unref?: () => void }).unref === 'function') {

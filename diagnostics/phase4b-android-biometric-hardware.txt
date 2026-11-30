@@ -1,0 +1,6 @@
+﻿Legacy Settings: false
+
+Sensors:
+
+CurrentSession: null
+

@@ -7,8 +7,13 @@ export interface AttachmentOwnershipScope {
   workspaceId: string;
 }
 
+export type AttachmentUploadState = 'local_only' | 'uploading' | 'uploaded' | 'failed';
+
 export interface FileMetadata {
   id: string;
+  localId: string;
+  serverAttachmentId?: string;
+  uploadState: AttachmentUploadState;
   name: string;
   sizeBytes: number;
   mimeType: string;
@@ -39,6 +44,7 @@ export interface IAttachmentUploadProvider {
     session: UploadSession,
     onProgress?: (progressPct: number) => void
   ) => Promise<{
+    serverAttachmentId?: string;
     remoteUrl?: string;
     scanStatus: AttachmentScanStatus;
     uploadedAtUtc?: string;

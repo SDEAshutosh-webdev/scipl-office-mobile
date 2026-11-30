@@ -1,7 +1,7 @@
 # Agent handover status
 
-- Active phase: **Phase 4 Complete (Checkpoints 1–5)** (COMPLETE — Stopped for consolidated Technical Lead review before Phase 5).
-- Checkpoint: Branch `chore/phase2a-rn-0.88.1-upgrade` + Combined Phase 4 Completion (`b917be5`, `b51f845`, `333be48`, `843ba8c`, + Checkpoint 5).
+- Active phase: **Phase 5 — Combined Engineering Hardening (Checkpoints 1–6)** (COMPLETE — Stopped at consolidated Technical Lead review gate before Phase 6).
+- Checkpoint: Branch `chore/phase2a-rn-0.88.1-upgrade` (`843ba8c` + Phase 5 Checkpoints 1–6).
 - Historical Approvals:
   - Phase 2A: **APPROVED**
   - Phase 3 preparation: **CONDITIONALLY APPROVED** (final API contract decisions deferred to Phase 6A)
@@ -15,7 +15,7 @@
   - **Phase 4C:** Sound, haptics and mascot (**APPROVED for development progression**; physical feedback verification pending)
   - **Phase 4D.1–4D.4 (Combined Phase 4):** Voice Closure, Attachment Engine, Offline SQLite Engine, Notifications & Realtime Foundations (**COMPLETE — Pending Consolidated TL Review of `PHASE-04-COMPLETE-REVIEW-PACK.zip`**)
   - **Phase 4D.2+:** Remaining native engines (attachment, offline, notifications)
-  - **Phase 5:** Engineering hardening (includes native app-switcher privacy, dependency vulnerability remediation, production cleartext traffic restrictions, missing iOS Xcode configuration, and iOS audio interruption handling)
+  - **Phase 5:** Engineering hardening (**COMPLETE — Pending Consolidated TL Review of `PHASE-05-COMPLETE-REVIEW-PACK.zip`**)
   - **Phase 6:** Claude design and user flows
   - **Phase 6A:** Final API contracts (deferred from Phase 3 until after Phase 6)
   - **Phase 6B:** Backend integration
@@ -24,26 +24,27 @@
 - Production verdict: **NOT APPROVED** — pending Phases 5–7 and mandatory physical hardware release gates.
 
 ## Update after each bounded task
-- Phase / task / approval: Combined Phase 4 Completion (Checkpoints 1–5) — Complete; paused for consolidated Technical Lead review (`PHASE-04-COMPLETE-REVIEW-PACK.zip`).
+- Phase / task / approval: Phase 5 Combined Engineering Hardening (Checkpoints 1–6) — Complete; stopped for consolidated Technical Lead review (`PHASE-05-COMPLETE-REVIEW-PACK.zip`).
 - Deliverables:
-  - [PHASE-04-COMPLETE-REVIEW-PACK.zip](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/PHASE-04-COMPLETE-REVIEW-PACK.zip)
-  - [PHASE-04-COMPLETION-REPORT.md](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/docs/audits/PHASE-04-COMPLETION-REPORT.md)
-  - [phase4-complete-jest.log](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase4-complete-jest.log)
-  - [phase4-complete-gradle.log](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase4-complete-gradle.log)
-  - [phase4-complete-device.txt](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase4-complete-device.txt)
-  - [phase4-complete-release.bundle](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase4-complete-release.bundle)
+  - [PHASE-05-COMPLETE-REVIEW-PACK.zip](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/PHASE-05-COMPLETE-REVIEW-PACK.zip)
+  - [PHASE-05-ENGINEERING-HARDENING-REPORT.md](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/docs/audits/PHASE-05-ENGINEERING-HARDENING-REPORT.md)
+  - [phase5-jest.log](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase5-jest.log)
+  - [phase5-gradle.log](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase5-gradle.log)
+  - [phase5-device.txt](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase5-device.txt)
+  - [phase5-release.bundle](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase5-release.bundle)
+  - [phase5-npm-audit.txt](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase5-npm-audit.txt)
+  - [phase5-provenance.txt](file:///c:/Users/ashutosh.chikhalkar/Desktop/proapp/diagnostics/phase5-provenance.txt)
 - Commands / exit codes / evidence paths:
-  - `npm run typecheck` (`tsc --noEmit`) — exit code `0` (0 errors).
-  - `npm run lint` (`eslint "src/**/*.{ts,tsx}" "tests/**/*.{ts,tsx}"`) — exit code `0` (0 errors, 0 warnings).
-  - `npm test` (`jest`) — exit code `0` (**28 passed, 28 total** suites; **173 passed, 173 total** tests; `diagnostics/phase4-complete-jest.log`).
-  - `npx react-native bundle --platform android --dev false ...` — exit code `0` (`diagnostics/phase4-complete-release.bundle`).
-  - `.\gradlew.bat assembleDebug assembleRelease` — exit code `0` (`BUILD SUCCESSFUL in 1m 39s`, `diagnostics/phase4-complete-gradle.log`).
-  - `HA2392P0` (`TB330XUP`): `app-release.apk` installed (`Success`), `RECORD_AUDIO`/`CAMERA`/`POST_NOTIFICATIONS` granted (`granted=true`), `MainActivity` launched (`PID 16769`), 0 `AndroidRuntime` fatal errors (`diagnostics/phase4-complete-device.txt`).
+  - `npm run typecheck` (`tsc --noEmit`) — exit code `0` (`diagnostics/phase5-typecheck.log`).
+  - `npm run lint` (`eslint "src/**/*.{ts,tsx}" "tests/**/*.{ts,tsx}"`) — exit code `0` (`diagnostics/phase5-lint.log`).
+  - `npm test -- --no-coverage` (`jest --no-coverage`) — exit code `0` (**28 passed, 28 total** suites; **180 passed, 180 total** tests; `diagnostics/phase5-jest.log`).
+  - `npx react-native bundle --platform android --dev false ...` — exit code `0` (`diagnostics/phase5-release.bundle`).
+  - `.\gradlew.bat assembleDebug assembleRelease` — exit code `0` (`BUILD SUCCESSFUL in 1m 17s`, `diagnostics/phase5-gradle.log`).
+  - `HA2392P0` (`TB330XUP`): `app-release.apk` installed (`Success`), `RECORD_AUDIO`/`CAMERA`/`POST_NOTIFICATIONS` granted, `MainActivity` cold launch (`Status: ok`, `TotalTime: 841ms`, `PID 19616`), 0 `AndroidRuntime:E` / `ReactNativeJS:E` errors (`diagnostics/phase5-device.txt`).
 - Passed / failed / blocked / not tested:
-  - Passed: Checkpoints 1–5, `typecheck`, `lint`, 28/28 Jest suites (173 tests), Metro production bundle, Android Debug & Release builds, device APK install + permissions + release launch on `HA2392P0`.
-  - Partial / Pending: Live interactive Android mic/camera/push/SQLite end-to-end UI tests (pending backend/interactive session).
-  - Blocked: iOS build & device verification (Windows host; macOS/Xcode unavailable); physical biometric & haptic release gates (`TB330XUP` lacks biometric & vibrator hardware).
+  - Passed: Phase 4 closure findings 1–11, production cleartext restriction, `FLAG_SECURE` + iOS privacy shield, iOS `.xcodeproj` & `Info.plist` & audio interruption, query retry & FlatList optimization, CI workflow (`.github/workflows/ci.yml`), `typecheck`, `lint`, 28/28 Jest suites (180 tests), Metro release bundle, Android Debug & Release builds, device release install & cold launch on `HA2392P0`.
+  - Blocked / Deferred: iOS `pod install`/`xcodebuild`/device checks (Windows host); physical biometric & haptic verification (`TB330XUP` lacks hardware); real push/SignalR/backend validation (Phase 6B); production release signing (Phase 7); major-version-only `zod`/`i18next` upgrades.
 - Remaining risks and decisions needed:
-  - Phase 5 hardening (iOS Xcode project, `usesCleartextTraffic="false"`, app-switcher privacy), Phase 6 design/flows, Phase 6A joint API contracts, Phase 6B backend integration, and physical hardware release gates.
+  - Technical Lead review of `PHASE-05-COMPLETE-REVIEW-PACK.zip` and authorization to begin Phase 6.
 - Phase recommendation and stop point:
-  - Combined Phase 4 complete. Stop here for consolidated Technical Lead review of `PHASE-04-COMPLETE-REVIEW-PACK.zip` before beginning Phase 5.
+  - Phase 5 Combined Engineering Hardening complete. Stop here for consolidated Technical Lead review before Phase 6.

@@ -298,6 +298,35 @@ describe('Phase 3 API Contract Validation & Multi-Page Cursor Pagination', () =>
         expect(seenKeys[0]).toBe(seenKeys[1]);
 
         // 2. Offline outbox enqueue -> failed drain -> online replay
+        const { offlineDbAdapter } = require('@/native/adapters/offlineDb.adapter');
+        const { offlineService } = require('@/engines/offline/offline.service');
+        const { useSessionStore } = require('@/engines/session/session.service');
+        offlineDbAdapter.setDriverForTesting({
+          executeSql: async () => undefined,
+          querySql: async () => [],
+          executeTransaction: async () => undefined,
+        });
+        offlineService.resetInitializationForTesting();
+        await useSessionStore.getState().setUserSession(
+          {
+            userId: 'emp_p3_1',
+            name: 'Phase3 User',
+            phone: '+919000000103',
+            accessToken: 'tok_p3',
+            refreshToken: 'rt_p3',
+          },
+          [
+            {
+              workspaceId: '1',
+              roleCode: 'MD',
+              roleLabel: 'MD',
+              scopeKind: 'Global',
+              permissionVersion: '1',
+              capabilities: ['tasks.read', 'tasks.assign'],
+              dashboardWidgets: [],
+            },
+          ]
+        );
         useSyncStore.getState().clearOutbox();
         useSyncStore.getState().setBackendReplayApproved(true);
         useSyncStore.getState().setOnlineStatus(false);
@@ -315,6 +344,8 @@ describe('Phase 3 API Contract Validation & Multi-Page Cursor Pagination', () =>
         expect(seenKeys.length).toBeGreaterThanOrEqual(4);
         expect(seenKeys[2]).toBe(seenKeys[3]);
       } finally {
+        const { offlineDbAdapter } = require('@/native/adapters/offlineDb.adapter');
+        offlineDbAdapter.setDriverForTesting(null);
         useSyncStore.getState().setBackendReplayApproved(false);
         useSyncStore.getState().clearOutbox();
         useSyncStore.getState().setOnlineStatus(true);

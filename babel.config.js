@@ -1,5 +1,9 @@
 function inlineAllowedEnvVars({ types: t }) {
-  const ALLOWED_ENV_KEYS = new Set(['USE_MOCK_API', 'API_BASE_URL']);
+  const ALLOWED_ENV_KEYS = new Set([
+    'USE_MOCK_API',
+    'API_BASE_URL',
+    'ENABLE_NATIVE_STORAGE_DIAGNOSTIC',
+  ]);
   return {
     visitor: {
       MemberExpression(path) {
@@ -31,7 +35,6 @@ module.exports = {
         root: ['./src'],
         alias: {
           '@': './src',
-          'react-native/asset-registry': './node_modules/react-native/Libraries/Image/AssetRegistry.js',
         },
         extensions: ['.ios.js', '.android.js', '.js', '.ts', '.tsx', '.json'],
       },

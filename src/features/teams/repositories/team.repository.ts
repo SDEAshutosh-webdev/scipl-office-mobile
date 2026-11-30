@@ -4,12 +4,23 @@ import { TeamItem, TeamFilters } from '../types/team.types';
 
 export interface TeamPageParams extends TeamFilters {
   cursor?: string;
+  pageSize?: number;
   limit?: number;
 }
 
 export class TeamRepository {
   public async getTeamsPage(params?: TeamPageParams): Promise<CursorPage<TeamItem>> {
-    return apiClient.get<CursorPage<TeamItem>>('/teams', { params });
+    if (!params) {
+      return apiClient.get<CursorPage<TeamItem>>('/teams');
+    }
+    const { limit, pageSize, ...rest } = params;
+    const resolvedPageSize = pageSize ?? limit;
+    return apiClient.get<CursorPage<TeamItem>>('/teams', {
+      params: {
+        ...rest,
+        ...(resolvedPageSize !== undefined ? { pageSize: resolvedPageSize } : {}),
+      },
+    });
   }
 
   public async getTeams(filters?: TeamFilters): Promise<TeamItem[]> {

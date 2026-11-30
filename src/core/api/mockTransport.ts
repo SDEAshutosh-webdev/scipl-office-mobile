@@ -1,3 +1,4 @@
+import { AppError } from '../errors/AppError';
 import {
   initialMockTasks,
   mockDivisions,
@@ -261,10 +262,32 @@ class MockTransportService {
     };
   }
 
-  public executeTaskAction(taskId: string, req: TaskActionRequest): TaskItem {
+  private actionIdempotencyCache = new Map<string, TaskItem>();
+
+  public executeTaskAction(
+    taskId: string,
+    req: TaskActionRequest,
+    options?: { ifMatch?: string; idempotencyKey?: string }
+  ): TaskItem {
+    if (options?.idempotencyKey && this.actionIdempotencyCache.has(options.idempotencyKey)) {
+      return this.actionIdempotencyCache.get(options.idempotencyKey)!;
+    }
+
     const task = this.tasks.find((t) => t.id === taskId);
     if (!task) {
-      throw new Error(`Task ${taskId} not found`);
+      throw new AppError({
+        title: 'Not Found',
+        status: 404,
+        detail: `Task ${taskId} not found`,
+      });
+    }
+
+    if (options?.ifMatch !== undefined && options.ifMatch !== task.rowVersion) {
+      throw new AppError({
+        title: 'Concurrency Conflict',
+        status: 409,
+        detail: `Task rowVersion mismatch: expected ${task.rowVersion}, got ${options.ifMatch}`,
+      });
     }
 
     const actor = {
@@ -336,7 +359,7 @@ class MockTransportService {
         break;
     }
 
-    task.rowVersion = `RV_${Date.now()}`;
+    task.rowVersion = `RV_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 
     // Record timeline
     if (!this.timeline[taskId]) {
@@ -350,6 +373,10 @@ class MockTransportService {
       timestampUtc: new Date().toISOString(),
       details: req.reason || `Action ${req.code} executed`,
     });
+
+    if (options?.idempotencyKey) {
+      this.actionIdempotencyCache.set(options.idempotencyKey, { ...task });
+    }
 
     return task;
   }

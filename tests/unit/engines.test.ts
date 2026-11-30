@@ -19,6 +19,28 @@ describe('Section 9 Dedicated Engines Tests', () => {
     });
 
     it('creates upload session and executes typed upload provider', async () => {
+      const { useSessionStore } = require('@/engines/session/session.service');
+      await useSessionStore.getState().setUserSession(
+        {
+          userId: 'emp_eng_1',
+          name: 'Engine Tester',
+          phone: '+919000000101',
+          accessToken: 'tok_eng',
+          refreshToken: 'rt_eng',
+        },
+        [
+          {
+            workspaceId: '1',
+            roleCode: 'MD',
+            roleLabel: 'MD',
+            scopeKind: 'Global',
+            permissionVersion: '1',
+            capabilities: ['tasks.read'],
+            dashboardWidgets: [],
+          },
+        ]
+      );
+
       const session = attachmentService.createUploadSession({
         name: 'site_inspection.pdf',
         sizeBytes: 2 * 1024 * 1024,
@@ -28,12 +50,18 @@ describe('Section 9 Dedicated Engines Tests', () => {
       expect(session.chunksTotal).toBe(2);
       expect(session.status).toBe('pending');
       expect(session.file.remoteUrl).toBeUndefined();
+      expect(session.file.localId).toBe(session.file.id);
+      expect(session.file.serverAttachmentId).toBeUndefined();
+      expect(() => attachmentService.getSubmittableServerAttachmentIds([session.file])).toThrow(
+        'has not been uploaded'
+      );
 
       const completed = await attachmentService.executeUploadWithProvider(session.sessionId, {
         uploadAttachment: async (_s, onProgress) => {
           onProgress?.(50);
           onProgress?.(100);
           return {
+            serverAttachmentId: 'srv_att_1',
             remoteUrl: 'https://api.example.test/attachments/1',
             scanStatus: 'Ready',
           };
@@ -42,6 +70,10 @@ describe('Section 9 Dedicated Engines Tests', () => {
       expect(completed.status).toBe('completed');
       expect(completed.progressPercentage).toBe(100);
       expect(completed.file.scanStatus).toBe('Ready');
+      expect(completed.file.serverAttachmentId).toBe('srv_att_1');
+      expect(attachmentService.getSubmittableServerAttachmentIds([completed.file])).toEqual([
+        'srv_att_1',
+      ]);
       expect(completed.file.remoteUrl).toBe('https://api.example.test/attachments/1');
     });
   });

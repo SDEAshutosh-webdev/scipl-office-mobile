@@ -11,6 +11,7 @@ import { useNotificationStore } from '@/engines/notifications/notification.servi
 import { realtimeService } from '@/engines/realtime/realtime.service';
 import { useSessionStore } from '@/engines/session/session.service';
 import { useSyncStore } from '@/engines/sync/sync.service';
+import { authRepository } from '@/features/auth/repositories/auth.repository';
 import { attendanceRepository } from '@/features/attendance/repositories/attendance.repository';
 import { dashboardRepository } from '@/features/dashboard/repositories/dashboard.repository';
 import { divisionRepository } from '@/features/divisions/repositories/division.repository';
@@ -20,11 +21,14 @@ import { taskRepository } from '@/features/tasks/repositories/task.repository';
 import { teamRepository } from '@/features/teams/repositories/team.repository';
 
 describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolation', () => {
+  const originalApiBaseUrl = appConfig.apiBaseUrl;
+
   beforeAll(() => {
     appConfig.useMockApi = true;
   });
 
   afterEach(async () => {
+    appConfig.apiBaseUrl = originalApiBaseUrl;
     appConfig.useMockApi = true;
     await useSessionStore.getState().signOut();
   });
@@ -211,18 +215,103 @@ describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolati
       expect(attachmentService.getUploadSession(session.sessionId)).toBeUndefined();
 
       // 4. Pending outbox mutations, persisted storage, and realtime disconnected on logout
-      useSyncStore.getState().setOnlineStatus(false);
-      await useSyncStore.getState().enqueueMutation('/tasks', { title: 'Offline task' }, '1');
-      expect(useSyncStore.getState().pendingCount).toBe(1);
-      expect(await secureStorage.getAccessToken()).toBe(tokenRes.accessToken);
+      const { offlineDbAdapter } = require('@/native/adapters/offlineDb.adapter');
+      const { offlineService } = require('@/engines/offline/offline.service');
+      offlineDbAdapter.setDriverForTesting({
+        executeSql: async () => undefined,
+        querySql: async () => [],
+        executeTransaction: async () => undefined,
+      });
+      offlineService.resetInitializationForTesting();
+      try {
+        useSyncStore.getState().setOnlineStatus(false);
+        await useSyncStore.getState().enqueueMutation('/tasks', { title: 'Offline task' }, '1');
+        expect(useSyncStore.getState().pendingCount).toBe(1);
+        expect(await secureStorage.getAccessToken()).toBe(tokenRes.accessToken);
 
-      await useSessionStore.getState().signOut();
+        await useSessionStore.getState().signOut();
+      } finally {
+        offlineDbAdapter.setDriverForTesting(null);
+      }
       expect(useSyncStore.getState().pendingCount).toBe(0);
       expect(useSyncStore.getState().outbox).toHaveLength(0);
       expect(await secureStorage.getAccessToken()).toBeNull();
       expect(await secureStorage.getSessionData()).toBeNull();
       expect(realtimeService.getStatus()).toBe('Disconnected');
       expect(useNotificationStore.getState().unreadCount).toBe(0);
+    });
+
+    it('isolates Workspace A -> B -> A switching, logout/relogin across users, and delayed mutation responses', async () => {
+      // Login as User 1 (Ashok Rao, emp_1)
+      const u1Token: any = await authRepository.verifyOtp('9822012345', '123456');
+      const u1Workspaces: any[] = await apiClient.get('/me/workspaces');
+      await useSessionStore.getState().setUserSession(
+        {
+          userId: u1Token.user.id,
+          name: u1Token.user.name,
+          phone: u1Token.user.phone,
+          accessToken: u1Token.accessToken,
+          refreshToken: u1Token.refreshToken,
+        },
+        u1Workspaces
+      );
+
+      // Workspace A ('1') -> B ('2') -> A ('1')
+      queryClient.setQueryData(queryKeys.home('1', 'today', 'emp_1'), { marker: 'wsA' });
+      await useSessionStore.getState().selectWorkspace('2');
+      expect(apiClient.getWorkspaceId()).toBe('2');
+      expect(queryClient.getQueryData(queryKeys.home('1', 'today', 'emp_1'))).toBeUndefined();
+
+      queryClient.setQueryData(queryKeys.home('2', 'today', 'emp_1'), { marker: 'wsB' });
+      await useSessionStore.getState().selectWorkspace('1');
+      expect(apiClient.getWorkspaceId()).toBe('1');
+      expect(queryClient.getQueryData(queryKeys.home('2', 'today', 'emp_1'))).toBeUndefined();
+      expect(queryClient.getQueryData(queryKeys.home('1', 'today', 'emp_1'))).toBeUndefined();
+
+      // Delayed mutation aborted when workspace switches mid-flight
+      const delayedMutation = taskRepository.createTask({
+        title: 'Delayed Task Mutation',
+        description: 'Should abort on workspace switch',
+        priority: 'Normal',
+        dueAtUtc: new Date().toISOString(),
+        recipient: { employeeId: 'emp_101' },
+      });
+      await useSessionStore.getState().selectWorkspace('2');
+      await expect(delayedMutation).rejects.toMatchObject({ status: 499 });
+
+      // Logout -> Relogin as User 2 (Mahesh Gaikwad, emp_101)
+      await useSessionStore.getState().signOut();
+      expect(useSessionStore.getState().isAuthenticated).toBe(false);
+      expect(useSessionStore.getState().user).toBeNull();
+      expect(await secureStorage.getAccessToken()).toBeNull();
+
+      const u2Token: any = await authRepository.verifyOtp('9823011223', '123456');
+      const u2Workspaces: any[] = await apiClient.get('/me/workspaces');
+      await useSessionStore.getState().setUserSession(
+        {
+          userId: u2Token.user.id,
+          name: u2Token.user.name,
+          phone: u2Token.user.phone,
+          accessToken: u2Token.accessToken,
+          refreshToken: u2Token.refreshToken,
+        },
+        u2Workspaces
+      );
+      expect(useSessionStore.getState().user?.userId).toBe('emp_101');
+      expect(useSessionStore.getState().can('admins.manage_delegations')).toBe(false);
+    });
+
+    it('fails closed on auth and token refresh when mock mode is disabled and backend is unavailable', async () => {
+      appConfig.apiBaseUrl = 'http://127.0.0.1:1';
+      appConfig.useMockApi = false;
+      await secureStorage.saveTokens('expired_access', 'expired_refresh');
+
+      await expect(authRepository.requestOtp('9822012345')).rejects.toBeInstanceOf(AppError);
+      await expect(authRepository.verifyOtp('9822012345', '123456')).rejects.toBeInstanceOf(AppError);
+
+      const refreshed = await useSessionStore.getState().refreshAccessToken();
+      expect(refreshed).toBeNull();
+      expect(useSessionStore.getState().isAuthenticated).toBe(false);
     });
   });
 

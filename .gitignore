@@ -47,3 +47,18 @@ Thumbs.db
 .vscode/
 *.swp
 
+# Local machine & signing configs
+android/local.properties
+ios/.xcode.env.local
+*.jks
+*.p12
+*.mobileprovision
+*.cer
+
+# Generated bundles, coverage & review archives
+coverage/
+diagnostics/*.bundle
+diagnostics/*.bundle.map
+PHASE-*.zip
+
+

@@ -1,0 +1,65 @@
+name: SCIPL Office Mobile CI
+
+on:
+  push:
+    branches: [main, develop, 'chore/**']
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  quality-and-tests:
+    name: Typecheck, Lint, Jest & Release Bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test -- --no-coverage
+      - run: npx react-native bundle --platform android --dev false --entry-file index.js --bundle-output /tmp/scipl-release.bundle --reset-cache
+      - run: npm audit --omit=dev || true
+
+  android-build:
+    name: Android Debug & Release Build
+    runs-on: ubuntu-latest
+    needs: quality-and-tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Ensure Android SDK 37, Build Tools 37.0.0 & NDK 27.1.12297006
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37" "build-tools;37.0.0" "ndk;27.1.12297006"
+      - run: npm ci
+      - name: Build Android Debug and Release APKs
+        working-directory: android
+        run: ./gradlew assembleDebug assembleRelease --no-daemon
+
+  ios-build-check:
+    name: iOS Simulator Build (macOS)
+    runs-on: macos-15
+    needs: quality-and-tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - name: Install CocoaPods
+        working-directory: ios
+        run: pod install
+      - name: Build iOS Simulator Debug
+        working-directory: ios
+        run: xcodebuild -workspace SCIPLOffice.xcworkspace -scheme SCIPLOffice -configuration Debug -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build

@@ -1,0 +1,11 @@
+﻿--------- beginning of main
+11-28 14:45:04.556 26087 26265 I ReactNativeJS: Running "SCIPLOffice" with {"rootTag":1,"initialProps":{},"fabric":true}
+11-28 14:45:05.203 26087 26265 I ReactNativeJS: [Phase4ANativeHarness] securityLevel=SECURE_SOFTWARE
+11-28 14:45:06.033 26087 26265 I ReactNativeJS: [Phase4ANativeHarness] writeRead=PASS
+11-28 14:45:06.236 26087 26265 I ReactNativeJS: [Phase4ANativeHarness] namespaceIsolation=PASS
+11-28 14:45:06.289 26087 26265 I ReactNativeJS: [Phase4ANativeHarness] PHASE1_WRITE_COMPLETE
+11-28 14:45:12.911 26336 26405 I ReactNativeJS: Running "SCIPLOffice" with {"rootTag":1,"initialProps":{},"fabric":true}
+11-28 14:45:13.564 26336 26405 I ReactNativeJS: [Phase4ANativeHarness] securityLevel=SECURE_SOFTWARE
+11-28 14:45:14.326 26336 26405 I ReactNativeJS: [Phase4ANativeHarness] restartPersistence=PASS
+11-28 14:45:14.570 26336 26405 I ReactNativeJS: [Phase4ANativeHarness] deletion=PASS
+11-28 14:45:14.571 26336 26405 I ReactNativeJS: [Phase4ANativeHarness] PHASE2_RESTART_AND_DELETE_COMPLETE
