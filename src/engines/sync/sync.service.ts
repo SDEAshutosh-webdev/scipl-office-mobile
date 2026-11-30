@@ -62,6 +62,39 @@ function clearRetryTimer(): void {
   }
 }
 
+function scheduleNextRetry(
+  scope: AuthenticatedScope,
+  outbox: OutboxItem[],
+  isOnline: boolean,
+  isSyncing: boolean,
+  onTrigger: () => void
+): void {
+  if (!isOnline || isSyncing || !isSameScope(scope)) {
+    return;
+  }
+  const maxAttempts = offlineService.getMaxRetryAttempts();
+  const eligible = outbox.filter(
+    (i) =>
+      (i.status === 'Pending' || (i.status === 'Failed' && i.attempts < maxAttempts)) &&
+      i.accountId === scope.accountId &&
+      i.workspaceId === scope.workspaceId &&
+      (i.nextRetryAtMs ?? 0) > 0
+  );
+  if (eligible.length === 0) {
+    return;
+  }
+  const earliestMs = Math.min(...eligible.map((i) => i.nextRetryAtMs ?? Date.now()));
+  const delayMs = Math.max(10, earliestMs - Date.now());
+  clearRetryTimer();
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    onTrigger();
+  }, delayMs);
+  if (typeof (retryTimer as unknown as { unref?: () => void }).unref === 'function') {
+    (retryTimer as unknown as { unref: () => void }).unref();
+  }
+}
+
 export const useSyncStore = create<SyncState>((set, get) => ({
   isOnline: true,
   isSyncing: false,
@@ -114,6 +147,11 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     set({
       outbox: items,
       pendingCount: items.filter((i) => i.status === 'Pending' || i.status === 'Failed').length,
+    });
+    scheduleNextRetry(scope, items, get().isOnline, get().isSyncing, () => {
+      if (isSameScope(scope) && get().isOnline && !get().isSyncing) {
+        void get().drainOutbox();
+      }
     });
   },
 
@@ -223,6 +261,11 @@ export const useSyncStore = create<SyncState>((set, get) => ({
         (options?.ignoreBackoff || (i.nextRetryAtMs ?? 0) <= nowMs)
     );
     if (pending.length === 0) {
+      scheduleNextRetry(scope, outbox, isOnline, isSyncing, () => {
+        if (isSameScope(scope) && get().isOnline && !get().isSyncing) {
+          void get().drainOutbox();
+        }
+      });
       return { succeeded: 0, failed: 0 };
     }
 
@@ -326,31 +369,11 @@ export const useSyncStore = create<SyncState>((set, get) => ({
           });
         }
 
-        if (isSameScope(scope) && get().isOnline) {
-          const maxAttempts = offlineService.getMaxRetryAttempts();
-          const eligibleFailed = get().outbox.filter(
-            (i) =>
-              i.status === 'Failed' &&
-              i.accountId === scope.accountId &&
-              i.workspaceId === scope.workspaceId &&
-              i.attempts < maxAttempts &&
-              (i.nextRetryAtMs ?? 0) > 0
-          );
-          if (eligibleFailed.length > 0) {
-            const earliestMs = Math.min(...eligibleFailed.map((i) => i.nextRetryAtMs ?? Date.now()));
-            const delayMs = Math.max(10, earliestMs - Date.now());
-            clearRetryTimer();
-            retryTimer = setTimeout(() => {
-              retryTimer = null;
-              if (isSameScope(scope) && get().isOnline && !get().isSyncing) {
-                void get().drainOutbox();
-              }
-            }, delayMs);
-            if (typeof (retryTimer as unknown as { unref?: () => void }).unref === 'function') {
-              (retryTimer as unknown as { unref: () => void }).unref();
-            }
+        scheduleNextRetry(scope, get().outbox, get().isOnline, false, () => {
+          if (isSameScope(scope) && get().isOnline && !get().isSyncing) {
+            void get().drainOutbox();
           }
-        }
+        });
 
         return { succeeded, failed };
       } finally {
