@@ -240,6 +240,18 @@ Product owner will provide ZIP at Phase 6. Do not assume its contents, implement
 - **Blocked / Deferred:** iOS `pod install`/`xcodebuild`/device checks (Windows host); physical biometric & haptic verification (`TB330XUP` lacks hardware); real push/SignalR/backend validation (Phase 6B); production release signing (Phase 7); major-version `zod`/`i18next` upgrades.
 - **Next Proposed Action:** Technical Lead review of `PHASE-05-COMPLETE-REVIEW-PACK.zip` before authorizing Phase 6.
 
+### Progress Entry — 2026-11-30 (GitHub Repository Preparation & Push)
+- **Repository URL:** `https://github.com/SDEAshutosh-webdev/scipl-office-mobile.git` (private)
+- **Pushed Branch & Tag:** `chore/phase2a-rn-0.88.1-upgrade` (`e5447df..0e05c43`) and tag `pre-rn-0.88.1-upgrade` (no force-push, no `main` merge).
+- **Cleanup:** Deleted 15 superseded intermediate ZIPs locally; preserved `PHASE-05-COMPLETE-REVIEW-PACK.zip` and `diagnostics/` evidence.
+- **CI Results:** `.github/workflows/ci.yml` pushed to `origin`. Local `gh` CLI is not installed on this Windows host, so remote GitHub Actions execution results (including `ios-build-check` on `macos-15`) are **NOT VERIFIED** locally and must be checked in the GitHub Actions UI (`https://github.com/SDEAshutosh-webdev/scipl-office-mobile/actions`).
+- **Outstanding Blockers:** Remote GitHub Actions macOS iOS build verification, physical iOS/Android biometric & haptic hardware gates, Phase 5 Technical Lead review, Phase 6–7.
+
+### Progress Entry — 2026-11-30 (Simplified GitHub Setup — Direct Push to `main`, CI/CD Deferred)
+- **Project Owner Decision:** Approved pushing the current project directly to `main` on `https://github.com/SDEAshutosh-webdev/scipl-office-mobile.git` (private) and deferring CI/CD, GitHub Actions, branch protection, and PR workflows for now.
+- **Actions Taken:** Moved `.github/workflows/ci.yml` to `.github/workflows-deferred/ci.yml` (preserved for future activation); verified `.gitignore` and secret scan; fast-forwarded `main` from `chore/phase2a-rn-0.88.1-upgrade` preserving all commit and checkpoint history; pushed `main` to `origin`.
+- **Phase 5 Gate:** Phase 5 Technical Lead review remains pending before Phase 6.
+
 ### Technical Lead Decision & Progress Entry — 2026-11-30 (Combined Phase 4 Completion — Checkpoints 1–5)
 - **Technical Lead Decision:** Phase 4D.1 accepted for controlled progression; project owner authorized completing all remaining Phase 4 engines in one combined development cycle with sequential internal checkpoints (`b917be5`, `b51f845`, `333be48`, `843ba8c`, + Checkpoint 5).
 - **Implemented:**

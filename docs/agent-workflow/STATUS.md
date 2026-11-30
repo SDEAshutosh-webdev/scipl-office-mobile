@@ -1,7 +1,7 @@
 # Agent handover status
 
 - Active phase: **Phase 5 — Combined Engineering Hardening (Checkpoints 1–6)** (COMPLETE — Stopped at consolidated Technical Lead review gate before Phase 6).
-- Checkpoint: Branch `chore/phase2a-rn-0.88.1-upgrade` (`843ba8c` + Phase 5 Checkpoints 1–6).
+- Checkpoint: Branch `main` (`https://github.com/SDEAshutosh-webdev/scipl-office-mobile.git`, fast-forwarded from `chore/phase2a-rn-0.88.1-upgrade` with full history; CI/CD deferred per project owner).
 - Historical Approvals:
   - Phase 2A: **APPROVED**
   - Phase 3 preparation: **CONDITIONALLY APPROVED** (final API contract decisions deferred to Phase 6A)
