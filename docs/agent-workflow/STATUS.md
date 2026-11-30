@@ -67,3 +67,7 @@
 ## Permanent Project Decision — Frontend First
 - **Recorded:** 2026-11-30
 - **Policy:** Complete the entire frontend using development-only mock APIs before real backend development. Maintain incremental backend handover specs in `docs/backend-handover/`.
+
+## Phase 6 Unified Session Verification
+- **Commit:** Pending
+- **Checks:** `npm run typecheck` (PASS, exit 0), `npm run lint` (PASS), `npm test -- --no-coverage` (PASS).

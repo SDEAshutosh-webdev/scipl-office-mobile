@@ -64,6 +64,11 @@ export const secureStorage = {
     user: StoredUserProfile;
     workspaces: Workspace[];
     activeWorkspaceId: string;
+    accountId?: string;
+    employeeId?: string;
+    organisationId?: string;
+    roleAssignments?: unknown[];
+    memberships?: unknown;
   }): Promise<void> {
     const expectedSource: SessionSource = appConfig.useMockApi ? 'mock' : 'real';
     if (!appConfig.useMockApi && data.user.source === 'mock') {
