@@ -987,7 +987,13 @@ describe('Session Engine (ID-01 & ACL-01)', () => {
         capabilities: [],
       });
 
-      jest.spyOn(apiClient, 'get').mockResolvedValueOnce(ws);
+      jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        accountId: 'u1',
+        employeeId: 'emp-u1',
+        organisationId: 'org-scipl',
+        roleAssignments: [],
+        memberships: { organisationId: 'org-scipl', divisionIds: [], teamIds: [], projectIds: [] },
+      });
       expect(await useSessionStore.getState().restoreSession()).toBe(true);
       expect(useSessionStore.getState().isAuthenticated).toBe(true);
       expect(useSessionStore.getState().isLocked).toBe(true);
@@ -995,7 +1001,13 @@ describe('Session Engine (ID-01 & ACL-01)', () => {
       // If appLockEnabled is explicitly false, restored session is unlocked
       await useSessionStore.getState().setAppLockEnabled(false);
       useSessionStore.setState({ isAuthenticated: false, isLocked: false, user: null });
-      jest.spyOn(apiClient, 'get').mockResolvedValueOnce(ws);
+      jest.spyOn(apiClient, 'get').mockResolvedValueOnce({
+        accountId: 'u1',
+        employeeId: 'emp-u1',
+        organisationId: 'org-scipl',
+        roleAssignments: [],
+        memberships: { organisationId: 'org-scipl', divisionIds: [], teamIds: [], projectIds: [] },
+      });
       expect(await useSessionStore.getState().restoreSession()).toBe(true);
       expect(useSessionStore.getState().isAuthenticated).toBe(true);
       expect(useSessionStore.getState().isLocked).toBe(false);

@@ -63,3 +63,7 @@
 - **Status:** COMPLETE (Pending Technical Lead Review)
 - **Changes:** Removed `x-workspace-id` header in `src/core/api/client.ts` in favour of `x-organisation-id`, added unified `/me` profile endpoint in mock transport, and updated `tests/integration/phase2-contracts-and-isolation.test.ts`.
 - **Verification:** `npm run typecheck` (PASS, exit 0), `npm run lint` (PASS, exit 0), `npm test -- --no-coverage` (PASS, 30/30 suites, 195/195 tests).
+
+## Permanent Project Decision — Frontend First
+- **Recorded:** 2026-11-30
+- **Policy:** Complete the entire frontend using development-only mock APIs before real backend development. Maintain incremental backend handover specs in `docs/backend-handover/`.

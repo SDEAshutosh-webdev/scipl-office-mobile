@@ -163,6 +163,12 @@ export const useSessionStore = create<SessionState>((set, get) => {
 
     set({
       isAuthenticated: false,
+      accountId: undefined,
+      employeeId: undefined,
+      organisationId: undefined,
+      roleAssignments: [],
+      memberships: null,
+      permissionGeneration: get().permissionGeneration + 1,
       hasRestoredCredentials: options.hasRestoredCredentials,
       isLocked: false,
       user: null,
@@ -275,12 +281,31 @@ export const useSessionStore = create<SessionState>((set, get) => {
       // Activate API credentials and authenticated state only AFTER persistence & revalidation succeed
       apiClient.setToken(session.accessToken);
       apiClient.setActiveUserId(session.userId);
+      apiClient.setOrganisation('org-scipl');
       apiClient.setWorkspace(activeWorkspaceId);
+
+      const mappedAssignments: ScopedRoleAssignment[] = workspaces.map((ws) => ({
+        roleId: `role-${ws.roleCode.toLowerCase()}`,
+        roleCode: ws.roleCode,
+        scopeType: ws.scopeKind === 'Global' ? 'organisation' : 'division',
+        scopeId: ws.workspaceId,
+        capabilities: ws.capabilities,
+      }));
 
       set({
         isAuthenticated: true,
         hasRestoredCredentials: true,
         isLocked: false,
+        accountId: session.userId,
+        employeeId: `emp-${session.userId}`,
+        organisationId: 'org-scipl',
+        roleAssignments: mappedAssignments,
+        memberships: {
+          organisationId: 'org-scipl',
+          divisionIds: ['div-1'],
+          teamIds: ['team-1'],
+          projectIds: ['proj-1'],
+        },
         user: session,
         workspaces,
         activeWorkspaceId,
@@ -410,17 +435,24 @@ export const useSessionStore = create<SessionState>((set, get) => {
             });
 
             try {
-              const serverWorkspaces = await apiClient.get<Workspace[]>('/me/workspaces');
+              const profile = await apiClient.get<{
+                accountId: string;
+                employeeId: string;
+                organisationId: string;
+                roleAssignments: ScopedRoleAssignment[];
+                memberships: OrganisationalMemberships;
+              }>('/me');
               if (gen !== sessionGeneration) {
                 return false;
               }
-              if (!Array.isArray(serverWorkspaces) || serverWorkspaces.length === 0) {
+              if (!profile || !profile.accountId || !profile.employeeId || !profile.organisationId) {
                 return await failClosed(true, false);
               }
+              apiClient.setOrganisation(profile.organisationId);
+              const serverWorkspaces = data.workspaces && data.workspaces.length > 0 ? data.workspaces : [];
               const validWs =
                 serverWorkspaces.find((w) => w.workspaceId === data.activeWorkspaceId) ||
                 serverWorkspaces[0];
-              apiClient.setWorkspace(validWs.workspaceId);
 
               set({
                 isAuthenticated: true,
@@ -428,14 +460,19 @@ export const useSessionStore = create<SessionState>((set, get) => {
                 isLocked: shouldLockOnRestore,
                 appLockEnabled,
                 lockInstanceId: nextLockId,
+                accountId: profile.accountId,
+                employeeId: profile.employeeId,
+                organisationId: profile.organisationId,
+                roleAssignments: profile.roleAssignments ?? [],
+                memberships: profile.memberships ?? null,
                 user: {
                   ...data.user,
                   accessToken,
                   refreshToken: refreshToken || '',
                 },
                 workspaces: serverWorkspaces,
-                activeWorkspaceId: validWs.workspaceId,
-                capabilities: validWs.capabilities,
+                activeWorkspaceId: validWs ? validWs.workspaceId : '1',
+                capabilities: [],
                 isRestoring: false,
               });
 
@@ -495,6 +532,17 @@ export const useSessionStore = create<SessionState>((set, get) => {
       const workspaces = get().workspaces;
       set({
         activeWorkspaceId: workspaceId,
+        roleAssignments: ws
+          ? [
+              {
+                roleId: `role-${ws.roleCode.toLowerCase()}`,
+                roleCode: ws.roleCode,
+                scopeType: ws.scopeKind === 'Global' ? 'organisation' : 'division',
+                scopeId: ws.workspaceId,
+                capabilities: ws.capabilities,
+              },
+            ]
+          : [],
         capabilities: ws.capabilities,
       });
 
@@ -516,6 +564,17 @@ export const useSessionStore = create<SessionState>((set, get) => {
             user: currentUser,
             workspaces,
             activeWorkspaceId: workspaceId,
+        roleAssignments: ws
+          ? [
+              {
+                roleId: `role-${ws.roleCode.toLowerCase()}`,
+                roleCode: ws.roleCode,
+                scopeType: ws.scopeKind === 'Global' ? 'organisation' : 'division',
+                scopeId: ws.workspaceId,
+                capabilities: ws.capabilities,
+              },
+            ]
+          : [],
           });
         });
       }
@@ -701,15 +760,14 @@ export const useSessionStore = create<SessionState>((set, get) => {
     },
 
     bumpPermissionGeneration: () => {
+      const { queryClient } = require('@/core/query/client');
+      queryClient.clear();
       set((state) => ({ permissionGeneration: state.permissionGeneration + 1 }));
     },
 
     can: (capability: string, scopeType?: ScopeType, scopeId?: string) => {
       const state = get();
-      if (state.roleAssignments.length > 0) {
-        return hasScopedCapability(state.roleAssignments, capability, scopeType, scopeId);
-      }
-      return state.capabilities.includes(capability);
+      return hasScopedCapability(state.roleAssignments, capability, scopeType, scopeId, state.organisationId);
     },
   };
 });

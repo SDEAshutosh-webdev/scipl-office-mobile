@@ -39,6 +39,32 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
     const originalApiBaseUrl = appConfig.apiBaseUrl;
     const server = http.createServer((req, res) => {
       res.setHeader('Content-Type', 'application/json');
+      if (req.url === '/me' && req.headers.authorization === 'Bearer jwt_persisted_101') {
+        res.statusCode = 200;
+        res.end(
+          JSON.stringify({
+            accountId: 'emp_101',
+            employeeId: 'emp-101',
+            organisationId: 'org-scipl',
+            roleAssignments: [
+              {
+                roleId: 'role-teamlead',
+                roleCode: 'TeamLead',
+                scopeType: 'team',
+                scopeId: '15',
+                capabilities: ['tasks.read', 'tasks.assign'],
+              },
+            ],
+            memberships: {
+              organisationId: 'org-scipl',
+              divisionIds: [],
+              teamIds: ['15'],
+              projectIds: [],
+            },
+          })
+        );
+        return;
+      }
       if (req.url === '/me/workspaces' && req.headers.authorization === 'Bearer jwt_persisted_101') {
         res.statusCode = 200;
         res.end(

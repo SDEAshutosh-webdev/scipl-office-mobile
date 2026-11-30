@@ -288,3 +288,10 @@ Product owner will provide ZIP at Phase 6. Do not assume its contents, implement
 - **Date:** 2026-11-30
 - **Scope:** Unified session architecture finalisation (single account, employee identity, organisation context; `x-organisation-id` header; `/me` unified profile; separated `hasAnyCapability` vs `canAccessResource`).
 - **Next Action:** Joint API contract approval with backend developer (`docs/contracts/PHASE-06A-API-CONTRACT-DECISIONS.md`) and Phase 6 Technical Lead sign-off.
+
+### Permanent Project Decision — Frontend First (2026-11-30)
+- **Decision:** Complete the entire SCIPL Office frontend before starting real backend development.
+- **Rules:**
+  - Continue using explicit development-only mock APIs; do not implement the real backend yet.
+  - Provisional API contracts may be updated according to frontend requirements; do not introduce unnecessary compatibility layers for unimplemented APIs.
+  - Maintain incremental backend handover documentation in `docs/backend-handover/` for every implemented feature (business requirements, user journeys, endpoints, DTOs, validation rules, scoped permissions, expected backend behaviour, loading/success/error/offline states, and unresolved business decisions).

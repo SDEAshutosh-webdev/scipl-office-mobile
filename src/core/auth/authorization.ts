@@ -18,6 +18,7 @@ export interface OrganisationalMemberships {
 
 export interface ResourceAccessContext {
   organisationId?: string | null;
+  activeOrganisationId?: string | null;
   scopeType?: ScopeType;
   scopeId?: string | null;
 }
@@ -52,6 +53,9 @@ export function canAccessResource(
   context: ResourceAccessContext
 ): boolean {
   if (!context.organisationId || !assignments || assignments.length === 0) {
+    return false;
+  }
+  if (context.activeOrganisationId && context.organisationId !== context.activeOrganisationId) {
     return false;
   }
 
