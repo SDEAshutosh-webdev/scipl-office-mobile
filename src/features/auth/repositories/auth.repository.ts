@@ -13,13 +13,15 @@ export class AuthRepository {
   public async getWorkspaces(): Promise<Workspace[]> {
     return apiClient.get<Workspace[]>('/me/workspaces');
   }
-  async fetchProfileWithToken(accessToken: string, userId?: string) {
-    apiClient.setToken(accessToken);
-    if (userId) {
-      apiClient.setActiveUserId(userId);
-    }
+  async fetchProfileWithToken(accessToken: string, accountOrEmployeeId?: string) {
     const { validateUnifiedUserProfile } = require('@/contracts/unifiedProfile') as typeof import('@/contracts/unifiedProfile');
-    const raw = await apiClient.get<unknown>('/me');
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${accessToken}`,
+    };
+    if (accountOrEmployeeId) {
+      headers['x-mock-identity'] = accountOrEmployeeId;
+    }
+    const raw = await apiClient.get<unknown>('/me', { headers });
     return validateUnifiedUserProfile(raw);
   }
 }

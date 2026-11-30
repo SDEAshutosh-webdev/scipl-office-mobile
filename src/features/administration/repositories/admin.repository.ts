@@ -1,5 +1,4 @@
 import { apiClient } from '@/core/api/client';
-import { Workspace } from '@/contracts/models';
 import { AuditLogItem, RoleDelegationItem, CapabilityMatrixItem } from '../types/admin.types';
 
 const ALL_SYSTEM_CAPABILITIES: Array<{

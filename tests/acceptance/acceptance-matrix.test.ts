@@ -1,4 +1,5 @@
 import { activateTestSession } from '../helpers/sessionTestHelper';
+import { MOCK_PROFILES } from '@/core/auth/mockProfiles.dev';
 import { appConfig } from '@/core/config';
 import { mockTransport } from '@/core/api/mockTransport';
 import { sessionService, useSessionStore } from '@/engines/session/session.service';
@@ -22,8 +23,8 @@ describe('QA Acceptance and Regression Matrix (acceptance-tests.md)', () => {
   });
 
   beforeEach(async () => {
-    // Reset to MD global workspace
-    await sessionService.switchWorkspace('1');
+    // Reset to MD unified session
+    await activateTestSession(MOCK_PROFILES['acc-md-01']);
     useFeedbackStore.getState().dismissToast();
   });
 
@@ -44,42 +45,38 @@ describe('QA Acceptance and Regression Matrix (acceptance-tests.md)', () => {
       expect(useSessionStore.getState().capabilities).toEqual([]);
     });
 
-    it('SEC-04: Role privilege isolation between Global MD and Ward TeamLead', async () => {
+    it('SEC-04: Role privilege isolation between Global MD and Division Manager', async () => {
       // Re-initialize session as MD
-      await activateTestSession();
+      await activateTestSession(MOCK_PROFILES['acc-md-01']);
 
       // Verify MD capabilities
-      expect(sessionService.hasCapability('admins.manage_delegations')).toBe(true);
-      expect(sessionService.hasCapability('tasks.assign_bulk')).toBe(true);
+      expect(useSessionStore.getState().canSee('tasks.assign')).toBe(true);
+      expect(useSessionStore.getState().canSee('admin.view')).toBe(true);
 
-      // Switch to TeamLead workspace
-      await sessionService.switchWorkspace('2');
-      expect(sessionService.hasCapability('admins.manage_delegations')).toBe(false);
-      expect(sessionService.hasCapability('tasks.assign_bulk')).toBe(false);
-      expect(sessionService.hasCapability('tasks.assign')).toBe(true);
+      // Switch to ordinary employee identity
+      await activateTestSession(MOCK_PROFILES['acc-emp-01']);
+      expect(useSessionStore.getState().canSee('admin.view')).toBe(false);
 
       // Restore MD
-      await sessionService.switchWorkspace('1');
+      await activateTestSession(MOCK_PROFILES['acc-md-01']);
     });
 
-    it('SEC-08: Workspace switching cancels pending queries and isolates tenant cache', async () => {
-      await sessionService.switchWorkspace('2');
-      const activeWs = sessionService.getActiveWorkspace();
-      expect(activeWs?.workspaceId).toBe('2');
-      expect(activeWs?.scopeKind).toBe('Team');
+    it('SEC-08: Account switching cancels pending queries and isolates tenant cache', async () => {
+      await activateTestSession(MOCK_PROFILES['acc-dm-01']);
+      expect(useSessionStore.getState().accountId).toBe('acc-dm-01');
+      expect(useSessionStore.getState().organisationId).toBe('org-scipl');
 
-      await sessionService.switchWorkspace('1');
-      const restoredWs = sessionService.getActiveWorkspace();
-      expect(restoredWs?.workspaceId).toBe('1');
-      expect(restoredWs?.scopeKind).toBe('Global');
+      await activateTestSession(MOCK_PROFILES['acc-md-01']);
+      expect(useSessionStore.getState().accountId).toBe('acc-md-01');
+      expect(useSessionStore.getState().organisationId).toBe('org-scipl');
     });
 
     it('SEC-09: Unauthorized action or deep link capability is rejected at rule level', () => {
-      const canManageDelegations = sessionService.hasCapability('admins.manage_delegations');
-      expect(canManageDelegations).toBe(true);
+      const canAssign = useSessionStore.getState().canSee('tasks.assign');
+      expect(canAssign).toBe(true);
 
       // Verify non-existent dangerous capability is strictly denied
-      const hasRootEscalation = sessionService.hasCapability('system.super_escalate');
+      const hasRootEscalation = useSessionStore.getState().canSee('system.super_escalate');
       expect(hasRootEscalation).toBe(false);
     });
   });
@@ -148,7 +145,7 @@ describe('QA Acceptance and Regression Matrix (acceptance-tests.md)', () => {
         const item = await syncService.enqueue(
           '/tasks/tsk_101/actions',
           { code: 'progress', progressPercentage: 75 },
-          '1',
+          useSessionStore.getState().organisationId,
           { 'If-Match': currentTask.rowVersion }
         );
 

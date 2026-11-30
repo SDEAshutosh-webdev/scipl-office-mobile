@@ -1,4 +1,5 @@
 import { activateTestSession } from '../helpers/sessionTestHelper';
+import { MOCK_PROFILES } from '@/core/auth/mockProfiles.dev';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { AppState, NativeModules } from 'react-native';
@@ -298,17 +299,17 @@ describe('Phase 4C Native Feedback Engine & Sathi Toast Workflow', () => {
     const stopSpy = jest.spyOn(audioAdapter, 'stopAll').mockResolvedValue(undefined);
     const playSpy = jest.spyOn(audioAdapter, 'playSound').mockResolvedValue(undefined);
     await activateTestSession();
-    const wsGenA = sessionService.getWorkspaceGeneration();
+    const wsGenA = sessionService.getSessionGeneration();
     useFeedbackStore.getState().emit('task.assigned', {
       message: 'Workspace A toast',
       onAction: jest.fn(),
     });
     expect(useFeedbackStore.getState().currentToast).not.toBeNull();
 
-    await useSessionStore.getState().activateTestSession('B');
+    await activateTestSession(MOCK_PROFILES['acc-dm-01']);
     expect(useFeedbackStore.getState().currentToast).toBeNull();
     expect(stopSpy).toHaveBeenCalled();
-    await useSessionStore.getState().activateTestSession('A');
+    await activateTestSession(MOCK_PROFILES['acc-md-01']);
 
     // Stale callback from original Workspace A (wsGenA) must be rejected even though activeWorkspaceId is 'A' again
     playSpy.mockClear();

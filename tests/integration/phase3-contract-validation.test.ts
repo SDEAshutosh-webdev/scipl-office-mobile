@@ -312,9 +312,12 @@ describe('Phase 3 API Contract Validation & Multi-Page Cursor Pagination', () =>
         useSyncStore.getState().clearOutbox();
         useSyncStore.getState().setBackendReplayApproved(true);
         useSyncStore.getState().setOnlineStatus(false);
-        await useSyncStore.getState().enqueueMutation('/tasks/tsk_101/actions', { code: 'start' }, '1', {
-          'If-Match': 'RV_1',
-        });
+        await useSyncStore.getState().enqueueMutation(
+          '/tasks/tsk_101/actions',
+          { code: 'start' },
+          useSessionStore.getState().organisationId,
+          { 'If-Match': 'RV_1' }
+        );
 
         shouldFail = true;
         useSyncStore.getState().setOnlineStatus(true);

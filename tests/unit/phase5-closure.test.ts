@@ -1,4 +1,5 @@
 import { activateTestSession } from '../helpers/sessionTestHelper';
+import { MOCK_PROFILES } from '@/core/auth/mockProfiles.dev';
 import * as fs from 'fs';
 import * as path from 'path';
 import { appConfig } from '@/core/config';
@@ -123,15 +124,15 @@ describe('Phase 5 Final Targeted Closure', () => {
     const wsADraftUri = 'file:///private/attachments/ws_a_draft.pdf';
     await offlineService.saveDraft({
       id: 'draft_ws_a',
-      accountId: 'emp_p5_1',
-      workspaceId: 'ws_a',
+      accountId: useSessionStore.getState().accountId,
+      workspaceId: useSessionStore.getState().organisationId,
       kind: 'task',
       payload: { title: 'Draft in WS A' },
       attachmentUris: [wsADraftUri],
     });
 
     const cleanupSpy = jest.spyOn(attachmentAdapter, 'cleanupAbandonedFiles').mockResolvedValue(undefined);
-    await useSessionStore.getState().activateTestSession('ws_b');
+    await activateTestSession(MOCK_PROFILES['acc-dm-01']);
 
     expect(cleanupSpy).toHaveBeenCalled();
     const lastProtectedArg = cleanupSpy.mock.calls[cleanupSpy.mock.calls.length - 1][0];
@@ -160,8 +161,8 @@ describe('Phase 5 Final Targeted Closure', () => {
     await offlineService.persistOutboxItem({
       id: 'mut_bio_1',
       idempotencyKey: 'idemp_bio_1',
-      accountId: 'emp_p5_1',
-      workspaceId: 'ws_a',
+      accountId: useSessionStore.getState().accountId,
+      workspaceId: useSessionStore.getState().organisationId,
       endpoint: '/tasks',
       payload: { title: 'Locked Outbox Task' },
       attachmentUris: [],
@@ -183,7 +184,7 @@ describe('Phase 5 Final Targeted Closure', () => {
 
   it('4. schedules bounded retry for failed operations and cancels timers on offline/clear', async () => {
     useSyncStore.setState({ isOnline: false });
-    await useSyncStore.getState().enqueueMutation('/tasks', { title: 'Retry Task' }, 'ws_a');
+    await useSyncStore.getState().enqueueMutation('/tasks', { title: 'Retry Task' }, useSessionStore.getState().organisationId);
     useSyncStore.setState({ isOnline: true });
 
     const postSpy = jest.spyOn(apiClient, 'post').mockRejectedValueOnce(new Error('503 Unavailable'));

@@ -23,7 +23,7 @@ function getCurrentScope(): AttachmentScopeWithGen | null {
     return null;
   }
   return {
-    accountId: s.user.userId,
+    accountId: s.user.accountId,
     workspaceId: s.organisationId,
     sessionGen: sessionService.getSessionGeneration(),
     workspaceGen: sessionService.getSessionGeneration(),

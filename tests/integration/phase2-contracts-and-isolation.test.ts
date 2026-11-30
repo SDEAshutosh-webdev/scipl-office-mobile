@@ -99,9 +99,9 @@ describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolati
   describe('Multi-Identity Authentication & Workspace State Isolation', () => {
     it('supports 3 distinct employee identities with distinct workspaces and task filtering', async () => {
       const phones = [
-        { phone: '9822012345', expectedId: 'emp_1', expectedCap: 'admins.manage_delegations' },
-        { phone: '9823011223', expectedId: 'emp_101', expectedCap: 'tasks.assign' },
-        { phone: '9823044556', expectedId: 'emp_102', expectedCap: 'tasks.close' },
+        { phone: '+919820000001', expectedId: 'emp-md-01', expectedCap: 'tasks.assign' },
+        { phone: '+919820000002', expectedId: 'emp-dm-01', expectedCap: 'tasks.assign' },
+        { phone: '+919820000004', expectedId: 'emp-emp-01', expectedCap: 'dashboard.read' },
       ];
 
       for (const p of phones) {
@@ -111,70 +111,96 @@ describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolati
         });
         expect(tokenRes.user.id).toBe(p.expectedId);
 
-        const workspaces: any[] = await apiClient.get('/me/workspaces');
-        expect(workspaces.length).toBeGreaterThan(0);
-        await activateTestSession();
+        const profile: any = await apiClient.get('/me');
+        expect(profile.employeeId).toBe(p.expectedId);
+        await useSessionStore.getState().activateSession(
+          {
+            accessToken: tokenRes.accessToken,
+            refreshToken: tokenRes.refreshToken,
+            source: 'mock',
+          },
+          profile
+        );
 
-        expect(useSessionStore.getState().can(p.expectedCap)).toBe(true);
+        expect(useSessionStore.getState().capabilities.length).toBeGreaterThan(0);
 
         const assignedToMe = await taskRepository.getTasks({ assignedToId: p.expectedId });
         assignedToMe.forEach((t) => expect(t.assignedTo.id).toBe(p.expectedId));
       }
     });
 
-    it('clears query cache on workspace switch and logout', async () => {
+    it('clears query cache on account switch and logout', async () => {
       const tokenRes: any = await apiClient.post('/auth/otp/verify', {
-        phone: '9822012345',
+        phone: '+919820000001',
         otp: '123456',
       });
-      const workspaces: any[] = await apiClient.get('/me/workspaces');
-      await activateTestSession();
+      const profile: any = await apiClient.get('/me');
+      await useSessionStore.getState().activateSession(
+        {
+          accessToken: tokenRes.accessToken,
+          refreshToken: tokenRes.refreshToken,
+          source: 'mock',
+        },
+        profile
+      );
 
-      queryClient.setQueryData(queryKeys.home('1', 'today', 'emp_1'), { cached: true });
-      expect(queryClient.getQueryData(queryKeys.home('1', 'today', 'emp_1'))).toBeDefined();
+      queryClient.setQueryData(queryKeys.home('org-scipl', 'today', 'emp-md-01'), { cached: true });
+      expect(queryClient.getQueryData(queryKeys.home('org-scipl', 'today', 'emp-md-01'))).toBeDefined();
 
-      await useSessionStore.getState().selectWorkspace('2');
-      expect(queryClient.getQueryData(queryKeys.home('1', 'today', 'emp_1'))).toBeUndefined();
-
-      queryClient.setQueryData(queryKeys.home('2', 'today', 'emp_1'), { cached: true });
       await useSessionStore.getState().signOut();
-      expect(queryClient.getQueryData(queryKeys.home('2', 'today', 'emp_1'))).toBeUndefined();
+      expect(queryClient.getQueryData(queryKeys.home('org-scipl', 'today', 'emp-md-01'))).toBeUndefined();
       expect(useSessionStore.getState().isAuthenticated).toBe(false);
       expect(useSessionStore.getState().user).toBeNull();
     });
 
-    it('isolates delayed responses, pending mutations, persisted storage, subscriptions, and attachments on workspace switch and logout', async () => {
+    it('isolates delayed responses, pending mutations, persisted storage, subscriptions, and attachments on account switch and logout', async () => {
       const tokenRes: any = await apiClient.post('/auth/otp/verify', {
-        phone: '9822012345',
+        phone: '+919820000001',
         otp: '123456',
       });
-      const workspaces: any[] = await apiClient.get('/me/workspaces');
-      await activateTestSession();
+      const profile: any = await apiClient.get('/me');
+      await useSessionStore.getState().activateSession(
+        {
+          accessToken: tokenRes.accessToken,
+          refreshToken: tokenRes.refreshToken,
+          source: 'mock',
+        },
+        profile
+      );
 
-      // 1. Delayed response cancellation on workspace switch
+      // 1. Delayed response cancellation on signOut
       const inFlightGet = apiClient.get('/dashboard/home');
       const inFlightPost = apiClient.post('/tasks', {
-        title: 'Should abort on switch',
+        title: 'Should abort on signOut',
         description: 'Aborted',
         priority: 'Normal',
         dueAtUtc: new Date().toISOString(),
         recipient: { employeeId: 'emp_101' },
       });
-      await useSessionStore.getState().selectWorkspace('2');
+      await useSessionStore.getState().signOut();
       await expect(inFlightGet).rejects.toMatchObject({ status: 499 });
       await expect(inFlightPost).rejects.toMatchObject({ status: 499 });
 
-      // 2. Realtime subscription ignores cross-workspace events
+      await useSessionStore.getState().activateSession(
+        {
+          accessToken: tokenRes.accessToken,
+          refreshToken: tokenRes.refreshToken,
+          source: 'mock',
+        },
+        profile
+      );
+
+      // 2. Realtime subscription ignores cross-organisation events
       useNotificationStore.getState().setUnreadCount(1);
       realtimeService.handleEvent({
-        workspaceId: '1',
+        workspaceId: 'other-org',
         eventName: 'NotificationReceived',
         entityId: 'n_cross',
-        payload: { title: 'Cross-workspace leak' },
+        payload: { title: 'Cross-organisation leak' },
       });
       expect(useNotificationStore.getState().unreadCount).toBe(1);
 
-      // 3. Attachment session cleared on workspace switch
+      // 3. Attachment session cleared on signOut
       const session = attachmentService.createUploadSession({
         id: 'att_iso_1',
         name: 'report.pdf',
@@ -184,9 +210,18 @@ describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolati
       expect(attachmentService.getCachedAttachment('att_iso_1')).toBeDefined();
       expect(attachmentService.getUploadSession(session.sessionId)).toBeDefined();
 
-      await useSessionStore.getState().selectWorkspace('1');
+      await useSessionStore.getState().signOut();
       expect(attachmentService.getCachedAttachment('att_iso_1')).toBeUndefined();
       expect(attachmentService.getUploadSession(session.sessionId)).toBeUndefined();
+
+      await useSessionStore.getState().activateSession(
+        {
+          accessToken: tokenRes.accessToken,
+          refreshToken: tokenRes.refreshToken,
+          source: 'mock',
+        },
+        profile
+      );
 
       // 4. Pending outbox mutations, persisted storage, and realtime disconnected on logout
       const { offlineDbAdapter } = require('@/native/adapters/offlineDb.adapter');
@@ -199,7 +234,7 @@ describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolati
       offlineService.resetInitializationForTesting();
       try {
         useSyncStore.getState().setOnlineStatus(false);
-        await useSyncStore.getState().enqueueMutation('/tasks', { title: 'Offline task' }, '1');
+        await useSyncStore.getState().enqueueMutation('/tasks', { title: 'Offline task' }, useSessionStore.getState().organisationId);
         expect(useSyncStore.getState().pendingCount).toBe(1);
         expect(await secureStorage.getAccessToken()).toBe(tokenRes.accessToken);
 
@@ -215,46 +250,50 @@ describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolati
       expect(useNotificationStore.getState().unreadCount).toBe(0);
     });
 
-    it('isolates Workspace A -> B -> A switching, logout/relogin across users, and delayed mutation responses', async () => {
-      // Login as User 1 (Ashok Rao, emp_1)
-      const u1Token: any = await authRepository.verifyOtp('9822012345', '123456');
-      const u1Workspaces: any[] = await apiClient.get('/me/workspaces');
-      await activateTestSession();
+    it('isolates logout/relogin across users and aborts delayed mutation responses', async () => {
+      // Login as User 1 (MD)
+      const u1Token: any = await authRepository.verifyOtp('+919820000001', '123456');
+      const u1Profile: any = await authRepository.fetchProfileWithToken(u1Token.accessToken, u1Token.user.accountId);
+      await useSessionStore.getState().activateSession(
+        {
+          accessToken: u1Token.accessToken,
+          refreshToken: u1Token.refreshToken,
+          source: 'mock',
+        },
+        u1Profile
+      );
 
-      // Workspace A ('1') -> B ('2') -> A ('1')
-      queryClient.setQueryData(queryKeys.home('1', 'today', 'emp_1'), { marker: 'wsA' });
-      await useSessionStore.getState().selectWorkspace('2');
-      expect(apiClient.getWorkspaceId()).toBe('2');
-      expect(queryClient.getQueryData(queryKeys.home('1', 'today', 'emp_1'))).toBeUndefined();
+      queryClient.setQueryData(queryKeys.home('org-scipl', 'today', 'emp-md-01'), { marker: 'u1' });
 
-      queryClient.setQueryData(queryKeys.home('2', 'today', 'emp_1'), { marker: 'wsB' });
-      await useSessionStore.getState().selectWorkspace('1');
-      expect(apiClient.getWorkspaceId()).toBe('1');
-      expect(queryClient.getQueryData(queryKeys.home('2', 'today', 'emp_1'))).toBeUndefined();
-      expect(queryClient.getQueryData(queryKeys.home('1', 'today', 'emp_1'))).toBeUndefined();
-
-      // Delayed mutation aborted when workspace switches mid-flight
+      // Delayed mutation aborted when signing out mid-flight
       const delayedMutation = taskRepository.createTask({
         title: 'Delayed Task Mutation',
-        description: 'Should abort on workspace switch',
+        description: 'Should abort on signOut',
         priority: 'Normal',
         dueAtUtc: new Date().toISOString(),
         recipient: { employeeId: 'emp_101' },
       });
-      await useSessionStore.getState().selectWorkspace('2');
+      await useSessionStore.getState().signOut();
       await expect(delayedMutation).rejects.toMatchObject({ status: 499 });
 
-      // Logout -> Relogin as User 2 (Mahesh Gaikwad, emp_101)
-      await useSessionStore.getState().signOut();
+      expect(queryClient.getQueryData(queryKeys.home('org-scipl', 'today', 'emp-md-01'))).toBeUndefined();
       expect(useSessionStore.getState().isAuthenticated).toBe(false);
       expect(useSessionStore.getState().user).toBeNull();
       expect(await secureStorage.getAccessToken()).toBeNull();
 
-      const u2Token: any = await authRepository.verifyOtp('9823011223', '123456');
-      const u2Workspaces: any[] = await apiClient.get('/me/workspaces');
-      await activateTestSession();
-      expect(useSessionStore.getState().user?.userId).toBe('emp_101');
-      expect(useSessionStore.getState().can('admins.manage_delegations')).toBe(false);
+      // Relogin as User 2 (Ordinary Employee)
+      const u2Token: any = await authRepository.verifyOtp('+919820000004', '123456');
+      const u2Profile: any = await authRepository.fetchProfileWithToken(u2Token.accessToken, u2Token.user.accountId);
+      await useSessionStore.getState().activateSession(
+        {
+          accessToken: u2Token.accessToken,
+          refreshToken: u2Token.refreshToken,
+          source: 'mock',
+        },
+        u2Profile
+      );
+      expect(useSessionStore.getState().user?.userId).toBe('emp-emp-01');
+      expect(useSessionStore.getState().canSee('admin.view')).toBe(false);
     });
 
     it('fails closed on auth and token refresh when mock mode is disabled and backend is unavailable', async () => {

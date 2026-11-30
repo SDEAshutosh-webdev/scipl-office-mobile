@@ -1,4 +1,5 @@
 import { activateTestSession } from '../helpers/sessionTestHelper';
+import { MOCK_PROFILES } from '@/core/auth/mockProfiles.dev';
 import { attachmentService } from '@/engines/attachments/attachment.service';
 import { IAttachmentUploadProvider } from '@/engines/attachments/attachment.types';
 import { attachmentAdapter } from '@/native/adapters/attachment.adapter';
@@ -158,8 +159,8 @@ describe('Phase 4 Checkpoint 2: Attachment Engine', () => {
     expect(attachmentService.getCachedAttachment(doc!.id)).toBeUndefined();
     useSessionStore.setState({ isLocked: false });
 
-    // Workspace switch clears attachment cache
-    await useSessionStore.getState().activateTestSession('ws_b');
+    // Account switch clears attachment cache
+    await activateTestSession(MOCK_PROFILES['acc-dm-01']);
     expect(attachmentService.getCachedAttachment(doc!.id)).toBeUndefined();
   });
 });

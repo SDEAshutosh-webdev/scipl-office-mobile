@@ -64,6 +64,7 @@ interface SessionState {
   setAppLockEnabled: (enabled: boolean) => Promise<void>;
   lockApp: () => void;
   signOut: () => Promise<void>;
+  replaceProfile: (profile: UnifiedUserProfile) => Promise<void>;
   bumpPermissionGeneration: () => void;
   canSee: (capability: string) => boolean;
   canAccess: (
@@ -583,7 +584,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
      * backend revoking the refresh token and enforcing short-lived access tokens (Phase 6B).
      */
     signOut: async () => {
-      const prevAccountId = get().user?.userId;
+      const prevAccountId = get().user?.accountId;
       const gen = ++sessionGeneration;
       refreshPromise = null;
 
@@ -647,6 +648,38 @@ export const useSessionStore = create<SessionState>((set, get) => {
       set((state) => ({ permissionGeneration: state.permissionGeneration + 1 }));
     },
 
+    replaceProfile: async (profile: UnifiedUserProfile) => {
+      const validated = validateUnifiedUserProfile(profile);
+      const state = get();
+      if (!state.isAuthenticated || !state.user || state.accountId !== validated.accountId) {
+        throw new Error('Cannot replace profile for an unauthenticated or mismatched account.');
+      }
+
+      const nextCapabilities = Array.isArray(validated.effectiveCapabilities)
+        ? [...validated.effectiveCapabilities]
+        : [];
+
+      set((s) => ({
+        organisationId: validated.organisationId,
+        roleAssignments: [...validated.roleAssignments],
+        memberships: validated.memberships,
+        profile: validated,
+        capabilities: nextCapabilities,
+        permissionGeneration: s.permissionGeneration + 1,
+        user: s.user
+          ? {
+              ...s.user,
+              organisationId: validated.organisationId,
+              name: validated.displayName,
+              designation: validated.designation,
+            }
+          : null,
+      }));
+
+      await queryClient.cancelQueries();
+      await queryClient.invalidateQueries();
+    },
+
     canSee: (capability: string) => {
       const state = get();
       return hasAnyCapability(state.roleAssignments, capability, state.organisationId);
@@ -661,7 +694,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
       const state = get();
       return canAccessResource(state.roleAssignments, capability, {
         activeOrganisationId: state.organisationId,
-        organisationId: targetOrganisationId ?? state.organisationId,
+        organisationId: targetOrganisationId ?? null,
         scopeType,
         scopeId: scopeId ?? null,
       });
@@ -682,7 +715,7 @@ export const sessionService = {
     }
 
     const startGen = sessionGeneration;
-    const startUserId = initialState.user.userId;
+    const startAccountId = initialState.user.accountId;
     const startLockInstanceId = initialState.lockInstanceId;
 
     const isAvailable = await biometricAdapter.isAvailable();
@@ -700,7 +733,7 @@ export const sessionService = {
       sessionGeneration !== startGen ||
       !currentState.isAuthenticated ||
       !currentState.user ||
-      currentState.user.userId !== startUserId ||
+      currentState.user.accountId !== startAccountId ||
       currentState.lockInstanceId !== startLockInstanceId
     ) {
       return { success: false, error: 'Session or lock state changed during authentication.' };

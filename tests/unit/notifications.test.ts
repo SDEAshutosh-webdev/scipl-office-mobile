@@ -64,7 +64,7 @@ describe('Notifications System and Actionable Approvals', () => {
       notificationEngine.resolveAuthorizedNavigation('sciploffice://tasks/tsk_101', '1').valid
     ).toBe(false);
 
-    await activateTestSession();
+    await activateTestSession({ effectiveCapabilities: ['tasks.read', 'divisions.read'] });
 
     useSessionStore.getState().lockApp();
     expect(
@@ -76,7 +76,7 @@ describe('Notifications System and Actionable Approvals', () => {
     const first = notificationEngine.handleIncomingNotification(
       {
         id: 'push_1',
-        workspaceId: '1',
+        workspaceId: useSessionStore.getState().organisationId,
         title: 'Task Assigned',
         deepLink: 'sciploffice://tasks/tsk_101',
       },
@@ -86,7 +86,7 @@ describe('Notifications System and Actionable Approvals', () => {
     expect(first.navigationTarget).toEqual({ route: 'TaskDetail', params: { taskId: 'tsk_101' } });
 
     const dup = notificationEngine.handleIncomingNotification(
-      { id: 'push_1', workspaceId: '1', title: 'Task Assigned' },
+      { id: 'push_1', workspaceId: useSessionStore.getState().organisationId, title: 'Task Assigned' },
       'foreground'
     );
     expect(dup.accepted).toBe(false);
@@ -115,23 +115,23 @@ describe('Notifications System and Actionable Approvals', () => {
 
   it('allows tapping a notification previously delivered in foreground and enforces divisions.read', async () => {
     const { useSessionStore } = require('@/engines/session/session.service');
-    await activateTestSession();
+    await activateTestSession({ effectiveCapabilities: ['tasks.read'] });
 
     const delivered = notificationEngine.handleIncomingNotification(
-      { id: 'push_fg_1', workspaceId: '1', title: 'Assigned', deepLink: 'sciploffice://tasks/tsk_99' },
+      { id: 'push_fg_1', workspaceId: useSessionStore.getState().organisationId, title: 'Assigned', deepLink: 'sciploffice://tasks/tsk_99' },
       'foreground'
     );
     expect(delivered.accepted).toBe(true);
 
     const tapped = notificationEngine.handleIncomingNotification(
-      { id: 'push_fg_1', workspaceId: '1', title: 'Assigned', deepLink: 'sciploffice://tasks/tsk_99' },
+      { id: 'push_fg_1', workspaceId: useSessionStore.getState().organisationId, title: 'Assigned', deepLink: 'sciploffice://tasks/tsk_99' },
       'tapped'
     );
     expect(tapped.accepted).toBe(true);
     expect(tapped.navigationTarget).toEqual({ route: 'TaskDetail', params: { taskId: 'tsk_99' } });
 
     // DivisionDetail requires divisions.read, not merely tasks.read
-    expect(notificationEngine.resolveAuthorizedNavigation('sciploffice://divisions/1', '1')).toEqual({
+    expect(notificationEngine.resolveAuthorizedNavigation('sciploffice://divisions/1', useSessionStore.getState().organisationId)).toEqual({
       valid: false,
       reason: 'Missing divisions.read capability.',
     });

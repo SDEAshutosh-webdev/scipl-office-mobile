@@ -180,7 +180,7 @@ class NotificationEngine {
       return null;
     }
     const gen = ++this.registrationGeneration;
-    const expectedAccountId = session.user.userId;
+    const expectedAccountId = session.user.accountId;
     const expectedWorkspaceId = session.organisationId;
     const expectedSessionGen = sessionService.getSessionGeneration();
     const expectedWorkspaceGen = sessionService.getSessionGeneration();
@@ -193,7 +193,7 @@ class NotificationEngine {
       !afterPerm.isAuthenticated ||
       !afterPerm.user ||
       afterPerm.isLocked ||
-      afterPerm.user.userId !== expectedAccountId ||
+      afterPerm.user.accountId !== expectedAccountId ||
       afterPerm.organisationId !== expectedWorkspaceId ||
       sessionService.getSessionGeneration() !== expectedSessionGen ||
       sessionService.getSessionGeneration() !== expectedWorkspaceGen
@@ -212,7 +212,7 @@ class NotificationEngine {
       !afterReg.isAuthenticated ||
       !afterReg.user ||
       afterReg.isLocked ||
-      afterReg.user.userId !== expectedAccountId ||
+      afterReg.user.accountId !== expectedAccountId ||
       afterReg.organisationId !== expectedWorkspaceId ||
       sessionService.getSessionGeneration() !== expectedSessionGen ||
       sessionService.getSessionGeneration() !== expectedWorkspaceGen
@@ -234,7 +234,7 @@ class NotificationEngine {
     if (!session.isAuthenticated || !session.user) {
       return { accepted: false, reason: 'Unauthenticated session.' };
     }
-    if (notification.accountId && notification.accountId !== session.user.userId) {
+    if (notification.accountId && notification.accountId !== session.user.accountId) {
       return { accepted: false, reason: 'Account mismatch.' };
     }
     if (notification.workspaceId !== session.organisationId) {

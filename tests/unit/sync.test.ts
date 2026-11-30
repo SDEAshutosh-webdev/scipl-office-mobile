@@ -41,15 +41,17 @@ describe('Offline Mutation Outbox Engine (SYNC-01)', () => {
   it('enqueues mutations into the offline outbox with an idempotency key', async () => {
     useSyncStore.setState({ isOnline: false });
 
+    const orgId = useSessionStore.getState().organisationId;
+    const accId = useSessionStore.getState().accountId;
     const item = await useSyncStore.getState().enqueueMutation(
       '/tasks',
       { title: 'Offline Drainage Inspection' },
-      '1'
+      orgId
     );
 
     expect(item.id).toBeDefined();
     expect(item.idempotencyKey).toBeDefined();
-    expect(item.accountId).toBe('emp_sync_1');
+    expect(item.accountId).toBe(accId);
     expect(item.status).toBe('Pending');
     expect(useSyncStore.getState().pendingCount).toBe(1);
     expect(useSyncStore.getState().outbox.length).toBe(1);
@@ -67,7 +69,7 @@ describe('Offline Mutation Outbox Engine (SYNC-01)', () => {
         dueAtUtc: new Date().toISOString(),
         recipient: { employeeId: 'emp_101' },
       },
-      '1'
+      useSessionStore.getState().organisationId
     );
 
     await useSyncStore.getState().enqueueMutation(
@@ -79,7 +81,7 @@ describe('Offline Mutation Outbox Engine (SYNC-01)', () => {
         dueAtUtc: new Date().toISOString(),
         recipient: { employeeId: 'emp_102' },
       },
-      '1'
+      useSessionStore.getState().organisationId
     );
 
     expect(useSyncStore.getState().pendingCount).toBe(2);
@@ -112,8 +114,8 @@ describe('Offline Mutation Outbox Engine (SYNC-01)', () => {
         {
           id: 'mut_perm_err',
           idempotencyKey: 'idemp_perm',
-          accountId: 'emp_sync_1',
-          workspaceId: '1',
+          accountId: useSessionStore.getState().accountId,
+          workspaceId: useSessionStore.getState().organisationId,
           endpoint: '/tasks',
           payload: { title: 'Invalid Task' },
           status: 'Pending',

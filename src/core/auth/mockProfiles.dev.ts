@@ -229,13 +229,30 @@ export const MOCK_PROFILES: Record<string, UnifiedUserProfile> = {
   },
 };
 
-export function getMockProfileForIdentity(accountIdOrPhone?: string | null): UnifiedUserProfile {
+export function getMockProfileForIdentity(accountIdOrPhone?: string | null): UnifiedUserProfile | null {
   if (!__DEV__) {
     throw new Error('Mock profiles are not available in release builds');
   }
-  if (accountIdOrPhone && MOCK_PROFILES[accountIdOrPhone]) {
-    return MOCK_PROFILES[accountIdOrPhone];
+  if (!accountIdOrPhone) {
+    return null;
   }
-  const byPhone = Object.values(MOCK_PROFILES).find((p) => p.phone === accountIdOrPhone);
-  return byPhone ?? MOCK_PROFILES['acc-md-01'];
+  const trimmed = accountIdOrPhone.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (MOCK_PROFILES[trimmed]) {
+    return MOCK_PROFILES[trimmed];
+  }
+  const byEmployeeId = Object.values(MOCK_PROFILES).find((p) => p.employeeId === trimmed);
+  if (byEmployeeId) {
+    return byEmployeeId;
+  }
+  const cleanDigits = trimmed.replace(/\D/g, '');
+  const byPhone = Object.values(MOCK_PROFILES).find((p) => {
+    if (!p.phone) return false;
+    if (p.phone === trimmed) return true;
+    const pDigits = p.phone.replace(/\D/g, '');
+    return cleanDigits.length >= 10 && pDigits.length >= 10 && pDigits.slice(-10) === cleanDigits.slice(-10);
+  });
+  return byPhone ?? null;
 }

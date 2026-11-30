@@ -43,7 +43,7 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
         res.statusCode = 200;
         res.end(
           JSON.stringify({
-            accountId: 'emp_101',
+            accountId: 'acc_101',
             employeeId: 'emp-101',
             organisationId: 'org-scipl',
             roleAssignments: [
@@ -91,26 +91,33 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
     const { port } = server.address() as AddressInfo;
 
     try {
-      await useSessionStore.getState().setUserSession(
+      await useSessionStore.getState().activateSession(
         {
-          userId: 'emp_101',
-          name: 'Mahesh Gaikwad',
-          phone: '+919823011223',
           accessToken: 'jwt_persisted_101',
           refreshToken: 'ref_persisted_101',
+          source: 'real',
         },
-        [
-          {
-            workspaceId: '2',
-            roleCode: 'TeamLead',
-            roleLabel: 'Team Lead',
-            scopeKind: 'Team',
-            scopeId: '15',
-            permissionVersion: '1',
-            capabilities: ['tasks.read'],
-            dashboardWidgets: ['taskKpis'],
-          },
-        ]
+        {
+          accountId: 'acc_101',
+          employeeId: 'emp_101',
+          organisationId: 'org-scipl',
+          displayName: 'Mahesh Gaikwad',
+          phone: '+919823011223',
+          roleAssignments: [
+            {
+              roleId: 'role-1',
+              roleCode: 'TeamLead',
+              roleLabel: 'Team Lead',
+              scopeType: 'team',
+              scopeId: '15',
+              organisationId: 'org-scipl',
+              capabilities: ['tasks.read'],
+            },
+          ],
+          memberships: { organisationId: 'org-scipl', divisionIds: [], teamIds: ['15'], projectIds: [] },
+          effectiveCapabilities: ['tasks.read'],
+          permissionVersion: '1',
+        }
       );
 
       // Clear in-memory Zustand state (simulating process restart)
@@ -135,7 +142,7 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
       expect(restored).toBe(true);
       expect(useSessionStore.getState().isAuthenticated).toBe(true);
       expect(useSessionStore.getState().user?.userId).toBe('emp_101');
-      expect(useSessionStore.getState().activeWorkspaceId).toBe('2');
+      expect(useSessionStore.getState().organisationId).toBe('org-scipl');
 
       // 3. Sign out must wipe Keychain/Keystore entries completely
       await useSessionStore.getState().signOut();
@@ -163,76 +170,98 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
   });
 
   it('isolates accounts cleanly when switching users', async () => {
-    await useSessionStore.getState().setUserSession(
+    await useSessionStore.getState().activateSession(
       {
-        userId: 'emp_A',
-        name: 'User A',
-        phone: '+919000000001',
         accessToken: 'token_A',
         refreshToken: 'refresh_A',
+        source: appConfig.useMockApi ? 'mock' : 'real',
       },
-      [
-        {
-          workspaceId: '10',
-          roleCode: 'Employee',
-          roleLabel: 'Employee',
-          scopeKind: 'Division',
-          scopeId: '1',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: ['taskKpis'],
-        },
-      ]
+      {
+        accountId: 'acc_A',
+        employeeId: 'emp_A',
+        organisationId: 'org-scipl',
+        displayName: 'User A',
+        phone: '+919000000001',
+        roleAssignments: [
+          {
+            roleId: 'role-1',
+            roleCode: 'Employee',
+            roleLabel: 'Employee',
+            scopeType: 'division',
+            scopeId: '1',
+            organisationId: 'org-scipl',
+            capabilities: ['tasks.read'],
+          },
+        ],
+        memberships: { organisationId: 'org-scipl', divisionIds: ['1'], teamIds: [], projectIds: [] },
+        effectiveCapabilities: ['tasks.read'],
+        permissionVersion: '1',
+      }
     );
 
-    await useSessionStore.getState().setUserSession(
+    await useSessionStore.getState().activateSession(
       {
-        userId: 'emp_B',
-        name: 'User B',
-        phone: '+919000000002',
         accessToken: 'token_B',
         refreshToken: 'refresh_B',
+        source: appConfig.useMockApi ? 'mock' : 'real',
       },
-      [
-        {
-          workspaceId: '20',
-          roleCode: 'MD',
-          roleLabel: 'MD',
-          scopeKind: 'Global',
-          permissionVersion: '2',
-          capabilities: ['dashboard.read'],
-          dashboardWidgets: ['taskKpis'],
-        },
-      ]
+      {
+        accountId: 'acc_B',
+        employeeId: 'emp_B',
+        organisationId: 'org-scipl',
+        displayName: 'User B',
+        phone: '+919000000002',
+        roleAssignments: [
+          {
+            roleId: 'role-1',
+            roleCode: 'MD',
+            roleLabel: 'MD',
+            scopeType: 'organisation',
+            scopeId: 'org-scipl',
+            organisationId: 'org-scipl',
+            capabilities: ['dashboard.read'],
+          },
+        ],
+        memberships: { organisationId: 'org-scipl', divisionIds: [], teamIds: [], projectIds: [] },
+        effectiveCapabilities: ['dashboard.read'],
+        permissionVersion: '2',
+      }
     );
 
     expect(await secureStorage.getAccessToken()).toBe('token_B');
     const sessionData = await secureStorage.getSessionData();
-    expect(sessionData?.user.userId).toBe('emp_B');
-    expect(sessionData?.activeWorkspaceId).toBe('20');
+    expect(sessionData?.accountId).toBe('acc_B');
+    expect(sessionData?.employeeId).toBe('emp_B');
   });
 
   it('does not duplicate tokens in user session payload and fails closed on partial session', async () => {
-    await useSessionStore.getState().setUserSession(
+    await useSessionStore.getState().activateSession(
       {
-        userId: 'emp_101',
-        name: 'Mahesh Gaikwad',
-        phone: '+919823011223',
         accessToken: 'secret_access_1',
         refreshToken: 'secret_refresh_1',
+        source: appConfig.useMockApi ? 'mock' : 'real',
       },
-      [
-        {
-          workspaceId: '1',
-          roleCode: 'Employee',
-          roleLabel: 'Employee',
-          scopeKind: 'Division',
-          scopeId: '1',
-          permissionVersion: '1',
-          capabilities: ['tasks.read'],
-          dashboardWidgets: ['taskKpis'],
-        },
-      ]
+      {
+        accountId: 'acc_101',
+        employeeId: 'emp_101',
+        organisationId: 'org-scipl',
+        displayName: 'Mahesh Gaikwad',
+        phone: '+919823011223',
+        roleAssignments: [
+          {
+            roleId: 'role-1',
+            roleCode: 'Employee',
+            roleLabel: 'Employee',
+            scopeType: 'division',
+            scopeId: '1',
+            organisationId: 'org-scipl',
+            capabilities: ['tasks.read'],
+          },
+        ],
+        memberships: { organisationId: 'org-scipl', divisionIds: ['1'], teamIds: [], projectIds: [] },
+        effectiveCapabilities: ['tasks.read'],
+        permissionVersion: '1',
+      }
     );
 
     const adapter = new NativeSecureStorageAdapter();
@@ -286,25 +315,33 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
       appConfig.apiBaseUrl = `http://127.0.0.1:${port}`;
       appConfig.useMockApi = false;
 
-      await useSessionStore.getState().setUserSession(
+      await useSessionStore.getState().activateSession(
         {
-          userId: 'emp_1',
-          name: 'Ashok Rao',
-          phone: '+919822012345',
           accessToken: 'expired_access_1',
           refreshToken: 'valid_refresh_1',
+          source: 'real',
         },
-        [
-          {
-            workspaceId: '1',
-            roleCode: 'MD',
-            roleLabel: 'MD',
-            scopeKind: 'Global',
-            permissionVersion: '1',
-            capabilities: ['dashboard.read'],
-            dashboardWidgets: ['taskKpis'],
-          },
-        ]
+        {
+          accountId: 'acc_1',
+          employeeId: 'emp_1',
+          organisationId: 'org-scipl',
+          displayName: 'Ashok Rao',
+          phone: '+919822012345',
+          roleAssignments: [
+            {
+              roleId: 'role-1',
+              roleCode: 'MD',
+              roleLabel: 'MD',
+              scopeType: 'organisation',
+              scopeId: 'org-scipl',
+              organisationId: 'org-scipl',
+              capabilities: ['dashboard.read'],
+            },
+          ],
+          memberships: { organisationId: 'org-scipl', divisionIds: [], teamIds: [], projectIds: [] },
+          effectiveCapabilities: ['dashboard.read'],
+          permissionVersion: '1',
+        }
       );
 
       // Two concurrent 401 requests must trigger only ONE /auth/refresh call
@@ -344,31 +381,39 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
   it('isolates mock and real namespaces and rejects persisted mock credentials in release/real mode', async () => {
     // 1. Persist a development mock session while useMockApi=true
     appConfig.useMockApi = true;
-    await useSessionStore.getState().setUserSession(
+    await useSessionStore.getState().activateSession(
       {
-        userId: 'emp_1',
-        name: 'Ashok Rao',
-        phone: '+919822012345',
         accessToken: 'mock_jwt_token_md',
         refreshToken: 'mock_refresh_token_md',
+        source: 'mock',
       },
-      [
-        {
-          workspaceId: '1',
-          roleCode: 'MD',
-          roleLabel: 'MD',
-          scopeKind: 'Global',
-          permissionVersion: '1',
-          capabilities: ['dashboard.read'],
-          dashboardWidgets: ['taskKpis'],
-        },
-      ]
+      {
+        accountId: 'acc-md-01',
+        employeeId: 'emp_1',
+        organisationId: 'org-scipl',
+        displayName: 'Ashok Rao',
+        phone: '+919822012345',
+        roleAssignments: [
+          {
+            roleId: 'role-1',
+            roleCode: 'MD',
+            roleLabel: 'MD',
+            scopeType: 'organisation',
+            scopeId: 'org-scipl',
+            organisationId: 'org-scipl',
+            capabilities: ['dashboard.read'],
+          },
+        ],
+        memberships: { organisationId: 'org-scipl', divisionIds: [], teamIds: [], projectIds: [] },
+        effectiveCapabilities: ['dashboard.read'],
+        permissionVersion: '1',
+      }
     );
     expect(await secureStorage.getAccessToken()).toBe('mock_jwt_token_md');
 
     // 2. Switch to real/release mode (useMockApi=false) and clear in-memory Zustand state
     appConfig.useMockApi = false;
-    useSessionStore.setState({ isAuthenticated: false, user: null, workspaces: [], capabilities: [] });
+    useSessionStore.setState({ isAuthenticated: false, user: null, roleAssignments: [], capabilities: [] });
 
     // Real namespace must not see mock credentials
     expect(await secureStorage.getAccessToken()).toBeNull();
@@ -376,17 +421,25 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
     expect(await useSessionStore.getState().restoreSession()).toBe(false);
     expect(useSessionStore.getState().isAuthenticated).toBe(false);
 
-    // 3. Even if synthetic mock tokens are passed directly in real mode, setUserSession rejects them
+    // 3. Even if synthetic mock tokens are passed directly in real mode, activateSession rejects them
     await expect(
-      useSessionStore.getState().setUserSession(
+      useSessionStore.getState().activateSession(
         {
-          userId: 'emp_1',
-          name: 'Ashok Rao',
-          phone: '+919822012345',
           accessToken: 'mock_jwt_forged',
           refreshToken: 'mock_refresh_forged',
+          source: 'real',
         },
-        []
+        {
+          accountId: 'acc-md-01',
+          employeeId: 'emp_1',
+          organisationId: 'org-scipl',
+          displayName: 'Ashok Rao',
+          phone: '+919822012345',
+          roleAssignments: [],
+          memberships: { organisationId: 'org-scipl', divisionIds: [], teamIds: [], projectIds: [] },
+          effectiveCapabilities: [],
+          permissionVersion: '1',
+        }
       )
     ).rejects.toThrow('Synthetic mock credentials are rejected in real/release mode.');
   });
@@ -405,25 +458,33 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
     });
 
     await expect(
-      useSessionStore.getState().setUserSession(
+      useSessionStore.getState().activateSession(
         {
-          userId: 'emp_partial',
-          name: 'Partial User',
-          phone: '+919000000099',
           accessToken: 'tok_partial_1',
           refreshToken: 'ref_partial_1',
+          source: 'real',
         },
-        [
-          {
-            workspaceId: '1',
-            roleCode: 'MD',
-            roleLabel: 'MD',
-            scopeKind: 'Global',
-            permissionVersion: '1',
-            capabilities: ['dashboard.read'],
-            dashboardWidgets: [],
-          },
-        ]
+        {
+          accountId: 'acc_partial',
+          employeeId: 'emp_partial',
+          organisationId: 'org-scipl',
+          displayName: 'Partial User',
+          phone: '+919000000099',
+          roleAssignments: [
+            {
+              roleId: 'role-1',
+              roleCode: 'MD',
+              roleLabel: 'MD',
+              scopeType: 'organisation',
+              scopeId: 'org-scipl',
+              organisationId: 'org-scipl',
+              capabilities: ['dashboard.read'],
+            },
+          ],
+          memberships: { organisationId: 'org-scipl', divisionIds: [], teamIds: [], projectIds: [] },
+          effectiveCapabilities: ['dashboard.read'],
+          permissionVersion: '1',
+        }
       )
     ).rejects.toThrow('Secure storage failed to persist key');
 

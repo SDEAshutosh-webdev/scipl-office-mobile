@@ -370,7 +370,16 @@ class ApiClient {
         throw new Error('Mock /me endpoint is not available in release builds');
       }
       const { getMockProfileForIdentity } = require('@/core/auth/mockProfiles.dev') as typeof import('@/core/auth/mockProfiles.dev');
-      return getMockProfileForIdentity(this.activeUserId) as unknown as T;
+      const requestedIdentity = (config?.headers as Record<string, string> | undefined)?.['x-mock-identity'] ?? this.activeUserId;
+      const profile = getMockProfileForIdentity(requestedIdentity);
+      if (!profile) {
+        throw new AppError({
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Unknown or unauthenticated mock identity',
+        });
+      }
+      return profile as unknown as T;
     }
 
     if (url === '/admin/audit-logs') {
@@ -412,33 +421,36 @@ class ApiClient {
     }
 
     if (url === '/auth/otp/verify') {
+      if (!__DEV__) {
+        throw new Error('Mock OTP verification is not available in release builds');
+      }
       const phone = (data?.phone || '').trim();
-      const cleanPhone = phone.replace(/\D/g, '');
-      const matchedEmp = mockTransport.listEmployees().find((e) =>
-        e.phone ? e.phone.replace(/\D/g, '').endsWith(cleanPhone.slice(-10)) : false
-      );
-      const user = matchedEmp
-        ? {
-          id: matchedEmp.id,
-          name: matchedEmp.name,
-          phone: matchedEmp.phone || phone,
-          designation: matchedEmp.designation,
-        }
-        : {
-          id: 'emp_1',
-          name: 'Ashok Rao',
-          phone: phone || '+91 98220 12345',
-          designation: 'Managing Director',
-        };
+      const { getMockProfileForIdentity } = require('@/core/auth/mockProfiles.dev') as typeof import('@/core/auth/mockProfiles.dev');
+      const profile = getMockProfileForIdentity(phone);
+      if (!profile) {
+        throw new AppError({
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Unknown phone number or employee identity',
+        });
+      }
 
-      this.activeUserId = user.id;
+      this.activeUserId = profile.accountId;
 
       return {
-        accessToken: `mock_jwt_token_${user.id}_${Date.now()}`,
-        refreshToken: `mock_refresh_token_${user.id}_${Date.now()}`,
+        accessToken: `mock_jwt_token_${profile.accountId}_${Date.now()}`,
+        refreshToken: `mock_refresh_token_${profile.accountId}_${Date.now()}`,
         expiresInSeconds: 3600,
         workspaceSelectionRequired: false,
-        user,
+        user: {
+          id: profile.employeeId,
+          accountId: profile.accountId,
+          employeeId: profile.employeeId,
+          organisationId: profile.organisationId,
+          name: profile.displayName,
+          phone: profile.phone ?? phone,
+          designation: profile.designation,
+        },
       } as unknown as T;
     }
 

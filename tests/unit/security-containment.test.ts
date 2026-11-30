@@ -98,31 +98,37 @@ describe('Security Containment & Fail-Closed Safeguards (Task 3)', () => {
     });
 
     it('returns user identity contract from /auth/otp/verify matching the employee phone', async () => {
-      // Verify Mahesh Gaikwad's phone
       const res: any = await apiClient.post('/auth/otp/verify', {
-        phone: '9823011223',
+        phone: '+919820000004',
         otp: '123456',
       });
 
       expect(res).toBeDefined();
       expect(res.accessToken).toBeDefined();
       expect(res.user).toBeDefined();
-      expect(res.user.id).toBe('emp_101');
-      expect(res.user.name).toBe('Mahesh Gaikwad');
-      expect(res.user.designation).toBe('Assistant Engineer');
+      expect(res.user.id).toBe('emp-emp-01');
+      expect(res.user.accountId).toBe('acc-emp-01');
+      expect(res.user.organisationId).toBe('org-scipl');
     });
 
-    it('returns default MD user identity when default MD phone is provided', async () => {
+    it('returns MD user identity when MD phone is provided and fails closed on unknown phone', async () => {
       const res: any = await apiClient.post('/auth/otp/verify', {
-        phone: '9822012345',
+        phone: '+919820000001',
         otp: '123456',
       });
 
       expect(res).toBeDefined();
       expect(res.user).toBeDefined();
-      expect(res.user.id).toBe('emp_1');
-      expect(res.user.name).toBe('Ashok Rao');
+      expect(res.user.id).toBe('emp-md-01');
+      expect(res.user.accountId).toBe('acc-md-01');
       expect(res.user.designation).toBe('Managing Director');
+
+      await expect(
+        apiClient.post('/auth/otp/verify', {
+          phone: '+919999999999',
+          otp: '123456',
+        })
+      ).rejects.toMatchObject({ status: 401 });
     });
   });
 });

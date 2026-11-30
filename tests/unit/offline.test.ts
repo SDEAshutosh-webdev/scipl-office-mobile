@@ -206,22 +206,27 @@ describe('Phase 4 Checkpoint 3: Offline SQLite Engine', () => {
     const fileUri = 'file:///data/user/0/com.sciploffice/files/attachments/draft_photo.jpg';
     await offlineService.saveDraft({
       id: 'draft_1',
-      accountId: 'emp_off_1',
-      workspaceId: '1',
+      accountId: useSessionStore.getState().accountId,
+      workspaceId: useSessionStore.getState().organisationId,
       kind: 'task',
       payload: { title: 'Site Draft' },
       attachmentUris: [fileUri],
     });
     expect(attachmentService.isFileReferenced(fileUri)).toBe(true);
-    expect(await offlineService.listDrafts('emp_off_1', '1')).toHaveLength(1);
-    expect(await offlineService.listDrafts('emp_off_1', '2')).toHaveLength(0);
+    expect(
+      await offlineService.listDrafts(
+        useSessionStore.getState().accountId,
+        useSessionStore.getState().organisationId
+      )
+    ).toHaveLength(1);
+    expect(await offlineService.listDrafts(useSessionStore.getState().accountId, '2')).toHaveLength(0);
 
     // Simulate an interrupted Syncing row left in SQLite across process restart
     await offlineService.persistOutboxItem({
       id: 'mut_crash_1',
       idempotencyKey: 'idemp_crash_1',
-      accountId: 'emp_off_1',
-      workspaceId: '1',
+      accountId: useSessionStore.getState().accountId,
+      workspaceId: useSessionStore.getState().organisationId,
       endpoint: '/tasks',
       payload: { title: 'Crashed Mid-Sync' },
       attachmentUris: [fileUri],
@@ -232,7 +237,10 @@ describe('Phase 4 Checkpoint 3: Offline SQLite Engine', () => {
     });
 
     attachmentService.clear();
-    await useSyncStore.getState().restoreFromOfflineDb('emp_off_1', '1');
+    await useSyncStore.getState().restoreFromOfflineDb(
+      useSessionStore.getState().accountId,
+      useSessionStore.getState().organisationId
+    );
     const restored = useSyncStore.getState().outbox;
     expect(restored).toHaveLength(1);
     expect(restored[0].status).toBe('Pending');
@@ -248,7 +256,7 @@ describe('Phase 4 Checkpoint 3: Offline SQLite Engine', () => {
   it('refuses automatic replay when backend is unapproved in real mode and applies exponential backoff', async () => {
     appConfig.useMockApi = false;
     useSyncStore.setState({ isOnline: false });
-    await useSyncStore.getState().enqueueMutation('/tasks', { title: 'Real Mode Queued' }, '1');
+    await useSyncStore.getState().enqueueMutation('/tasks', { title: 'Real Mode Queued' }, useSessionStore.getState().organisationId);
     useSyncStore.setState({ isOnline: true });
 
     const blocked = await useSyncStore.getState().drainOutbox();
