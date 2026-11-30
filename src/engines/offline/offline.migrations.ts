@@ -6,7 +6,7 @@ export interface OfflineMigration {
   statements: SqlStatement[];
 }
 
-export const OFFLINE_SCHEMA_VERSION = 3;
+export const OFFLINE_SCHEMA_VERSION = 4;
 
 export const OFFLINE_MIGRATIONS: OfflineMigration[] = [
   {
@@ -112,6 +112,12 @@ export const OFFLINE_MIGRATIONS: OfflineMigration[] = [
       },
       {
         sql: `ALTER TABLE outbox_operations ADD COLUMN scope_id TEXT;`,
+      },
+      {
+        sql: `CREATE INDEX IF NOT EXISTS idx_local_drafts_account_org ON local_drafts(account_id, organisation_id);`,
+      },
+      {
+        sql: `CREATE INDEX IF NOT EXISTS idx_outbox_account_org_status ON outbox_operations(account_id, organisation_id, status);`,
       },
     ],
   },
