@@ -46,6 +46,7 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
             accountId: 'acc_101',
             employeeId: 'emp_101',
             organisationId: 'org-scipl',
+            displayName: 'Mahesh Gaikwad',
             roleAssignments: [
               {
                 roleId: 'role-teamlead',
@@ -74,7 +75,6 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
             {
               workspaceId: '2',
               roleCode: 'TeamLead',
-              roleLabel: 'Team Lead',
               scopeKind: 'Team',
               scopeId: '15',
               permissionVersion: '1',
@@ -109,7 +109,6 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
             {
               roleId: 'role-1',
               roleCode: 'TeamLead',
-              roleLabel: 'Team Lead',
               scopeType: 'team',
               scopeId: '15',
               organisationId: 'org-scipl',
@@ -188,7 +187,6 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
           {
             roleId: 'role-1',
             roleCode: 'Employee',
-            roleLabel: 'Employee',
             scopeType: 'division',
             scopeId: '1',
             organisationId: 'org-scipl',
@@ -217,7 +215,6 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
           {
             roleId: 'role-1',
             roleCode: 'MD',
-            roleLabel: 'MD',
             scopeType: 'organisation',
             scopeId: 'org-scipl',
             organisationId: 'org-scipl',
@@ -253,7 +250,6 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
           {
             roleId: 'role-1',
             roleCode: 'Employee',
-            roleLabel: 'Employee',
             scopeType: 'division',
             scopeId: '1',
             organisationId: 'org-scipl',
@@ -399,7 +395,6 @@ describe('Phase 4A Native Secure Storage (Keychain / Keystore)', () => {
           {
             roleId: 'role-1',
             roleCode: 'MD',
-            roleLabel: 'MD',
             scopeType: 'organisation',
             scopeId: 'org-scipl',
             organisationId: 'org-scipl',

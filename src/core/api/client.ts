@@ -43,7 +43,7 @@ class ApiClient {
     return this.workspaceId;
   }
 
-  public setOrganisation(organisationId: string) {
+  public setOrganisation(organisationId: string | null) {
     this.organisationId = organisationId;
   }
 
