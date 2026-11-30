@@ -173,7 +173,7 @@ class AttachmentService {
     }
   }
 
-  private async safeDeleteFile(uri: string, preloadedDurableSet?: Set<string>): Promise<boolean> {
+  public async safeDeleteFile(uri: string, preloadedDurableSet?: Set<string>): Promise<boolean> {
     if (this.isFileReferenced(uri)) {
       return false;
     }

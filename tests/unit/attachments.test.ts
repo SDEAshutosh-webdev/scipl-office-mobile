@@ -107,6 +107,15 @@ describe('Phase 4 Checkpoint 2: Attachment Engine', () => {
       localUri: 'file:///data/user/0/com.sciploffice/files/attachments/retry.pdf',
     });
     attachmentService.unmarkFileReferenced(s2.file.localUri!, `upload:${s2.sessionId}`);
+    const { offlineDbAdapter } = require('@/native/adapters/offlineDb.adapter');
+    const { offlineService } = require('@/engines/offline/offline.service');
+    offlineService.resetInitializationForTesting();
+    offlineDbAdapter.setDriverForTesting({
+      executeSql: async () => undefined,
+      executeTransaction: async () => undefined,
+      querySql: async (sql: string) =>
+        sql.includes('schema_migrations') ? [{ version: 4 }] : [],
+    });
     await expect(attachmentService.removeAttachment('att_del_retry')).rejects.toThrow('IO busy');
 
     const cleanupSpy = jest
@@ -117,6 +126,8 @@ describe('Phase 4 Checkpoint 2: Attachment Engine', () => {
       'file:///data/user/0/com.sciploffice/files/attachments/retry.pdf'
     );
     expect(cleanupSpy).toHaveBeenCalled();
+    offlineDbAdapter.setDriverForTesting(null);
+    offlineService.resetInitializationForTesting();
   });
 
   it('isolates attachments across workspace switch and uses typed upload provider without fake remote URLs', async () => {

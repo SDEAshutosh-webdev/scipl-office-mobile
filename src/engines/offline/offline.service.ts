@@ -470,7 +470,7 @@ class OfflineService {
 
   public async getAllDurableProtectedUris(): Promise<string[]> {
     if (!offlineDbAdapter.isNativeAvailable()) {
-      return [];
+      throw new Error('Durable SQLite storage is unavailable; cannot verify protected attachment references.');
     }
     await this.initialize();
     const rows = await offlineDbAdapter.querySql<{ uri: string }>(
@@ -482,17 +482,17 @@ class OfflineService {
   public async retryPendingFileDeletions(): Promise<void> {
     if (!offlineDbAdapter.isNativeAvailable()) return;
     await this.initialize();
+    const durableSet = new Set<string>(await this.getAllDurableProtectedUris());
     const pending = await offlineDbAdapter.querySql<{ uri: string }>(
       'SELECT uri FROM pending_file_deletions;'
     );
     for (const row of pending) {
       const uri = String(row.uri);
-      if (attachmentService.isFileReferenced(uri)) {
-        continue;
-      }
       try {
-        await attachmentAdapter.deletePrivateFile(uri);
-        await offlineDbAdapter.executeSql('DELETE FROM pending_file_deletions WHERE uri = ?;', [uri]);
+        const deleted = await attachmentService.safeDeleteFile(uri, durableSet);
+        if (deleted) {
+          await offlineDbAdapter.executeSql('DELETE FROM pending_file_deletions WHERE uri = ?;', [uri]);
+        }
       } catch {
         // Keep durable pending_file_deletions row for future retry
       }
