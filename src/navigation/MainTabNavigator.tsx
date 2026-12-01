@@ -7,6 +7,7 @@ import { TaskNavigator } from './TaskNavigator';
 import { PeopleNavigator } from './PeopleNavigator';
 import { ProfileNavigator } from './ProfileNavigator';
 import { AdaptiveDockBar } from './AdaptiveDockBar';
+import { RouteGuard } from './RouteGuard';
 import { AttendanceScreen } from '@/features/attendance/screens/AttendanceScreen';
 import { NotificationInboxScreen } from '@/features/notifications/screens/NotificationInboxScreen';
 import { AppIcon } from '@/design-system/primitives/AppIcon';
@@ -96,37 +97,58 @@ export const MainTabNavigator: React.FC = () => {
         }}
       >
         {(props) => (
-          <NotificationInboxScreen
-            onBack={() => props.navigation.navigate('HomeTab', { screen: 'Home' })}
-            onSelectTask={(taskId: string) => {
-              props.navigation.navigate('TasksTab', {
-                screen: 'TaskDetail',
-                params: { taskId },
-              });
-            }}
-          />
+          <RouteGuard
+            routeName="AlertsTab"
+            onGoHome={() => props.navigation.navigate('HomeTab', { screen: 'Home' })}
+          >
+            <NotificationInboxScreen
+              onBack={() => props.navigation.navigate('HomeTab', { screen: 'Home' })}
+              onSelectTask={(taskId: string) => {
+                props.navigation.navigate('TasksTab', {
+                  screen: 'TaskDetail',
+                  params: { taskId },
+                });
+              }}
+            />
+          </RouteGuard>
         )}
       </Tab.Screen>
 
       <Tab.Screen
         name="TasksTab"
-        component={TaskNavigator}
         options={{
           tabBarLabel: i18n.t('nav.tasks'),
           tabBarIcon: ({ color, size }) => (
             <AppIcon name="CheckSquare" color={color} size={size} />
           ),
         }}
-      />
+      >
+        {(props) => (
+          <RouteGuard
+            routeName="TasksTab"
+            onGoHome={() => props.navigation.navigate('HomeTab', { screen: 'Home' })}
+          >
+            <TaskNavigator />
+          </RouteGuard>
+        )}
+      </Tab.Screen>
 
       <Tab.Screen
         name="PeopleTab"
-        component={PeopleNavigator}
         options={{
           tabBarLabel: i18n.t('nav.people'),
           tabBarIcon: ({ color, size }) => <AppIcon name="Users" color={color} size={size} />,
         }}
-      />
+      >
+        {(props) => (
+          <RouteGuard
+            routeName="PeopleTab"
+            onGoHome={() => props.navigation.navigate('HomeTab', { screen: 'Home' })}
+          >
+            <PeopleNavigator />
+          </RouteGuard>
+        )}
+      </Tab.Screen>
 
       <Tab.Screen
         name="AttendanceTab"
@@ -136,11 +158,16 @@ export const MainTabNavigator: React.FC = () => {
         }}
       >
         {(props: any) => (
-          <AttendanceScreen
-            initialPeriod={props.route?.params?.period}
-            initialDivisionId={props.route?.params?.divisionId}
-            initialStatusFilter={props.route?.params?.statusFilter}
-          />
+          <RouteGuard
+            routeName="AttendanceTab"
+            onGoHome={() => props.navigation.navigate('HomeTab', { screen: 'Home' })}
+          >
+            <AttendanceScreen
+              initialPeriod={props.route?.params?.period}
+              initialDivisionId={props.route?.params?.divisionId}
+              initialStatusFilter={props.route?.params?.statusFilter}
+            />
+          </RouteGuard>
         )}
       </Tab.Screen>
 

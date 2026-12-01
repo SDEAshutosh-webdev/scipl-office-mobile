@@ -19,7 +19,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     <ScreenLayout
       header={header}
       scrollable
-      contentStyle={{ paddingTop: 8, paddingBottom: 60 }}
+      contentStyle={{ paddingTop: 8, paddingBottom: 104 }}
     >
       {onRefresh ? (
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />

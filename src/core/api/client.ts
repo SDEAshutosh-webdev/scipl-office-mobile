@@ -8,11 +8,9 @@ import { ProblemDetails } from '@/contracts/models';
 class ApiClient {
   private instance: AxiosInstance;
   private token: string | null = null;
-  private workspaceId: string = '1';
   private organisationId: string | null = null;
-  private activeUserId: string | undefined = undefined;
   private authContext: MockAuthContext | null = null;
-  private workspaceAbortControllers: Map<string, Set<AbortController>> = new Map();
+  private scopedAbortControllers: Map<string, Set<AbortController>> = new Map();
   private unauthorizedHandler: (() => Promise<string | null>) | null = null;
   private mockIssuedTokens: Map<string, { accountId: string; expiresAtMs: number }> = new Map();
 
@@ -37,15 +35,14 @@ class ApiClient {
     this.unauthorizedHandler = handler;
   }
 
-  public setActiveUserId(userId: string | undefined) {
-    this.activeUserId = userId;
-  }
-
-  public getWorkspaceId(): string {
-    return this.workspaceId;
+  public setActiveUserId(_userId: string | undefined) {
+    // Active identity is bound strictly via authenticated token and authContext.
   }
 
   public setOrganisation(organisationId: string | null) {
+    if (this.organisationId && this.organisationId !== organisationId) {
+      this.cancelOrganisationRequests(this.organisationId);
+    }
     this.organisationId = organisationId;
   }
 
@@ -53,15 +50,9 @@ class ApiClient {
     this.authContext = authContext;
   }
 
-  public setWorkspace(workspaceId: string) {
-    if (this.workspaceId !== workspaceId) {
-      this.cancelWorkspaceRequests(this.workspaceId);
-    }
-    this.workspaceId = workspaceId;
-  }
-
-  public cancelWorkspaceRequests(workspaceId: string = this.workspaceId) {
-    const controllers = this.workspaceAbortControllers.get(workspaceId);
+  public cancelOrganisationRequests(organisationId: string | null = this.organisationId) {
+    const scopeKey = organisationId || 'default';
+    const controllers = this.scopedAbortControllers.get(scopeKey);
     if (controllers) {
       controllers.forEach((ctrl) => ctrl.abort());
       controllers.clear();
@@ -72,12 +63,12 @@ class ApiClient {
     signal: AbortSignal;
     cleanup: () => void;
   } {
-    const wsId = this.workspaceId;
+    const scopeKey = this.organisationId || 'default';
     const controller = new AbortController();
-    let set = this.workspaceAbortControllers.get(wsId);
+    let set = this.scopedAbortControllers.get(scopeKey);
     if (!set) {
       set = new Set();
-      this.workspaceAbortControllers.set(wsId, set);
+      this.scopedAbortControllers.set(scopeKey, set);
     }
     set.add(controller);
 
@@ -431,21 +422,25 @@ class ApiClient {
           }
           resolvedAccountId = reissued.accountId;
         } else {
-          // Cold-start / registry-loss fallback: validate embedded expiry timestamp if present,
-          // and only accept the conventional mock token format.
+          // Cold-start / registry-loss fallback: strictly require valid embedded expiry and mock token format.
           const expMatch = rawToken.match(/_exp_(\d+)(?:_|$)/);
-          if (expMatch) {
-            const expiresAtMs = Number(expMatch[1]);
-            if (Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now()) {
-              throw new AppError({
-                title: 'Unauthorized',
-                status: 401,
-                detail: 'Restored mock token has expired',
-              });
-            }
+          if (!expMatch) {
+            throw new AppError({
+              title: 'Unauthorized',
+              status: 401,
+              detail: 'Restored mock token is missing expiry metadata',
+            });
+          }
+          const expiresAtMs = Number(expMatch[1]);
+          if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
+            throw new AppError({
+              title: 'Unauthorized',
+              status: 401,
+              detail: 'Restored mock token has expired or malformed expiry',
+            });
           }
           const tokenMatch = rawToken.match(/^mock_jwt_token_([^_]+)_/);
-          resolvedAccountId = tokenMatch ? tokenMatch[1] : (this.activeUserId ?? null);
+          resolvedAccountId = tokenMatch ? tokenMatch[1] : null;
         }
       }
 
@@ -643,7 +638,7 @@ class ApiClient {
 
     if (url.startsWith('/notifications/') && url.endsWith('/read')) {
       const parts = url.split('/');
-      return mockTransport.markNotificationAsRead(parts[2]) as unknown as T;
+      return mockTransport.markNotificationAsRead(parts[2], this.authContext) as unknown as T;
     }
 
     throw new AppError({

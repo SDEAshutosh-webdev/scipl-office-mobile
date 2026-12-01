@@ -6,8 +6,9 @@ import {
   ScrollView,
   ViewStyle,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '../themes/ThemeContext';
+import { getDockClearance } from '../tokens/motion';
 
 export interface ScreenLayoutProps {
   children: React.ReactNode;
@@ -23,6 +24,8 @@ export const ScreenLayout: React.FC<ScreenLayoutProps> = ({
   contentStyle,
 }) => {
   const { theme, isDark } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const dockClearance = getDockClearance(insets.bottom);
 
   return (
     <SafeAreaView
@@ -34,7 +37,7 @@ export const ScreenLayout: React.FC<ScreenLayoutProps> = ({
       {scrollable ? (
         <ScrollView
           style={styles.scrollView}
-          contentContainerStyle={[styles.content, contentStyle]}
+          contentContainerStyle={[styles.content, { paddingBottom: dockClearance }, contentStyle]}
           showsVerticalScrollIndicator={false}
         >
           {children}

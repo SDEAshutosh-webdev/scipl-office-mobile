@@ -315,6 +315,7 @@ export type NotificationType =
 export interface NotificationItem {
   id: string;
   organisationId?: string;
+  recipientEmployeeId?: string;
   type: NotificationType;
   title: string;
   body: string;

@@ -51,11 +51,12 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 16,
     paddingVertical: 12,
-    paddingBottom: 40,
+    paddingBottom: 104,
   },
   footer: {
     paddingHorizontal: 16,
     paddingVertical: 12,
+    paddingBottom: 92,
     borderTopWidth: 1,
   },
 });

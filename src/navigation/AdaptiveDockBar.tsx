@@ -2,9 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
+  Keyboard,
   Modal,
+  PixelRatio,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
@@ -23,10 +26,21 @@ import {
   resolveDockNavigation,
 } from './navigationRegistry';
 
+const FULLSCREEN_FORM_ROUTES = new Set(['AssignTask', 'BulkAssign', 'RecurringAssign']);
+
+function getActiveNestedRouteName(state: BottomTabBarProps['state']): string | undefined {
+  let current: any = state.routes[state.index];
+  while (current?.state && typeof current.state.index === 'number') {
+    current = current.state.routes[current.state.index];
+  }
+  return current?.name;
+}
+
 interface DockItemButtonProps {
   item: ResolvedDockItem;
   isFocused: boolean;
   reduceMotion: boolean;
+  compactWidth: boolean;
   onPress: () => void;
   onLongPress: () => void;
 }
@@ -35,6 +49,7 @@ const DockItemButton: React.FC<DockItemButtonProps> = ({
   item,
   isFocused,
   reduceMotion,
+  compactWidth,
   onPress,
   onLongPress,
 }) => {
@@ -56,6 +71,19 @@ const DockItemButton: React.FC<DockItemButtonProps> = ({
   const label = i18n.t(item.labelKey);
   const iconColor = isFocused ? theme.accent : theme.textMuted;
 
+  const animatedBackgroundColor = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['transparent', theme.accentLight],
+  });
+  const animatedPaddingHorizontal = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [compactWidth ? 8 : 10, compactWidth ? 10 : 14],
+  });
+  const animatedScale = anim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.96, 1],
+  });
+
   return (
     <Pressable
       testID={`dock-item-${item.id}`}
@@ -72,15 +100,11 @@ const DockItemButton: React.FC<DockItemButtonProps> = ({
       <Animated.View
         style={[
           styles.dockItemPill,
-          isFocused
-            ? {
-                backgroundColor: theme.accentLight,
-                paddingHorizontal: 14,
-              }
-            : {
-                backgroundColor: 'transparent',
-                paddingHorizontal: 10,
-              },
+          {
+            backgroundColor: animatedBackgroundColor,
+            paddingHorizontal: animatedPaddingHorizontal,
+            transform: [{ scale: animatedScale }],
+          },
         ]}
       >
         <View style={styles.iconWrapper}>
@@ -102,7 +126,14 @@ const DockItemButton: React.FC<DockItemButtonProps> = ({
             variant="captionMedium"
             weight="700"
             numberOfLines={1}
-            style={[styles.activeLabel, { color: theme.accent }]}
+            maxFontSizeMultiplier={1.3}
+            style={[
+              styles.activeLabel,
+              {
+                color: theme.accent,
+                maxWidth: compactWidth ? 72 : 96,
+              },
+            ]}
           >
             {label}
           </AppText>
@@ -119,6 +150,10 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
 }) => {
   const { theme, elevation } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const fontScale = PixelRatio.getFontScale();
+  const compactWidth = width < 360 || fontScale > 1.2;
+
   const isAuthenticated = useSessionStore((s) => s.isAuthenticated);
   const organisationId = useSessionStore((s) => s.organisationId);
   const canSee = useSessionStore((s) => s.canSee);
@@ -129,6 +164,7 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
 
   const [reduceMotion, setReduceMotion] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -140,7 +176,7 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
       })
       .catch(() => undefined);
 
-    const subscription = AccessibilityInfo.addEventListener?.(
+    const motionSub = AccessibilityInfo.addEventListener?.(
       'reduceMotionChanged',
       (enabled) => {
         if (mounted) {
@@ -149,9 +185,22 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
       }
     );
 
+    const showSub = Keyboard.addListener('keyboardDidShow', () => {
+      if (mounted) {
+        setKeyboardVisible(true);
+      }
+    });
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      if (mounted) {
+        setKeyboardVisible(false);
+      }
+    });
+
     return () => {
       mounted = false;
-      subscription?.remove?.();
+      motionSub?.remove?.();
+      showSub?.remove?.();
+      hideSub?.remove?.();
     };
   }, []);
 
@@ -171,6 +220,10 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
   );
 
   const activeRouteName = state.routes[state.index]?.name as DockDestinationId | undefined;
+  const activeNestedRouteName = getActiveNestedRouteName(state);
+  const isFormRouteActive = Boolean(
+    activeNestedRouteName && FULLSCREEN_FORM_ROUTES.has(activeNestedRouteName)
+  );
   const isOverflowFocused = resolved.overflowItems.some((item) => item.id === activeRouteName);
 
   // Safe fallback if the currently active tab's permissions are revoked mid-session
@@ -185,7 +238,7 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
     }
   }, [activeRouteName, isAuthenticated, navigation, resolved]);
 
-  if (!isAuthenticated || resolved.primaryItems.length === 0) {
+  if (!isAuthenticated || resolved.primaryItems.length === 0 || keyboardVisible || isFormRouteActive) {
     return null;
   }
 
@@ -212,6 +265,7 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
     (sum, item) => sum + (item.badgeCount || 0),
     0
   );
+  const horizontalInset = width < 360 ? 8 : 14;
 
   return (
     <>
@@ -220,6 +274,8 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
         style={[
           styles.container,
           {
+            left: horizontalInset,
+            right: horizontalInset,
             bottom: Math.max(insets.bottom, 8) + 6,
             backgroundColor: theme.surface,
             borderColor: theme.border,
@@ -236,6 +292,7 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
               item={item}
               isFocused={isFocused}
               reduceMotion={reduceMotion}
+              compactWidth={compactWidth}
               onPress={() => navigateToTab(item.id)}
               onLongPress={() => {
                 if (route) {
@@ -270,8 +327,8 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
               style={[
                 styles.dockItemPill,
                 isOverflowFocused
-                  ? { backgroundColor: theme.accentLight, paddingHorizontal: 14 }
-                  : { backgroundColor: 'transparent', paddingHorizontal: 10 },
+                  ? { backgroundColor: theme.accentLight, paddingHorizontal: compactWidth ? 10 : 14 }
+                  : { backgroundColor: 'transparent', paddingHorizontal: compactWidth ? 8 : 10 },
               ]}
             >
               <View style={styles.iconWrapper}>
@@ -296,7 +353,8 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
                   variant="captionMedium"
                   weight="700"
                   numberOfLines={1}
-                  style={[styles.activeLabel, { color: theme.accent }]}
+                  maxFontSizeMultiplier={1.3}
+                  style={[styles.activeLabel, { color: theme.accent, maxWidth: compactWidth ? 72 : 96 }]}
                 >
                   {i18n.t('nav.more')}
                 </AppText>
@@ -358,6 +416,7 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
                     <AppText
                       variant="bodyMedium"
                       weight={isFocused ? '700' : '500'}
+                      maxFontSizeMultiplier={1.3}
                       style={{ color: isFocused ? theme.accent : theme.text, flex: 1 }}
                     >
                       {label}
@@ -383,8 +442,6 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    left: 14,
-    right: 14,
     height: 62,
     borderRadius: 28,
     borderWidth: 1,
@@ -417,7 +474,6 @@ const styles = StyleSheet.create({
   },
   activeLabel: {
     fontSize: 12,
-    maxWidth: 96,
   },
   badge: {
     position: 'absolute',

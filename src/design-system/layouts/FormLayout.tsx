@@ -71,7 +71,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 16,
     paddingVertical: 12,
-    paddingBottom: 32,
+    paddingBottom: 104,
   },
   footer: {
     paddingHorizontal: 16,

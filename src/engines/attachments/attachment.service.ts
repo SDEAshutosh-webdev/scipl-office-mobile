@@ -223,7 +223,8 @@ class AttachmentService {
       this.deletedUris.add(uri);
       return false;
     }
-    return true;
+    // Fail closed when native filesystem check is unavailable or returns null
+    return nativeExists === true;
   }
 
   private async retryPendingDeletions(): Promise<void> {

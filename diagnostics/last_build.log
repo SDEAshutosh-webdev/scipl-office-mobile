@@ -1,4 +1,4 @@
-Starting a Gradle Daemon, 6 stopped Daemons could not be reused, use --status for details
+Starting a Gradle Daemon, 4 stopped Daemons could not be reused, use --status for details
 > Task :gradle-plugin:settings-plugin:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :gradle-plugin:shared:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :gradle-plugin:shared:compileKotlin UP-TO-DATE
@@ -104,50 +104,50 @@ To determine what is calling libraryVariants, use -Pandroid.debug.obsoleteApi=tr
 > Task :react-native-keychain:javaPreCompileDebug
 > Task :react-native-safe-area-context:generateDebugBuildConfig
 > Task :react-native-keychain:parseDebugLocalResources
-> Task :react-native-safe-area-context:generateDebugResources
 > Task :app:parseDebugLocalResources
+> Task :react-native-safe-area-context:generateDebugResources
 > Task :react-native-safe-area-context:packageDebugResources
-> Task :react-native-keychain:generateDebugRFile
-> Task :app:generateDebugRFile
+> Task :react-native-screens:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :react-native-safe-area-context:javaPreCompileDebug
 > Task :react-native-safe-area-context:parseDebugLocalResources
-> Task :react-native-screens:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :react-native-screens:generateDebugBuildConfig
+> Task :react-native-keychain:generateDebugRFile
+> Task :app:generateDebugRFile
 > Task :react-native-safe-area-context:generateDebugRFile
 > Task :react-native-screens:generateDebugResources
 > Task :react-native-screens:packageDebugResources
 > Task :react-native-screens:javaPreCompileDebug
-> Task :react-native-svg:generateDebugBuildConfig
 > Task :react-native-screens:parseDebugLocalResources
+> Task :react-native-svg:generateDebugBuildConfig
 > Task :react-native-svg:generateDebugResources
-> Task :react-native-svg:packageDebugResources
 > Task :react-native-screens:generateDebugRFile
-> Task :react-native-svg:parseDebugLocalResources
+> Task :react-native-svg:packageDebugResources
 > Task :react-native-svg:javaPreCompileDebug
 > Task :app:generateDebugAssets UP-TO-DATE
 > Task :react-native-keychain:generateDebugAssets UP-TO-DATE
-> Task :react-native-svg:generateDebugRFile
 > Task :app:javaPreCompileDebug
-
-> Task :react-native-svg:compileDebugJavaWithJavac
-Note: Some input files use or override a deprecated API.
-Note: Recompile with -Xlint:deprecation for details.
-Note: Some input files use unchecked or unsafe operations.
-Note: Recompile with -Xlint:unchecked for details.
-
+> Task :react-native-svg:parseDebugLocalResources
 > Task :react-native-keychain:mergeDebugAssets
 > Task :react-native-safe-area-context:generateDebugAssets UP-TO-DATE
 > Task :react-native-safe-area-context:mergeDebugAssets
 > Task :react-native-screens:generateDebugAssets UP-TO-DATE
+> Task :react-native-svg:generateDebugRFile
 > Task :react-native-screens:mergeDebugAssets
+
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+> Task :react-native-svg:compileDebugJavaWithJavac
+
 > Task :react-native-svg:generateDebugAssets UP-TO-DATE
 > Task :react-native-svg:mergeDebugAssets
 > Task :react-native-svg:bundleLibCompileToJarDebug
+> Task :react-native-keychain:compileDebugKotlin
 > Task :app:mergeDebugAssets
 > Task :app:compressDebugAssets
-> Task :app:generateDebugGlobalSynthetics
-> Task :react-native-svg:processDebugJavaRes NO-SOURCE
-> Task :app:desugarDebugFileDependencies
+> Task :react-native-safe-area-context:compileDebugKotlin
+> Task :react-native-screens:compileDebugKotlin
 
 > Task :react-native-safe-area-context:compileDebugKotlin
 w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/node_modules/react-native-safe-area-context/android/src/main/java/com/th3rdwave/safeareacontext/SafeAreaProviderManager.kt:46:19 'fun getEventDispatcherForReactTag(context: ReactContext, reactTag: Int): EventDispatcher?' is deprecated. reactTag is no longer needed.
@@ -161,22 +161,24 @@ w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/node_modules/react-native
 w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/node_modules/react-native-keychain/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageKeystoreAesGcm.kt:175:44 'fun setUserAuthenticationValidityDurationSeconds(p0: Int): KeyGenParameterSpec.Builder' is deprecated. Deprecated in Java.
 w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/node_modules/react-native-keychain/android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageKeystoreRsaEcb.kt:200:40 'fun setUserAuthenticationValidityDurationSeconds(p0: Int): KeyGenParameterSpec.Builder' is deprecated. Deprecated in Java.
 
-> Task :react-native-safe-area-context:compileDebugJavaWithJavac
-> Task :react-native-screens:compileDebugKotlin
-> Task :react-native-svg:bundleLibRuntimeToDirDebug
+> Task :app:generateDebugGlobalSynthetics
 > Task :react-native-keychain:compileDebugJavaWithJavac
-> Task :app:checkDebugDuplicateClasses
 > Task :react-native-keychain:bundleLibCompileToJarDebug
+> Task :react-native-safe-area-context:compileDebugJavaWithJavac
 > Task :react-native-safe-area-context:bundleLibCompileToJarDebug
 > Task :react-native-keychain:processDebugJavaRes
 > Task :react-native-safe-area-context:processDebugJavaRes
+> Task :react-native-svg:processDebugJavaRes NO-SOURCE
+> Task :app:desugarDebugFileDependencies
 > Task :react-native-safe-area-context:writeDebugAarMetadata
 > Task :react-native-keychain:writeDebugAarMetadata
-> Task :react-native-svg:writeDebugAarMetadata
-> Task :react-native-screens:writeDebugAarMetadata
-> Task :app:mapDebugSourceSetPaths
 > Task :react-native-safe-area-context:bundleLibRuntimeToDirDebug
 > Task :react-native-keychain:bundleLibRuntimeToDirDebug
+> Task :react-native-screens:writeDebugAarMetadata
+> Task :react-native-svg:writeDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:checkDebugDuplicateClasses
+> Task :react-native-svg:bundleLibRuntimeToDirDebug
 > Task :app:checkDebugAarMetadata
 > Task :app:compileDebugNavigationResources
 > Task :app:createDebugCompatibleScreenManifests
@@ -184,36 +186,32 @@ w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/node_modules/react-native
 > Task :react-native-keychain:extractDeepLinksDebug
 > Task :react-native-safe-area-context:extractDeepLinksDebug
 > Task :react-native-screens:extractDeepLinksDebug
-> Task :react-native-svg:extractDeepLinksDebug
 
 > Task :react-native-safe-area-context:processDebugManifest
 package="com.th3rdwave.safeareacontext" found in source AndroidManifest.xml: C:\Users\ashutosh.chikhalkar\Desktop\proapp\node_modules\react-native-safe-area-context\android\src\main\AndroidManifest.xml.
 Setting the namespace via the package attribute in the source AndroidManifest.xml is no longer supported, and the value is ignored.
 Recommendation: remove package="com.th3rdwave.safeareacontext" from the source AndroidManifest.xml: C:\Users\ashutosh.chikhalkar\Desktop\proapp\node_modules\react-native-safe-area-context\android\src\main\AndroidManifest.xml.
 
-> Task :react-native-screens:processDebugManifest
-> Task :react-native-keychain:mapDebugSourceSetPaths
-> Task :react-native-svg:processDebugManifest
-
 > Task :react-native-keychain:processDebugManifest
 package="com.oblador.keychain" found in source AndroidManifest.xml: C:\Users\ashutosh.chikhalkar\Desktop\proapp\node_modules\react-native-keychain\android\src\main\AndroidManifest.xml.
 Setting the namespace via the package attribute in the source AndroidManifest.xml is no longer supported, and the value is ignored.
 Recommendation: remove package="com.oblador.keychain" from the source AndroidManifest.xml: C:\Users\ashutosh.chikhalkar\Desktop\proapp\node_modules\react-native-keychain\android\src\main\AndroidManifest.xml.
 
-> Task :react-native-keychain:compileDebugLibraryResources
-> Task :app:processDebugMainManifest
+> Task :react-native-screens:processDebugManifest
+> Task :react-native-svg:extractDeepLinksDebug
+> Task :react-native-svg:processDebugManifest
+> Task :react-native-keychain:mapDebugSourceSetPaths
 > Task :app:mergeDebugResources
+> Task :app:processDebugMainManifest
+> Task :app:mergeExtDexDebug
 > Task :app:processDebugManifest
+> Task :react-native-keychain:compileDebugLibraryResources
 > Task :react-native-safe-area-context:mapDebugSourceSetPaths
-> Task :app:processDebugManifestForPackage
 > Task :react-native-safe-area-context:compileDebugLibraryResources
 > Task :react-native-screens:mapDebugSourceSetPaths
 > Task :react-native-svg:mapDebugSourceSetPaths
 > Task :react-native-svg:compileDebugLibraryResources
 > Task :react-native-screens:compileDebugLibraryResources
-> Task :app:mergeExtDexDebug
-> Task :app:configureCMakeDebug[arm64-v8a]
-> Task :app:processDebugResources
 
 > Task :react-native-screens:compileDebugKotlin
 w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/RNScreensPackage.kt:70:9 The corresponding parameter in the supertype 'BaseReactPackage' is named 'name'. This may cause problems when calling this function with named arguments.
@@ -261,23 +259,32 @@ w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/node_modules/react-native
 w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/gamma/tabs/host/TabsHostViewManager.kt:44:9 The corresponding parameter in the supertype 'ViewGroupManager' is named 'view'. This may cause problems when calling this function with named arguments.
 w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/node_modules/react-native-screens/android/src/main/java/com/swmansion/rnscreens/safearea/SafeAreaView.kt:143:45 'fun consumeDisplayCutout(): @NonNull() WindowInsetsCompat' is deprecated. Deprecated in Java.
 
-> Task :app:buildCMakeDebug[arm64-v8a]
+> Task :app:configureCMakeDebug[arm64-v8a]
 > Task :react-native-screens:compileDebugJavaWithJavac
+> Task :app:processDebugManifestForPackage
 > Task :react-native-screens:processDebugJavaRes
 > Task :react-native-screens:bundleLibCompileToJarDebug
 > Task :react-native-screens:bundleLibRuntimeToDirDebug
 
 > Task :app:compileDebugKotlin
-w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/android/app/src/main/java/com/sciploffice/MainActivity.kt:12:9 'constructor(activity: ReactActivity, mainComponentName: String, fabricEnabled: Boolean): DefaultReactActivityDelegate' is deprecated. Creating DefaultReactActivityDelegate with flags is deprecated.
+w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/android/app/src/main/java/com/sciploffice/AttachmentPackage.kt:9:16 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/android/app/src/main/java/com/sciploffice/FeedbackPackage.kt:9:16 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/android/app/src/main/java/com/sciploffice/MainActivity.kt:23:9 'constructor(activity: ReactActivity, mainComponentName: String, fabricEnabled: Boolean): DefaultReactActivityDelegate' is deprecated. Creating DefaultReactActivityDelegate with flags is deprecated.
+w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/android/app/src/main/java/com/sciploffice/NativeFeedbackHapticModule.kt:32:25 'static field HAPTIC_FEEDBACK_ENABLED: String' is deprecated. Deprecated in Java.
+w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/android/app/src/main/java/com/sciploffice/NotificationPackage.kt:9:16 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/android/app/src/main/java/com/sciploffice/OfflineDbPackage.kt:9:16 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
+w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/android/app/src/main/java/com/sciploffice/VoicePackage.kt:9:16 This declaration overrides a deprecated member but is not marked as deprecated itself. Add the '@Deprecated' annotation or suppress the diagnostic.
 
-> Task :app:configureCMakeDebug[armeabi-v7a]
+> Task :app:processDebugResources
+> Task :app:buildCMakeDebug[arm64-v8a]
 > Task :app:compileDebugJavaWithJavac
 > Task :app:processDebugJavaRes
 > Task :app:dexBuilderDebug
 > Task :app:mergeProjectDexDebug
 > Task :app:mergeDebugJavaResource
-> Task :app:buildCMakeDebug[armeabi-v7a]
+> Task :app:configureCMakeDebug[armeabi-v7a]
 > Task :app:mergeLibDexDebug
+> Task :app:buildCMakeDebug[armeabi-v7a]
 > Task :app:configureCMakeDebug[x86]
 > Task :app:buildCMakeDebug[x86]
 > Task :app:configureCMakeDebug[x86_64]
@@ -316,8 +323,8 @@ w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/android/app/src/main/java
 > Task :react-native-keychain:prepareLintJarForPublish
 > Task :react-native-keychain:mergeDebugJavaResource
 > Task :react-native-safe-area-context:stripDebugDebugSymbols NO-SOURCE
-> Task :react-native-safe-area-context:checkDebugAarMetadata
 > Task :react-native-safe-area-context:copyDebugJniLibsProjectAndLocalJars
+> Task :react-native-safe-area-context:checkDebugAarMetadata
 > Task :react-native-safe-area-context:extractDebugAnnotations
 > Task :react-native-safe-area-context:extractDeepLinksForAarDebug
 > Task :react-native-safe-area-context:mergeDebugGeneratedProguardFiles
@@ -329,14 +336,14 @@ w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/android/app/src/main/java
 > Task :react-native-safe-area-context:syncDebugLibJars
 > Task :react-native-safe-area-context:bundleDebugAar
 > Task :react-native-safe-area-context:assembleDebug
+> Task :react-native-screens:stripDebugDebugSymbols
 > Task :react-native-screens:extractDebugAnnotations
 > Task :react-native-screens:extractDeepLinksForAarDebug
 > Task :react-native-screens:mergeDebugGeneratedProguardFiles
+> Task :react-native-screens:copyDebugJniLibsProjectAndLocalJars
 > Task :react-native-screens:mergeDebugConsumerProguardFiles
-> Task :react-native-screens:stripDebugDebugSymbols
 > Task :react-native-screens:prepareDebugArtProfile
 > Task :react-native-screens:prepareLintJarForPublish
-> Task :react-native-screens:copyDebugJniLibsProjectAndLocalJars
 > Task :react-native-screens:mergeDebugJavaResource
 > Task :react-native-svg:checkDebugAarMetadata
 > Task :react-native-screens:syncDebugLibJars
@@ -355,7 +362,6 @@ w: file:///C:/Users/ashutosh.chikhalkar/Desktop/proapp/android/app/src/main/java
 > Task :react-native-svg:bundleDebugAar
 > Task :react-native-svg:assembleDebug
 > Task :app:mergeDebugNativeLibs
-> Task :app:stripDebugDebugSymbols
 
 > Task :react-native-keychain:extractDebugAnnotations
 Warning: com.oblador.keychain.KeychainModule.AccessControl: The typedef annotation should have @Retention(RetentionPolicy.SOURCE)
@@ -364,6 +370,7 @@ Warning: com.oblador.keychain.KeychainModule.KnownCiphers: The typedef annotatio
 > Task :react-native-keychain:syncDebugLibJars
 > Task :react-native-keychain:bundleDebugAar
 > Task :react-native-keychain:assembleDebug
+> Task :app:stripDebugDebugSymbols
 > Task :app:packageDebug
 > Task :app:createDebugApkListingFileRedirect
 > Task :app:assembleDebug
@@ -376,5 +383,5 @@ You can use '--warning-mode all' to show the individual deprecation warnings and
 
 For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
 
-BUILD SUCCESSFUL in 7m 42s
+BUILD SUCCESSFUL in 7m 28s
 200 actionable tasks: 190 executed, 10 up-to-date

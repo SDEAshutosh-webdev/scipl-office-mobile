@@ -79,11 +79,7 @@ export const useTaskDetailQuery = (taskId: string) => {
   const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
   const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   return useQuery({
-    queryKey: [
-      ...queryKeys.taskDetail(organisationId, taskId),
-      accountId,
-      `perm:${permissionGeneration}`,
-    ],
+    queryKey: queryKeys.taskDetail(organisationId, taskId, accountId, permissionGeneration),
     queryFn: () => taskRepository.getTaskById(taskId),
     enabled: !!taskId,
   });
@@ -95,8 +91,10 @@ export const useInfiniteTaskTimelineQuery = (
   pageSize: number = 20
 ) => {
   const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   return useInfiniteQuery({
-    queryKey: queryKeys.taskTimeline(organisationId, taskId),
+    queryKey: queryKeys.taskTimeline(organisationId, taskId, accountId, permissionGeneration),
     queryFn: ({ pageParam }) =>
       taskRepository.getTaskTimelinePage(taskId, {
         cursor: pageParam as string | undefined,
@@ -114,8 +112,10 @@ export const useInfiniteTaskCommentsQuery = (
   pageSize: number = 20
 ) => {
   const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   return useInfiniteQuery({
-    queryKey: queryKeys.taskComments(organisationId, taskId),
+    queryKey: queryKeys.taskComments(organisationId, taskId, accountId, permissionGeneration),
     queryFn: ({ pageParam }) =>
       taskRepository.getTaskCommentsPage(taskId, {
         cursor: pageParam as string | undefined,

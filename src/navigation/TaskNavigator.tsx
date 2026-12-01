@@ -7,6 +7,7 @@ import { AssignTaskScreen } from '@/features/tasks/screens/AssignTaskScreen';
 import { BulkAssignScreen } from '@/features/tasks/screens/BulkAssignScreen';
 import { RecurringAssignScreen } from '@/features/tasks/screens/RecurringAssignScreen';
 import { useFeedbackStore } from '@/engines/feedback/feedback.service';
+import { RouteGuard } from './RouteGuard';
 
 const Stack = createNativeStackNavigator<TasksStackParamList>();
 
@@ -49,50 +50,56 @@ export const TaskNavigator: React.FC = () => {
 
       <Stack.Screen name="AssignTask">
         {(props: NativeStackScreenProps<TasksStackParamList, 'AssignTask'>) => (
-          <AssignTaskScreen
-            initialRecipientId={props.route.params?.recipientId}
-            onBack={() => props.navigation.goBack()}
-            onSuccess={(taskId) => {
-              props.navigation.goBack();
-              emit('task.assigned', {
-                message: 'Task assigned successfully.',
-                actionLabel: 'View',
-                onAction: () => props.navigation.navigate('TaskDetail', { taskId }),
-              });
-            }}
-            onSwitchToBulk={() => props.navigation.replace('BulkAssign')}
-            onSwitchToRecurring={() => props.navigation.replace('RecurringAssign')}
-          />
+          <RouteGuard routeName="AssignTask" onGoHome={() => props.navigation.goBack()}>
+            <AssignTaskScreen
+              initialRecipientId={props.route.params?.recipientId}
+              onBack={() => props.navigation.goBack()}
+              onSuccess={(taskId) => {
+                props.navigation.goBack();
+                emit('task.assigned', {
+                  message: 'Task assigned successfully.',
+                  actionLabel: 'View',
+                  onAction: () => props.navigation.navigate('TaskDetail', { taskId }),
+                });
+              }}
+              onSwitchToBulk={() => props.navigation.replace('BulkAssign')}
+              onSwitchToRecurring={() => props.navigation.replace('RecurringAssign')}
+            />
+          </RouteGuard>
         )}
       </Stack.Screen>
 
       <Stack.Screen name="BulkAssign">
         {(props: NativeStackScreenProps<TasksStackParamList, 'BulkAssign'>) => (
-          <BulkAssignScreen
-            onBack={() => props.navigation.goBack()}
-            onSuccess={() => {
-              props.navigation.goBack();
-              emit('task.assigned', {
-                message: 'Bulk task assignments queued successfully.',
-              });
-            }}
-            onSwitchToSingle={() => props.navigation.replace('AssignTask', {})}
-          />
+          <RouteGuard routeName="BulkAssign" onGoHome={() => props.navigation.goBack()}>
+            <BulkAssignScreen
+              onBack={() => props.navigation.goBack()}
+              onSuccess={() => {
+                props.navigation.goBack();
+                emit('task.assigned', {
+                  message: 'Bulk task assignments queued successfully.',
+                });
+              }}
+              onSwitchToSingle={() => props.navigation.replace('AssignTask', {})}
+            />
+          </RouteGuard>
         )}
       </Stack.Screen>
 
       <Stack.Screen name="RecurringAssign">
         {(props: NativeStackScreenProps<TasksStackParamList, 'RecurringAssign'>) => (
-          <RecurringAssignScreen
-            onBack={() => props.navigation.goBack()}
-            onSuccess={() => {
-              props.navigation.goBack();
-              emit('task.assigned', {
-                message: 'Recurring task schedule saved.',
-              });
-            }}
-            onSwitchToSingle={() => props.navigation.replace('AssignTask', {})}
-          />
+          <RouteGuard routeName="RecurringAssign" onGoHome={() => props.navigation.goBack()}>
+            <RecurringAssignScreen
+              onBack={() => props.navigation.goBack()}
+              onSuccess={() => {
+                props.navigation.goBack();
+                emit('task.assigned', {
+                  message: 'Recurring task schedule saved.',
+                });
+              }}
+              onSwitchToSingle={() => props.navigation.replace('AssignTask', {})}
+            />
+          </RouteGuard>
         )}
       </Stack.Screen>
     </Stack.Navigator>

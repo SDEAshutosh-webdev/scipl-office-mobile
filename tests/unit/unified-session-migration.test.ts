@@ -141,8 +141,13 @@ describe('Unified Session Architecture Migration (17 Mandatory Regressions)', ()
 
   it('9. Session restoration after simulated process restart', async () => {
     const dm = MOCK_PROFILES['acc-dm-01'];
+    const now = Date.now();
     await useSessionStore.getState().activateSession(
-      { accessToken: 'mock_jwt_dm', refreshToken: 'mock_ref_dm', source: 'mock' },
+      {
+        accessToken: `mock_jwt_token_${dm.accountId}_${now}_exp_${now + 3600_000}_dm`,
+        refreshToken: 'mock_ref_dm',
+        source: 'mock',
+      },
       dm
     );
     useSessionStore.setState({ isAuthenticated: false, user: null, profile: null, accountId: '' });

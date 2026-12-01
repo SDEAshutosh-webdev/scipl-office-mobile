@@ -13,15 +13,15 @@ The Adaptive Dock Navigation Pill replaces static tab-bar configuration with a c
 
 ## 2. Architecture & Design
 
-- **Central Navigation Registry (`src/navigation/navigationRegistry.ts`):**
-  - Defines typed `DockDestinationDefinition` entries (`HomeTab`, `TasksTab`, `CompareTab`, `TrendsTab`, `AlertsTab`, `PeopleTab`, `AttendanceTab`, `ProfileTab`).
-  - Evaluates `resolveDockNavigation(auth, unreadAlertsCount)` using unified session capabilities (`canSee`, `canAccess`) across any combination of roles (`MD`, `CTO`, `Division Manager`, `Project Manager`, `Team Lead`, `Developer`, `Tester`, `Surveyor`, `Admin`, `Super Admin`, or custom scoped roles) without duplicate destinations.
-  - Enforces a maximum of **5 dock slots** (`MAX_PRIMARY_DOCK_SLOTS = 5`): when more than 5 authorised destinations exist, slots 1–4 display the highest-priority items and slot 5 renders a `More` overflow trigger opening an accessible overflow sheet.
-  - Marks future V58 analytics tabs (`CompareTab`, `TrendsTab`) with `availableInCurrentBuild: false` (rendering honest `UnavailableModuleScreen` placeholders when opened).
+- **Central Navigation Registry & Route Guards (`src/navigation/navigationRegistry.ts`, `src/navigation/RouteGuard.tsx`):**
+  - Defines typed `DockDestinationDefinition` entries (`HomeTab`, `TasksTab`, `AttendanceTab`, `PeopleTab`, `AlertsTab`, `CompareTab`, `TrendsTab`, `ProfileTab`) and `ROUTE_CAPABILITY_MATRIX`.
+  - Baseline authenticated destinations: `HomeTab` and `ProfileTab`. Protected destinations (`TasksTab`, `AttendanceTab`, `PeopleTab`, `AlertsTab`) require explicit capabilities — never inferred from `dashboard.view` or `divisions.view`.
+  - Removed `hideWhenExecutiveOrgScope`; multi-role employees receive the deduplicated union of all authorised destinations. Unimplemented `CompareTab`/`TrendsTab` remain excluded (`availableInCurrentBuild: false`).
+  - Independent `<RouteGuard routeName="..." />` wraps protected tabs, nested stack routes (`HomeNavigator`, `TaskNavigator`, `PeopleNavigator`, `ProfileNavigator`), and deep links so dock visibility is never relied upon as authorisation.
+  - Enforces a maximum of **5 dock slots** (`MAX_PRIMARY_DOCK_SLOTS = 5`) with `More` overflow sheet for `>5` authorised destinations.
 
-- **Floating Adaptive Pill (`src/navigation/AdaptiveDockBar.tsx`):**
-  - **Active vs. Inactive Items:** Active destination expands into a highlighted pill (`theme.accentSoft` background + icon + localized label); inactive destinations render compact icon-only touch targets (`>= 48x48dp`).
-  - **Motion & Accessibility:** Uses `Animated.timing` for smooth transitions and respects OS `AccessibilityInfo.isReduceMotionEnabled()` (instant snap and `animationType="none"` on overflow `Modal`).
-  - **Theming & Safe Area:** Uses `useAppTheme()` light/dark semantic tokens and `useSafeAreaInsets()` (`bottom = Math.max(insets.bottom, 8) + 6`).
-  - **Badges & Feedback:** Renders unread alerts badge strictly for authorised `AlertsTab` (capped at `99+`) and triggers subtle selection haptic feedback (`hapticAdapter.trigger('selection')`) when `hapticEnabled` is on.
-  - **Permission Revocation Fallback:** If the active route is no longer in `allAuthorised` after a permission change, `useEffect` safely redirects to `safeFallbackRoute` (`HomeTab`).
+- **Floating Adaptive Pill & Layout Clearance (`src/navigation/AdaptiveDockBar.tsx`, `src/design-system/tokens/motion.ts`):**
+  - **Animated Transitions:** `DockItemButton` drives `backgroundColor`, `paddingHorizontal`, and `transform: [{ scale }]` from `Animated.Value` (`Animated.timing` 180ms, instant when `AccessibilityInfo.isReduceMotionEnabled()` is true).
+  - **Responsive & Accessible:** Adapts to `useWindowDimensions().width` (`< 360px` compact mode), `PixelRatio.getFontScale()`, `maxFontSizeMultiplier={1.3}` for readable Marathi/English labels, and `useSafeAreaInsets().bottom`.
+  - **Keyboard & Form-Route Hiding:** Automatically hides when the software keyboard opens (`Keyboard.addListener`) or when full-screen form routes (`AssignTask`, `BulkAssign`, `RecurringAssign`) are active; Android back closes the overflow `Modal` via `onRequestClose`.
+  - **Shared Dock Clearance:** `DOCK_CLEARANCE_HEIGHT` (`getDockClearance`) applied across `ScreenLayout`, `DashboardLayout`, `DetailLayout`, and `FormLayout` so content, list items, and submit controls are never obscured.

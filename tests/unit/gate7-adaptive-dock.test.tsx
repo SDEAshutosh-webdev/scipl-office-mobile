@@ -147,7 +147,7 @@ describe('Gate 7 — Adaptive Dock Navigation Pill (15 Acceptance Scenarios)', (
     } as any);
   });
 
-  it('Scenario 1: MD executive org-scoped role resolves 6 authorised destinations with More overflow', () => {
+  it('Scenario 1: Multi-capability executive resolves 6 authorised destinations with More overflow', () => {
     const res = resolveDockNavigation(
       {
         isAuthenticated: true,
@@ -158,21 +158,19 @@ describe('Gate 7 — Adaptive Dock Navigation Pill (15 Acceptance Scenarios)', (
       4
     );
 
-    expect(res.isExecutiveNav).toBe(true);
     expect(res.primaryItems).toHaveLength(4);
     expect(res.hasOverflow).toBe(true);
     expect(res.overflowItems.map((i) => i.id)).toEqual(['AlertsTab', 'ProfileTab']);
   });
 
-  it('Scenario 2: Standard employee without employees.read sees 4 items and no More overflow', () => {
+  it('Scenario 2: Employee with tasks.read.self and attendance.view sees 4 items and no More overflow', () => {
     const res = resolveDockNavigation({
       isAuthenticated: true,
       organisationId: 'org-scipl',
-      canSee: (cap) => cap === 'tasks.read.self',
+      canSee: (cap) => cap === 'tasks.read.self' || cap === 'attendance.view',
       canAccess: () => false,
     });
 
-    expect(res.isExecutiveNav).toBe(false);
     expect(res.hasOverflow).toBe(false);
     expect(res.primaryItems.map((i) => i.id)).toEqual([
       'HomeTab',
@@ -182,11 +180,12 @@ describe('Gate 7 — Adaptive Dock Navigation Pill (15 Acceptance Scenarios)', (
     ]);
   });
 
-  it('Scenario 3: Employee with employees.read sees 5 primary items without overflow', () => {
+  it('Scenario 3: Employee with tasks, attendance, and employees.read sees 5 primary items without overflow', () => {
     const res = resolveDockNavigation({
       isAuthenticated: true,
       organisationId: 'org-scipl',
-      canSee: (cap) => cap === 'employees.read',
+      canSee: (cap) =>
+        cap === 'tasks.view' || cap === 'attendance.view' || cap === 'employees.read',
       canAccess: () => false,
     });
 
@@ -194,8 +193,8 @@ describe('Gate 7 — Adaptive Dock Navigation Pill (15 Acceptance Scenarios)', (
     expect(res.primaryItems.map((i) => i.id)).toEqual([
       'HomeTab',
       'TasksTab',
-      'PeopleTab',
       'AttendanceTab',
+      'PeopleTab',
       'ProfileTab',
     ]);
   });
@@ -234,7 +233,7 @@ describe('Gate 7 — Adaptive Dock Navigation Pill (15 Acceptance Scenarios)', (
     useSessionStore.setState({
       isAuthenticated: true,
       organisationId: 'org-scipl',
-      canSee: () => false,
+      canSee: (cap) => cap === 'tasks.view',
       canAccess: () => false,
     });
     const props = createMockTabBarProps('HomeTab');

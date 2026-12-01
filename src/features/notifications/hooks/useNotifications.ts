@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query/keys';
-import { useSessionStore } from '@/engines/session/session.service';
+import { sessionService, useSessionStore } from '@/engines/session/session.service';
 import { TaskActionCode } from '@/contracts/models';
 import {
   NotificationFilterParams,
@@ -12,8 +12,10 @@ export const useNotificationsQuery = (
   params?: NotificationFilterParams
 ) => {
   const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   return useQuery({
-    queryKey: queryKeys.notificationList(organisationId, { tab }),
+    queryKey: queryKeys.notificationList(organisationId, { tab }, accountId, permissionGeneration),
     queryFn: () => notificationRepository.getNotifications(params),
   });
 };
@@ -22,13 +24,25 @@ export const useMarkAllNotificationsReadMutation = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const sourceWorkspaceId = useSessionStore.getState().organisationId;
+      const state = useSessionStore.getState();
+      const sourceOrgId = state.organisationId;
+      const sourceAccountId = state.accountId;
+      const sourceSessionGen = sessionService.getSessionGeneration();
+      const sourcePermGen = state.permissionGeneration;
       const result = await notificationRepository.markAllAsRead();
-      return { result, sourceWorkspaceId };
+      return { result, sourceOrgId, sourceAccountId, sourceSessionGen, sourcePermGen };
     },
-    onSuccess: ({ sourceWorkspaceId }) => {
-      if (useSessionStore.getState().organisationId !== sourceWorkspaceId) return;
-      queryClient.invalidateQueries({ queryKey: queryKeys.notifications(sourceWorkspaceId) });
+    onSuccess: ({ sourceOrgId, sourceAccountId, sourceSessionGen, sourcePermGen }) => {
+      const current = useSessionStore.getState();
+      if (
+        current.organisationId !== sourceOrgId ||
+        current.accountId !== sourceAccountId ||
+        sessionService.getSessionGeneration() !== sourceSessionGen ||
+        current.permissionGeneration !== sourcePermGen
+      ) {
+        return;
+      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.notifications(sourceOrgId) });
     },
   });
 };

@@ -4,6 +4,7 @@ import { offlineDbAdapter, IOfflineDbDriver, SqlParam, SqlRow, SqlStatement } fr
 import { offlineService, computeBackoffDelayMs } from '@/engines/offline/offline.service';
 import { useSyncStore } from '@/engines/sync/sync.service';
 import { attachmentService } from '@/engines/attachments/attachment.service';
+import { attachmentAdapter } from '@/native/adapters/attachment.adapter';
 import { useSessionStore } from '@/engines/session/session.service';
 
 class InMemoryOfflineDbDriver implements IOfflineDbDriver {
@@ -212,6 +213,7 @@ describe('Phase 4 Checkpoint 3: Offline SQLite Engine', () => {
   });
 
   it('persists drafts and outbox, protects referenced files, recovers Syncing->Pending on restart, and cleans up on logout', async () => {
+    jest.spyOn(attachmentAdapter, 'privateFileExists').mockResolvedValue(true);
     const fileUri = 'file:///data/user/0/com.sciploffice/files/attachments/draft_photo.jpg';
     await offlineService.saveDraft({
       id: 'draft_1',

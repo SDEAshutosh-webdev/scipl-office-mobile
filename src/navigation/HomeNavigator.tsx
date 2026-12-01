@@ -15,6 +15,7 @@ import { TeamDetailScreen } from '@/features/teams/screens/TeamDetailScreen';
 import { ProjectListScreen } from '@/features/projects/screens/ProjectListScreen';
 import { ProjectDetailScreen } from '@/features/projects/screens/ProjectDetailScreen';
 import { useFeedbackStore } from '@/engines/feedback/feedback.service';
+import { RouteGuard } from './RouteGuard';
 
 const Stack = createNativeStackNavigator<HomeStackParamList>();
 
@@ -74,86 +75,134 @@ export const HomeNavigator: React.FC = () => {
 
       <Stack.Screen name="DivisionDetail">
         {(props: NativeStackScreenProps<HomeStackParamList, 'DivisionDetail'>) => (
-          <DivisionDetailScreen
-            divisionId={props.route.params.divisionId}
-            onBack={() => props.navigation.goBack()}
-            onAssignToDivision={() =>
-              props.navigation.navigate('AssignTask', { divisionId: props.route.params.divisionId })
-            }
-            onSelectTask={(taskId) => props.navigation.navigate('TaskDetail', { taskId })}
-          />
+          <RouteGuard routeName="DivisionDetail" onGoHome={() => props.navigation.goBack()}>
+            <DivisionDetailScreen
+              divisionId={props.route.params.divisionId}
+              onBack={() => props.navigation.goBack()}
+              onAssignToDivision={() =>
+                props.navigation.navigate('AssignTask', { divisionId: props.route.params.divisionId })
+              }
+              onSelectTask={(taskId) => props.navigation.navigate('TaskDetail', { taskId })}
+            />
+          </RouteGuard>
         )}
       </Stack.Screen>
 
       <Stack.Screen name="TaskDetail">
         {(props: NativeStackScreenProps<HomeStackParamList, 'TaskDetail'>) => (
-          <TaskDetailScreen
-            taskId={props.route.params.taskId}
-            onBack={() => props.navigation.goBack()}
-          />
+          <RouteGuard routeName="TaskDetail" onGoHome={() => props.navigation.goBack()}>
+            <TaskDetailScreen
+              taskId={props.route.params.taskId}
+              onBack={() => props.navigation.goBack()}
+            />
+          </RouteGuard>
         )}
       </Stack.Screen>
 
       <Stack.Screen name="AssignTask">
         {(props: NativeStackScreenProps<HomeStackParamList, 'AssignTask'>) => (
-          <AssignTaskScreen
-            onBack={() => props.navigation.goBack()}
-            onSuccess={() => {
-              emit('task.assigned', {
-                message: 'Task assigned successfully.',
-              });
-              props.navigation.goBack();
-            }}
-            onSwitchToBulk={() => props.navigation.navigate('BulkAssign')}
-            onSwitchToRecurring={() => props.navigation.navigate('RecurringAssign')}
-            initialRecipientId={props.route.params?.recipientId}
-          />
+          <RouteGuard routeName="AssignTask" onGoHome={() => props.navigation.goBack()}>
+            <AssignTaskScreen
+              onBack={() => props.navigation.goBack()}
+              onSuccess={() => {
+                emit('task.assigned', {
+                  message: 'Task assigned successfully.',
+                });
+                props.navigation.goBack();
+              }}
+              onSwitchToBulk={() => props.navigation.navigate('BulkAssign')}
+              onSwitchToRecurring={() => props.navigation.navigate('RecurringAssign')}
+              initialRecipientId={props.route.params?.recipientId}
+            />
+          </RouteGuard>
         )}
       </Stack.Screen>
 
       <Stack.Screen name="BulkAssign">
         {(props: NativeStackScreenProps<HomeStackParamList, 'BulkAssign'>) => (
-          <BulkAssignScreen
-            onBack={() => props.navigation.goBack()}
-            onSuccess={() => {
-              emit('task.assigned', {
-                message: 'Bulk task broadcast created successfully.',
-              });
-              props.navigation.goBack();
-            }}
-          />
+          <RouteGuard routeName="BulkAssign" onGoHome={() => props.navigation.goBack()}>
+            <BulkAssignScreen
+              onBack={() => props.navigation.goBack()}
+              onSuccess={() => {
+                emit('task.assigned', {
+                  message: 'Bulk task broadcast created successfully.',
+                });
+                props.navigation.goBack();
+              }}
+            />
+          </RouteGuard>
         )}
       </Stack.Screen>
 
       <Stack.Screen name="RecurringAssign">
         {(props: NativeStackScreenProps<HomeStackParamList, 'RecurringAssign'>) => (
-          <RecurringAssignScreen
-            onBack={() => props.navigation.goBack()}
-            onSuccess={() => {
-              emit('task.assigned', {
-                message: 'Recurring task schedule registered.',
-              });
-              props.navigation.goBack();
-            }}
-          />
+          <RouteGuard routeName="RecurringAssign" onGoHome={() => props.navigation.goBack()}>
+            <RecurringAssignScreen
+              onBack={() => props.navigation.goBack()}
+              onSuccess={() => {
+                emit('task.assigned', {
+                  message: 'Recurring task schedule registered.',
+                });
+                props.navigation.goBack();
+              }}
+            />
+          </RouteGuard>
         )}
       </Stack.Screen>
 
       <Stack.Screen name="NotificationInbox">
         {(props: NativeStackScreenProps<HomeStackParamList, 'NotificationInbox'>) => (
-          <NotificationInboxScreen
-            onBack={() => props.navigation.goBack()}
-            onSelectTask={(taskId) => props.navigation.navigate('TaskDetail', { taskId })}
-          />
+          <RouteGuard routeName="NotificationInbox" onGoHome={() => props.navigation.goBack()}>
+            <NotificationInboxScreen
+              onBack={() => props.navigation.goBack()}
+              onSelectTask={(taskId) => props.navigation.navigate('TaskDetail', { taskId })}
+            />
+          </RouteGuard>
         )}
       </Stack.Screen>
 
-      <Stack.Screen name="EmployeeDirectory" component={EmployeeDirectoryScreen} />
-      <Stack.Screen name="EmployeeDetail" component={EmployeeDetailScreen} />
-      <Stack.Screen name="TeamList" component={TeamListScreen} />
-      <Stack.Screen name="TeamDetail" component={TeamDetailScreen} />
-      <Stack.Screen name="ProjectList" component={ProjectListScreen} />
-      <Stack.Screen name="ProjectDetail" component={ProjectDetailScreen} />
+      <Stack.Screen name="EmployeeDirectory">
+        {(props) => (
+          <RouteGuard routeName="EmployeeDirectory" onGoHome={() => props.navigation.goBack()}>
+            <EmployeeDirectoryScreen />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="EmployeeDetail">
+        {(props) => (
+          <RouteGuard routeName="EmployeeDetail" onGoHome={() => props.navigation.goBack()}>
+            <EmployeeDetailScreen />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="TeamList">
+        {(props) => (
+          <RouteGuard routeName="TeamList" onGoHome={() => props.navigation.goBack()}>
+            <TeamListScreen />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="TeamDetail">
+        {(props) => (
+          <RouteGuard routeName="TeamDetail" onGoHome={() => props.navigation.goBack()}>
+            <TeamDetailScreen />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="ProjectList">
+        {(props) => (
+          <RouteGuard routeName="ProjectList" onGoHome={() => props.navigation.goBack()}>
+            <ProjectListScreen />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="ProjectDetail">
+        {(props) => (
+          <RouteGuard routeName="ProjectDetail" onGoHome={() => props.navigation.goBack()}>
+            <ProjectDetailScreen />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
     </Stack.Navigator>
   );
 };

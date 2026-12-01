@@ -1,70 +1,140 @@
 export const queryKeys = {
-  all: (workspaceId: string = '1') => ['workspace', workspaceId] as const,
+  all: (organisationId: string = 'org-scipl') => ['org', organisationId] as const,
 
-  dashboard: (workspaceId: string, userId?: string, permissionGeneration: number = 0) =>
-    [...queryKeys.all(workspaceId), 'dashboard', userId || 'anon', `perm:${permissionGeneration}`] as const,
+  dashboard: (organisationId: string, userId?: string, permissionGeneration: number = 0) =>
+    [
+      ...queryKeys.all(organisationId),
+      'dashboard',
+      userId || 'anon',
+      `perm:${permissionGeneration}`,
+    ] as const,
   home: (
-    workspaceId: string,
+    organisationId: string,
     period: string = 'today',
     userId?: string,
     permissionGeneration: number = 0,
     divisionId?: string | null
   ) =>
     [
-      ...queryKeys.dashboard(workspaceId, userId, permissionGeneration),
+      ...queryKeys.dashboard(organisationId, userId, permissionGeneration),
       'home',
       { period, divisionId: divisionId ?? 'all' },
     ] as const,
 
-  tasks: (workspaceId: string) => [...queryKeys.all(workspaceId), 'tasks'] as const,
-  taskList: (workspaceId: string, filters?: Record<string, any>) =>
-    [...queryKeys.tasks(workspaceId), 'list', filters || {}] as const,
-  taskDetail: (workspaceId: string, taskId: string) =>
-    [...queryKeys.tasks(workspaceId), 'detail', taskId] as const,
-  taskTimeline: (workspaceId: string, taskId: string) =>
-    [...queryKeys.tasks(workspaceId), 'timeline', taskId] as const,
-  taskComments: (workspaceId: string, taskId: string) =>
-    [...queryKeys.tasks(workspaceId), 'comments', taskId] as const,
+  tasks: (organisationId: string) => [...queryKeys.all(organisationId), 'tasks'] as const,
+  taskList: (organisationId: string, filters?: Record<string, any>) =>
+    [...queryKeys.tasks(organisationId), 'list', filters || {}] as const,
+  taskDetail: (
+    organisationId: string,
+    taskId: string,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.tasks(organisationId),
+      'detail',
+      taskId,
+      userId || 'anon',
+      `perm:${permissionGeneration}`,
+    ] as const,
+  taskTimeline: (
+    organisationId: string,
+    taskId: string,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.tasks(organisationId),
+      'timeline',
+      taskId,
+      userId || 'anon',
+      `perm:${permissionGeneration}`,
+    ] as const,
+  taskComments: (
+    organisationId: string,
+    taskId: string,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.tasks(organisationId),
+      'comments',
+      taskId,
+      userId || 'anon',
+      `perm:${permissionGeneration}`,
+    ] as const,
 
-  divisions: (workspaceId: string) => [...queryKeys.all(workspaceId), 'divisions'] as const,
-  divisionDetail: (workspaceId: string, divisionId: string, period: string = 'today') =>
-    [...queryKeys.divisions(workspaceId), divisionId, period] as const,
+  divisions: (organisationId: string) => [...queryKeys.all(organisationId), 'divisions'] as const,
+  divisionDetail: (organisationId: string, divisionId: string, period: string = 'today') =>
+    [...queryKeys.divisions(organisationId), divisionId, period] as const,
 
-  teams: (workspaceId: string) => [...queryKeys.all(workspaceId), 'teams'] as const,
-  teamList: (workspaceId: string, filters?: Record<string, any>) =>
-    [...queryKeys.teams(workspaceId), 'list', filters || {}] as const,
-  teamDetail: (workspaceId: string, teamId: string) =>
-    [...queryKeys.teams(workspaceId), 'detail', teamId] as const,
+  teams: (organisationId: string) => [...queryKeys.all(organisationId), 'teams'] as const,
+  teamList: (organisationId: string, filters?: Record<string, any>) =>
+    [...queryKeys.teams(organisationId), 'list', filters || {}] as const,
+  teamDetail: (organisationId: string, teamId: string) =>
+    [...queryKeys.teams(organisationId), 'detail', teamId] as const,
 
-  projects: (workspaceId: string) => [...queryKeys.all(workspaceId), 'projects'] as const,
-  projectList: (workspaceId: string, filters?: Record<string, any>) =>
-    [...queryKeys.projects(workspaceId), 'list', filters || {}] as const,
-  projectDetail: (workspaceId: string, projectId: string) =>
-    [...queryKeys.projects(workspaceId), 'detail', projectId] as const,
+  projects: (organisationId: string) => [...queryKeys.all(organisationId), 'projects'] as const,
+  projectList: (organisationId: string, filters?: Record<string, any>) =>
+    [...queryKeys.projects(organisationId), 'list', filters || {}] as const,
+  projectDetail: (organisationId: string, projectId: string) =>
+    [...queryKeys.projects(organisationId), 'detail', projectId] as const,
 
-  employees: (workspaceId: string) => [...queryKeys.all(workspaceId), 'employees'] as const,
-  employeeList: (workspaceId: string, filters?: Record<string, any>) =>
-    [...queryKeys.employees(workspaceId), 'list', filters || {}] as const,
-  employeeDetail: (workspaceId: string, employeeId: string) =>
-    [...queryKeys.employees(workspaceId), 'detail', employeeId] as const,
+  employees: (organisationId: string) => [...queryKeys.all(organisationId), 'employees'] as const,
+  employeeList: (organisationId: string, filters?: Record<string, any>) =>
+    [...queryKeys.employees(organisationId), 'list', filters || {}] as const,
+  employeeDetail: (
+    organisationId: string,
+    employeeId: string,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.employees(organisationId),
+      'detail',
+      employeeId,
+      userId || 'anon',
+      `perm:${permissionGeneration}`,
+    ] as const,
 
-  attendance: (workspaceId: string) => [...queryKeys.all(workspaceId), 'attendance'] as const,
-  attendanceSummary: (workspaceId: string, period?: string) =>
-    [...queryKeys.attendance(workspaceId), 'summary', period || 'today'] as const,
-  attendanceRecords: (workspaceId: string, filters?: Record<string, any>) =>
-    [...queryKeys.attendance(workspaceId), 'records', filters || {}] as const,
+  attendance: (organisationId: string) => [...queryKeys.all(organisationId), 'attendance'] as const,
+  attendanceSummary: (organisationId: string, period?: string) =>
+    [...queryKeys.attendance(organisationId), 'summary', period || 'today'] as const,
+  attendanceRecords: (organisationId: string, filters?: Record<string, any>) =>
+    [...queryKeys.attendance(organisationId), 'records', filters || {}] as const,
 
-  admin: (workspaceId: string) => [...queryKeys.all(workspaceId), 'admin'] as const,
-  adminAuditLogs: (workspaceId: string) => [...queryKeys.admin(workspaceId), 'audit-logs'] as const,
-  adminDelegations: (workspaceId: string) => [...queryKeys.admin(workspaceId), 'delegations'] as const,
-  adminCapabilityMatrix: (workspaceId: string) =>
-    [...queryKeys.admin(workspaceId), 'capability-matrix'] as const,
+  admin: (organisationId: string) => [...queryKeys.all(organisationId), 'admin'] as const,
+  adminAuditLogs: (organisationId: string) =>
+    [...queryKeys.admin(organisationId), 'audit-logs'] as const,
+  adminDelegations: (organisationId: string) =>
+    [...queryKeys.admin(organisationId), 'delegations'] as const,
+  adminCapabilityMatrix: (organisationId: string) =>
+    [...queryKeys.admin(organisationId), 'capability-matrix'] as const,
 
-  notifications: (workspaceId: string) => [...queryKeys.all(workspaceId), 'notifications'] as const,
-  notificationList: (workspaceId: string, filters?: Record<string, any>) =>
-    [...queryKeys.notifications(workspaceId), 'list', filters || {}] as const,
-  notificationUnreadCount: (workspaceId: string) =>
-    [...queryKeys.notifications(workspaceId), 'unreadCount'] as const,
-
-  workspaces: (userId?: string) => ['workspaces', userId || 'anon'] as const,
+  notifications: (organisationId: string) =>
+    [...queryKeys.all(organisationId), 'notifications'] as const,
+  notificationList: (
+    organisationId: string,
+    filters?: Record<string, any>,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.notifications(organisationId),
+      'list',
+      filters || {},
+      userId || 'anon',
+      `perm:${permissionGeneration}`,
+    ] as const,
+  notificationUnreadCount: (
+    organisationId: string,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.notifications(organisationId),
+      'unreadCount',
+      userId || 'anon',
+      `perm:${permissionGeneration}`,
+    ] as const,
 };

@@ -111,7 +111,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
     apiClient.setOrganisation(null);
     apiClient.setActiveUserId(undefined);
     apiClient.setAuthContext(null);
-    apiClient.cancelWorkspaceRequests();
+    apiClient.cancelOrganisationRequests();
     realtimeService.disconnect();
     attachmentService.clear();
     useSyncStore.getState().clearOutbox();

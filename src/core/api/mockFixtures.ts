@@ -470,6 +470,8 @@ export const initialMockTasks: TaskItem[] = [
 export const mockNotifications: NotificationItem[] = [
   {
     id: 'notif_1',
+    organisationId: 'org-scipl',
+    recipientEmployeeId: 'emp-md-01',
     type: 'ReviewRequired',
     title: 'Review Required: Hydro-pneumatic pump installation',
     body: 'Mahesh Gaikwad submitted Task #tsk_104 for manager review with 3 testing certificates attached.',
@@ -482,6 +484,8 @@ export const mockNotifications: NotificationItem[] = [
   },
   {
     id: 'notif_2',
+    organisationId: 'org-scipl',
+    recipientEmployeeId: 'emp-md-01',
     type: 'QARequired',
     title: 'QA Inspection Pending: Substation 7 clearance',
     body: 'Pre-commissioning dielectric oil insulation test ready for final QA sign-off.',
@@ -494,6 +498,8 @@ export const mockNotifications: NotificationItem[] = [
   },
   {
     id: 'notif_3',
+    organisationId: 'org-scipl',
+    recipientEmployeeId: 'emp-md-01',
     type: 'TaskAssigned',
     title: 'New Task: Inspect retaining wall cracks',
     body: 'You have been assigned to conduct non-destructive ultrasound pulse velocity tests at Ward 4.',
@@ -505,6 +511,8 @@ export const mockNotifications: NotificationItem[] = [
   },
   {
     id: 'notif_4',
+    organisationId: 'org-scipl',
+    recipientEmployeeId: 'emp-md-01',
     type: 'TaskReopened',
     title: 'Task Reopened: Emergency repair of burst main line',
     body: 'Pressure fluctuation reported post-repair. Verification requested by Chief Engineer.',
@@ -512,6 +520,19 @@ export const mockNotifications: NotificationItem[] = [
     entityId: 'tsk_106',
     createdAtUtc: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
     isRead: true,
+    actionable: false,
+  },
+  {
+    id: 'notif_emp_102',
+    organisationId: 'org-scipl',
+    recipientEmployeeId: 'emp_102',
+    type: 'TaskAssigned',
+    title: 'Private Task Notification for Priyanka Bhosle',
+    body: 'Assigned structural review for Ward 5.',
+    entityType: 'Task',
+    entityId: 'tsk_102',
+    createdAtUtc: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+    isRead: false,
     actionable: false,
   },
 ];

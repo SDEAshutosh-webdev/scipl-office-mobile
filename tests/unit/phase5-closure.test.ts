@@ -106,6 +106,7 @@ describe('Phase 5 Final Targeted Closure', () => {
 
   beforeEach(async () => {
     jest.restoreAllMocks();
+    jest.spyOn(attachmentAdapter, 'privateFileExists').mockResolvedValue(true);
     appConfig.useMockApi = true;
     offlineDbAdapter.setDriverForTesting(createScopedSqliteDriver());
     offlineService.resetInitializationForTesting();

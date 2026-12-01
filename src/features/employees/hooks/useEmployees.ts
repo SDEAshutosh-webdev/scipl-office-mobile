@@ -41,8 +41,10 @@ export const useInfiniteEmployeesQuery = (filters?: EmployeeFilters, pageSize: n
 
 export const useEmployeeDetailQuery = (id: string) => {
   const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   return useQuery({
-    queryKey: queryKeys.employeeDetail(organisationId, id),
+    queryKey: queryKeys.employeeDetail(organisationId, id, accountId, permissionGeneration),
     queryFn: () => employeeRepository.getEmployeeById(id),
     enabled: !!id,
   });

@@ -10,14 +10,10 @@ export interface DockDestinationDefinition {
   iconName: string;
   priority: number;
   availableInCurrentBuild: boolean;
-  /** If true, always visible to any authenticated employee. */
+  /** Baseline authenticated destination (Home, Profile). */
   alwaysVisible?: boolean;
-  /** Visible when user holds ANY of these capabilities across any active scope. */
+  /** Visible when user holds ANY of these explicit capabilities. */
   anyCapability?: string[];
-  /** Visible when user holds executive org-level dashboard/division scope. */
-  requiresExecutiveOrgScope?: boolean;
-  /** Hidden from primary executive dock when executive org-level scope is active (accessible via Profile/Home or overflow). */
-  hideWhenExecutiveOrgScope?: boolean;
   badgeSource?: 'alerts';
 }
 
@@ -42,7 +38,6 @@ export interface ResolvedDockNavigation {
   primaryItems: ResolvedDockItem[];
   overflowItems: ResolvedDockItem[];
   hasOverflow: boolean;
-  isExecutiveNav: boolean;
   safeFallbackRoute: DockDestinationId;
 }
 
@@ -63,23 +58,35 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
     iconName: 'CheckSquare',
     priority: 20,
     availableInCurrentBuild: true,
-    alwaysVisible: true,
+    anyCapability: [
+      'tasks.read.self',
+      'tasks.read',
+      'tasks.view',
+      'tasks.assign',
+      'tasks.assign.bulk',
+      'tasks.manage',
+    ],
   },
   {
-    id: 'CompareTab',
-    labelKey: 'nav.compare',
-    iconName: 'BarChart2',
+    id: 'AttendanceTab',
+    labelKey: 'nav.attendance',
+    iconName: 'Calendar',
     priority: 30,
-    availableInCurrentBuild: false,
-    requiresExecutiveOrgScope: true,
+    availableInCurrentBuild: true,
+    anyCapability: [
+      'attendance.view',
+      'attendance.read',
+      'attendance.read.self',
+      'attendance.manage',
+    ],
   },
   {
-    id: 'TrendsTab',
-    labelKey: 'nav.trends',
-    iconName: 'TrendingUp',
+    id: 'PeopleTab',
+    labelKey: 'nav.people',
+    iconName: 'Users',
     priority: 40,
-    availableInCurrentBuild: false,
-    requiresExecutiveOrgScope: true,
+    availableInCurrentBuild: true,
+    anyCapability: ['employees.read', 'employees.view'],
   },
   {
     id: 'AlertsTab',
@@ -87,26 +94,24 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
     iconName: 'Bell',
     priority: 50,
     availableInCurrentBuild: true,
-    requiresExecutiveOrgScope: true,
+    anyCapability: ['notifications.view', 'notifications.read', 'alerts.view'],
     badgeSource: 'alerts',
   },
   {
-    id: 'PeopleTab',
-    labelKey: 'nav.people',
-    iconName: 'Users',
+    id: 'CompareTab',
+    labelKey: 'nav.compare',
+    iconName: 'BarChart2',
     priority: 60,
-    availableInCurrentBuild: true,
-    anyCapability: ['employees.read', 'employees.view'],
-    hideWhenExecutiveOrgScope: true,
+    availableInCurrentBuild: false,
+    anyCapability: ['analytics.compare', 'analytics.view'],
   },
   {
-    id: 'AttendanceTab',
-    labelKey: 'nav.attendance',
-    iconName: 'Calendar',
+    id: 'TrendsTab',
+    labelKey: 'nav.trends',
+    iconName: 'TrendingUp',
     priority: 70,
-    availableInCurrentBuild: true,
-    alwaysVisible: true,
-    hideWhenExecutiveOrgScope: true,
+    availableInCurrentBuild: false,
+    anyCapability: ['analytics.trends', 'analytics.view'],
   },
   {
     id: 'ProfileTab',
@@ -119,8 +124,106 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
 ];
 
 /**
+ * Capability requirements for both top-level tabs and nested routes/deep links.
+ * Empty array or undefined means baseline authenticated access.
+ */
+export const ROUTE_CAPABILITY_MATRIX: Record<string, string[] | null> = {
+  HomeTab: null,
+  Home: null,
+  ProfileTab: null,
+  ProfileSettings: null,
+  ComponentPlayground: null,
+
+  TasksTab: [
+    'tasks.read.self',
+    'tasks.read',
+    'tasks.view',
+    'tasks.assign',
+    'tasks.assign.bulk',
+    'tasks.manage',
+  ],
+  TaskList: [
+    'tasks.read.self',
+    'tasks.read',
+    'tasks.view',
+    'tasks.assign',
+    'tasks.assign.bulk',
+    'tasks.manage',
+  ],
+  TaskDetail: [
+    'tasks.read.self',
+    'tasks.read',
+    'tasks.view',
+    'tasks.assign',
+    'tasks.assign.bulk',
+    'tasks.manage',
+  ],
+  AssignTask: ['tasks.assign', 'tasks.create', 'tasks.manage'],
+  BulkAssign: ['tasks.assign.bulk', 'tasks.assign_bulk', 'tasks.assign'],
+  RecurringAssign: ['tasks.assign', 'tasks.schedule', 'tasks.manage'],
+
+  AttendanceTab: [
+    'attendance.view',
+    'attendance.read',
+    'attendance.read.self',
+    'attendance.manage',
+  ],
+  Attendance: [
+    'attendance.view',
+    'attendance.read',
+    'attendance.read.self',
+    'attendance.manage',
+  ],
+
+  PeopleTab: ['employees.read', 'employees.view'],
+  EmployeeDirectory: ['employees.read', 'employees.view'],
+  EmployeeDetail: ['employees.read', 'employees.view'],
+
+  DivisionDetail: ['divisions.view', 'divisions.read', 'dashboard.view'],
+  TeamList: ['teams.view', 'teams.read', 'teams.manage'],
+  TeamDetail: ['teams.view', 'teams.read', 'teams.manage'],
+  ProjectList: ['projects.view', 'projects.read', 'projects.manage'],
+  ProjectDetail: ['projects.view', 'projects.read', 'projects.manage'],
+
+  AlertsTab: ['notifications.view', 'notifications.read', 'alerts.view'],
+  NotificationInbox: ['notifications.view', 'notifications.read', 'alerts.view'],
+
+  CompareTab: ['analytics.compare', 'analytics.view'],
+  TrendsTab: ['analytics.trends', 'analytics.view'],
+
+  AdminMatrix: [
+    'roles.read',
+    'admins.manage_delegations',
+    'admin.view',
+    'admin.manage',
+    'admin.roles.manage',
+  ],
+  AuditLog: ['audit.view', 'admin.audit.view', 'admin.view', 'roles.read'],
+};
+
+const UNAVAILABLE_ROUTES = new Set<string>(['CompareTab', 'TrendsTab']);
+
+/**
+ * Independent route-level capability guard (never relies on dock visibility).
+ */
+export function canAccessRoute(routeName: string, auth: DockAuthSnapshot): boolean {
+  if (!auth.isAuthenticated) {
+    return false;
+  }
+  if (UNAVAILABLE_ROUTES.has(routeName)) {
+    return false;
+  }
+  const required = ROUTE_CAPABILITY_MATRIX[routeName];
+  if (required === undefined || required === null) {
+    return true;
+  }
+  return required.some((cap) => auth.canSee(cap));
+}
+
+/**
  * Resolves deduplicated, capability-driven dock destinations for the active unified session.
- * Enforces a maximum of 5 dock slots: when more than 5 authorised destinations exist,
+ * Multi-role users receive the union of all authorised destinations.
+ * Enforces a maximum of 5 dock slots: when >5 authorised destinations exist,
  * slots 1..4 hold the highest-priority items and slot 5 becomes the "More" overflow trigger.
  */
 export function resolveDockNavigation(
@@ -133,15 +236,9 @@ export function resolveDockNavigation(
       primaryItems: [],
       overflowItems: [],
       hasOverflow: false,
-      isExecutiveNav: false,
       safeFallbackRoute: 'HomeTab',
     };
   }
-
-  const orgId = auth.organisationId;
-  const isExecutiveNav =
-    auth.canAccess('dashboard.view', 'organisation', orgId, orgId) ||
-    auth.canAccess('divisions.view', 'organisation', orgId, orgId);
 
   const seen = new Set<DockDestinationId>();
   const authorised: ResolvedDockItem[] = [];
@@ -152,22 +249,13 @@ export function resolveDockNavigation(
     if (seen.has(def.id)) {
       continue;
     }
-
-    if (def.requiresExecutiveOrgScope && !isExecutiveNav) {
+    if (!def.availableInCurrentBuild) {
       continue;
     }
 
-    if (def.hideWhenExecutiveOrgScope && isExecutiveNav) {
-      continue;
-    }
-
-    let permitted = Boolean(def.alwaysVisible);
-    if (!permitted && def.anyCapability && def.anyCapability.length > 0) {
-      permitted = def.anyCapability.some((cap) => auth.canSee(cap));
-    }
-    if (!permitted && def.requiresExecutiveOrgScope && isExecutiveNav) {
-      permitted = true;
-    }
+    const permitted = def.alwaysVisible
+      ? true
+      : Boolean(def.anyCapability && def.anyCapability.some((cap) => auth.canSee(cap)));
 
     if (!permitted) {
       continue;
@@ -192,7 +280,6 @@ export function resolveDockNavigation(
     primaryItems,
     overflowItems,
     hasOverflow,
-    isExecutiveNav,
     safeFallbackRoute: primaryItems[0]?.id || 'HomeTab',
   };
 }
