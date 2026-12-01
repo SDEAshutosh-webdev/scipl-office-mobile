@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
@@ -6,7 +6,6 @@ import { FormLayout } from '@/design-system/layouts/FormLayout';
 import { FormTextInput } from '@/design-system/forms/FormTextInput';
 import { FormTextArea } from '@/design-system/forms/FormTextArea';
 import { FormSelect } from '@/design-system/forms/FormSelect';
-import { FormSearchSelect, SearchSelectOption } from '@/design-system/forms/FormSearchSelect';
 import { FormDatePicker } from '@/design-system/forms/FormDatePicker';
 import { FormAttachmentPicker } from '@/design-system/forms/FormAttachmentPicker';
 import { FormVoiceRecorder } from '@/design-system/forms/FormVoiceRecorder';
@@ -14,9 +13,15 @@ import { FormFooter } from '@/design-system/forms/FormFooter';
 import { FormError } from '@/design-system/forms/FormError';
 import { AttachmentItem } from '@/design-system/components/AttachmentList';
 import { attachmentService } from '@/engines/attachments/attachment.service';
-import { useEmployeesQuery } from '@/features/employees/hooks/useEmployees';
-import { useCreateTaskMutation } from '../hooks/useTasks';
-import { TaskPriority } from '@/contracts/models';
+import { ScopedEmployeeSearchPicker } from '@/features/employees/components/ScopedEmployeeSearchPicker';
+import { useEmployeeDetailQuery } from '@/features/employees/hooks/useEmployees';
+import { EmployeeItem } from '@/features/employees/types/employee.types';
+import {
+  useBulkCreateTasksMutation,
+  useCreateRecurringTasksMutation,
+  useCreateTaskMutation,
+} from '../hooks/useTasks';
+import { RecurrenceFrequency, TaskPriority } from '@/contracts/models';
 
 export interface AssignTaskScreenProps {
   initialRecipientId?: string;
@@ -26,6 +31,19 @@ export interface AssignTaskScreenProps {
   onSwitchToRecurring?: () => void;
 }
 
+const DAYS_PRESETS = [1, 2, 3, 4, 7] as const;
+
+function addDaysToIsoDate(days: number): string {
+  const safeDays = Number.isFinite(days) && days > 0 ? Math.min(days, 365) : 1;
+  const target = new Date(Date.now() + safeDays * 24 * 3600 * 1000);
+  return target.toISOString().split('T')[0];
+}
+
+function isValidHttpUrl(value: string): boolean {
+  if (!value.trim()) return true;
+  return /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(value.trim());
+}
+
 export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
   initialRecipientId,
   onBack,
@@ -33,72 +51,102 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
   onSwitchToBulk,
   onSwitchToRecurring,
 }) => {
-  const { theme } = useAppTheme();
-  const { data: employees = [] } = useEmployeesQuery();
+  const { theme, radius } = useAppTheme();
+  const { data: initialEmployee } = useEmployeeDetailQuery(initialRecipientId || '');
   const createTaskMutation = useCreateTaskMutation();
+  const bulkCreateMutation = useBulkCreateTasksMutation();
+  const recurringCreateMutation = useCreateRecurringTasksMutation();
+  const submittingRef = useRef(false);
 
-  // Form states
-  const [recipientId, setRecipientId] = useState(initialRecipientId || '');
+  const [selectedRecipients, setSelectedRecipients] = useState<EmployeeItem[]>([]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('Normal');
-  const [dueDate, setDueDate] = useState(
-    new Date(Date.now() + 24 * 3600 * 1000).toISOString().split('T')[0]
-  );
+  const [daysRequired, setDaysRequired] = useState('2');
+  const [dueDate, setDueDate] = useState(() => addDaysToIsoDate(2));
   const [duration, setDuration] = useState('60');
+  const [recurrenceFreq, setRecurrenceFreq] = useState<'Once' | 'Daily' | 'Weekly' | 'Monthly'>('Once');
+  const [recurrenceEndDate, setRecurrenceEndDate] = useState('');
+  const [referenceLink, setReferenceLink] = useState('');
   const [files, setFiles] = useState<AttachmentItem[]>([]);
   const [voiceUri, setVoiceUri] = useState<string | undefined>(undefined);
   const [voiceDuration, setVoiceDuration] = useState<number | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
-  // Recipient options
-  const employeeOptions: SearchSelectOption[] = employees.map((e) => ({
-    id: e.id,
-    title: e.name,
-    subtitle: `${e.designation} · ${e.teamName || e.divisionName}`,
-  }));
-
-  const assignMutation = {
-    isPending: createTaskMutation.isPending,
-    mutate: () => {
-      const dueAtUtc = new Date(`${dueDate}T18:00:00Z`).toISOString();
-      createTaskMutation.mutate(
-        {
-          title: title.trim(),
-          description: description.trim(),
-          priority,
-          dueAtUtc,
-          estimatedDurationMinutes: parseInt(duration, 10) || 60,
-          attachmentIds:
-            files.length > 0 ? attachmentService.getSubmittableServerAttachmentIds(files) : [],
-          recipient: {
-            employeeId: recipientId,
-          },
-        },
-        {
-          onSuccess: ({ result: createdTask }) => {
-            onSuccess(createdTask.id);
-          },
-          onError: (err: any) => {
-            setError(err.message || 'Failed to assign task');
-          },
-        }
+  useEffect(() => {
+    if (initialEmployee) {
+      setSelectedRecipients((prev) =>
+        prev.some((e) => e.id === initialEmployee.id) ? prev : [initialEmployee, ...prev]
       );
-    },
+    }
+  }, [initialEmployee]);
+
+  const handleToggleRecipient = (employee: EmployeeItem) => {
+    setSelectedRecipients((prev) => {
+      if (prev.some((e) => e.id === employee.id)) {
+        return prev.filter((e) => e.id !== employee.id);
+      }
+      return [...prev, employee];
+    });
   };
 
+  const handleRemoveRecipient = (employeeId: string) => {
+    setSelectedRecipients((prev) => prev.filter((e) => e.id !== employeeId));
+  };
+
+  const handleDaysChange = (raw: string) => {
+    setDaysRequired(raw);
+    const parsed = parseInt(raw, 10);
+    if (!Number.isNaN(parsed) && parsed > 0) {
+      setDueDate(addDaysToIsoDate(parsed));
+    }
+  };
+
+  const nextOccurrencePreview = useMemo(() => {
+    if (recurrenceFreq === 'Once') return null;
+    const base = new Date(`${dueDate}T09:00:00Z`);
+    if (Number.isNaN(base.getTime())) return null;
+    if (recurrenceFreq === 'Daily') {
+      base.setUTCDate(base.getUTCDate() + 1);
+    } else if (recurrenceFreq === 'Weekly') {
+      base.setUTCDate(base.getUTCDate() + 7);
+    } else if (recurrenceFreq === 'Monthly') {
+      base.setUTCMonth(base.getUTCMonth() + 1);
+    }
+    return base.toISOString().split('T')[0];
+  }, [dueDate, recurrenceFreq]);
+
+  const isPending =
+    createTaskMutation.isPending ||
+    bulkCreateMutation.isPending ||
+    recurringCreateMutation.isPending;
+
   const handleSubmit = () => {
+    if (submittingRef.current || isPending) {
+      return;
+    }
     if (!title.trim()) {
-      setError('Task title is required');
+      setError('Task title is required.');
       return;
     }
-    if (!recipientId) {
-      setError('Please select an assignee');
+    if (selectedRecipients.length === 0) {
+      setError('Please select at least one authorised recipient.');
       return;
     }
+    const parsedDue = new Date(`${dueDate}T18:00:00Z`);
+    if (Number.isNaN(parsedDue.getTime())) {
+      setError('Please enter a valid deadline date (YYYY-MM-DD).');
+      return;
+    }
+    if (!isValidHttpUrl(referenceLink)) {
+      setError('Reference link must start with http:// or https://.');
+      return;
+    }
+
+    let attachmentIds: string[] = [];
     if (files.length > 0) {
       try {
-        attachmentService.getSubmittableServerAttachmentIds(files);
+        attachmentIds = attachmentService.getSubmittableServerAttachmentIds(files);
       } catch (err: any) {
         setError(
           err?.message ||
@@ -107,8 +155,107 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
         return;
       }
     }
+
     setError(null);
-    assignMutation.mutate();
+    submittingRef.current = true;
+    const dueAtUtc = parsedDue.toISOString();
+    const combinedDescription = referenceLink.trim()
+      ? `${description.trim()}\nReference: ${referenceLink.trim()}`.trim()
+      : description.trim();
+    const estimatedDurationMinutes = parseInt(duration, 10) || 60;
+
+    const releaseGuard = () => {
+      submittingRef.current = false;
+    };
+
+    if (recurrenceFreq !== 'Once') {
+      recurringCreateMutation.mutate(
+        {
+          title: title.trim(),
+          description: combinedDescription,
+          priority,
+          recipients: selectedRecipients.map((r) => ({
+            employeeId: r.id,
+            divisionId: r.divisionId,
+            teamId: r.teamId,
+          })),
+          schedule: {
+            frequency: recurrenceFreq as RecurrenceFrequency,
+            interval: 1,
+            startTime: '09:00',
+            ...(recurrenceEndDate.trim() ? { endDateUtc: `${recurrenceEndDate.trim()}T18:00:00Z` } : {}),
+          },
+          estimatedDurationMinutes,
+        },
+        {
+          onSuccess: (data) => {
+            releaseGuard();
+            onSuccess(data.result.scheduleId || 'recurring');
+          },
+          onError: (err: any) => {
+            releaseGuard();
+            setError(err?.message || 'Failed to schedule recurring task.');
+          },
+        }
+      );
+      return;
+    }
+
+    if (selectedRecipients.length > 1) {
+      bulkCreateMutation.mutate(
+        {
+          title: title.trim(),
+          description: combinedDescription,
+          priority,
+          dueAtUtc,
+          estimatedDurationMinutes,
+          attachmentIds,
+          recipients: selectedRecipients.map((r) => ({
+            employeeId: r.id,
+            divisionId: r.divisionId,
+            teamId: r.teamId,
+          })),
+        },
+        {
+          onSuccess: ({ result: createdTasks }) => {
+            releaseGuard();
+            onSuccess(createdTasks[0]?.id || 'bulk');
+          },
+          onError: (err: any) => {
+            releaseGuard();
+            setError(err?.message || 'Failed to assign bulk tasks.');
+          },
+        }
+      );
+      return;
+    }
+
+    const single = selectedRecipients[0];
+    createTaskMutation.mutate(
+      {
+        title: title.trim(),
+        description: combinedDescription,
+        priority,
+        dueAtUtc,
+        estimatedDurationMinutes,
+        attachmentIds,
+        recipient: {
+          employeeId: single.id,
+          divisionId: single.divisionId,
+          teamId: single.teamId,
+        },
+      },
+      {
+        onSuccess: ({ result: createdTask }) => {
+          releaseGuard();
+          onSuccess(createdTask.id);
+        },
+        onError: (err: any) => {
+          releaseGuard();
+          setError(err?.message || 'Failed to assign task.');
+        },
+      }
+    );
   };
 
   return (
@@ -145,9 +292,13 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
       }
       footer={
         <FormFooter
-          submitLabel="Assign Task"
+          submitLabel={
+            selectedRecipients.length > 1
+              ? `Assign to ${selectedRecipients.length} Recipients`
+              : 'Assign Task'
+          }
           onSubmit={handleSubmit}
-          loading={assignMutation.isPending}
+          loading={isPending}
           cancelLabel="Cancel"
           onCancel={onBack}
         />
@@ -155,16 +306,24 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
     >
       <FormError error={error} />
 
-      <FormSearchSelect
-        label="Assign To"
-        selectedId={recipientId}
-        options={employeeOptions}
-        onSelect={(opt) => setRecipientId(opt.id)}
-        required
-      />
+      {/* 1. Scoped Multi-Recipient Selection */}
+      <View style={styles.sectionBlock}>
+        <AppText variant="label" weight="700">
+          1. Recipients ({selectedRecipients.length} selected) *
+        </AppText>
+        <ScopedEmployeeSearchPicker
+          selectionMode
+          selectedRecipients={selectedRecipients}
+          onToggleRecipient={handleToggleRecipient}
+          onRemoveRecipient={handleRemoveRecipient}
+          maxHeight={260}
+          pageSize={15}
+        />
+      </View>
 
+      {/* 2. Task Details & Native Voice */}
       <FormTextInput
-        label="Task Title"
+        label="2. Task Title"
         value={title}
         onChangeText={setTitle}
         placeholder="e.g. Inspect culvert desilting at Ward 12"
@@ -179,8 +338,76 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
         rows={3}
       />
 
+      <FormVoiceRecorder
+        recordedUri={voiceUri}
+        recordedDuration={voiceDuration}
+        onRecordingComplete={(uri, sec) => {
+          setVoiceUri(uri);
+          setVoiceDuration(sec);
+        }}
+        onClear={() => {
+          setVoiceUri(undefined);
+          setVoiceDuration(undefined);
+        }}
+      />
+      {voiceUri ? (
+        <AppText variant="caption" tone="muted" style={styles.helperNote}>
+          Audio recorded. Speech-to-text transcription is unavailable; enter or edit task title/description manually.
+        </AppText>
+      ) : null}
+
+      {/* 3. Days Required, Calculated Due Date & Manual Priority */}
+      <View style={styles.sectionBlock}>
+        <AppText variant="label" weight="700">
+          3. Days Required & Calculated Deadline
+        </AppText>
+        <View style={styles.daysPresetRow}>
+          {DAYS_PRESETS.map((d) => {
+            const active = daysRequired === String(d);
+            return (
+              <Pressable
+                key={d}
+                onPress={() => handleDaysChange(String(d))}
+                style={[
+                  styles.daysChip,
+                  {
+                    backgroundColor: active ? theme.accent : theme.surface,
+                    borderColor: active ? theme.accent : theme.border,
+                    borderRadius: radius.full,
+                  },
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <AppText
+                  variant="captionMedium"
+                  color={active ? '#FFFFFF' : theme.text}
+                  weight="700"
+                >
+                  {d}d
+                </AppText>
+              </Pressable>
+            );
+          })}
+        </View>
+        <FormTextInput
+          label="Custom Days Required"
+          value={daysRequired}
+          onChangeText={handleDaysChange}
+          keyboardType="numeric"
+          placeholder="e.g. 2"
+        />
+      </View>
+
+      <FormDatePicker
+        label="Calculated Deadline Date"
+        value={dueDate}
+        onChange={setDueDate}
+        required
+      />
+
       <FormSelect
-        label="Priority"
+        label="Priority (Manual)"
         value={priority}
         options={[
           { label: 'Low', value: 'Low' },
@@ -191,13 +418,9 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
         onSelect={(val) => setPriority(val as TaskPriority)}
         required
       />
-
-      <FormDatePicker
-        label="Deadline Date"
-        value={dueDate}
-        onChange={setDueDate}
-        required
-      />
+      <AppText variant="caption" tone="muted" style={styles.helperNote}>
+        Manual priority active. Proposed auto-rule (1d Urgent, 2–3d High, 4+d Normal) is pending backend approval.
+      </AppText>
 
       <FormSelect
         label="Estimated Duration"
@@ -212,19 +435,34 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
         onSelect={setDuration}
       />
 
-      <FormVoiceRecorder
-        recordedUri={voiceUri}
-        recordedDuration={voiceDuration}
-        onRecordingComplete={(uri, sec) => {
-          setVoiceUri(uri);
-          setVoiceDuration(sec);
-        }}
-        onClear={() => {
-          setVoiceUri(undefined);
-          setVoiceDuration(undefined);
-        }}
+      {/* 4. Recurrence */}
+      <FormSelect
+        label="4. Recurrence Schedule"
+        value={recurrenceFreq}
+        options={[
+          { label: 'Once (One-time task)', value: 'Once' },
+          { label: 'Daily', value: 'Daily' },
+          { label: 'Weekly', value: 'Weekly' },
+          { label: 'Monthly', value: 'Monthly' },
+        ]}
+        onSelect={(val) => setRecurrenceFreq(val as 'Once' | 'Daily' | 'Weekly' | 'Monthly')}
       />
+      {recurrenceFreq !== 'Once' ? (
+        <View style={styles.sectionBlock}>
+          <FormDatePicker
+            label="Recurrence End Date (Optional)"
+            value={recurrenceEndDate}
+            onChange={setRecurrenceEndDate}
+          />
+          {nextOccurrencePreview ? (
+            <AppText variant="caption" color={theme.accent} weight="600">
+              Next occurrence preview: {nextOccurrencePreview} ({recurrenceFreq})
+            </AppText>
+          ) : null}
+        </View>
+      ) : null}
 
+      {/* 5. Attachments & Validated Link */}
       <FormAttachmentPicker
         files={files}
         onAddFile={(newF) => setFiles((prev) => [...prev, newF])}
@@ -235,6 +473,42 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
         onPickDocument={() => attachmentService.pickDocumentForCurrentSession()}
         onCapturePhoto={() => attachmentService.capturePhotoForCurrentSession()}
       />
+
+      <FormTextInput
+        label="Reference Link (Optional)"
+        value={referenceLink}
+        onChangeText={setReferenceLink}
+        placeholder="https://..."
+        autoCapitalize="none"
+      />
+
+      {/* 6. Review Summary */}
+      <View
+        style={[
+          styles.reviewCard,
+          {
+            backgroundColor: theme.surfaceSubtle,
+            borderColor: theme.border,
+            borderRadius: radius.card,
+          },
+        ]}
+      >
+        <AppText variant="label" weight="700">
+          Review Summary
+        </AppText>
+        <AppText variant="caption" tone="muted">
+          Recipients: {selectedRecipients.length > 0 ? selectedRecipients.map((r) => r.name).join(', ') : 'None'}
+        </AppText>
+        <AppText variant="caption" tone="muted">
+          Task: {title.trim() || 'Untitled'} · Priority: {priority}
+        </AppText>
+        <AppText variant="caption" tone="muted">
+          Due: {dueDate} ({daysRequired || '—'}d) · Schedule: {recurrenceFreq}
+        </AppText>
+        <AppText variant="caption" tone="muted">
+          Attachments: {files.length} file(s){referenceLink.trim() ? ' · 1 link' : ''}
+        </AppText>
+      </View>
     </FormLayout>
   );
 };
@@ -254,5 +528,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     alignItems: 'center',
+  },
+  sectionBlock: {
+    gap: 8,
+    marginBottom: 8,
+  },
+  daysPresetRow: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  daysChip: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  helperNote: {
+    marginTop: -6,
+    marginBottom: 10,
+  },
+  reviewCard: {
+    borderWidth: 1,
+    padding: 12,
+    gap: 4,
+    marginTop: 8,
   },
 });
