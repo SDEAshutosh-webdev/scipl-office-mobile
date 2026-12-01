@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, StyleSheet, FlatList, ScrollView, Pressable } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { AppButton } from '@/design-system/primitives/AppButton';
+import { ProgressBar } from '@/design-system/primitives/ProgressBar';
 import { SearchBar } from '@/design-system/components/SearchBar';
 import { SegmentedTabs } from '@/design-system/components/SegmentedTabs';
 import { EmptyState } from '@/design-system/components/EmptyState';
@@ -10,8 +11,9 @@ import { ErrorState } from '@/design-system/components/ErrorState';
 import { ListLayout } from '@/design-system/layouts/ListLayout';
 import { TaskCard } from '../components/TaskCard';
 import { useInfiniteTasksQuery } from '../hooks/useTasks';
+import { useDashboardHomeQuery } from '@/features/dashboard/hooks/useDashboard';
 import { useSessionStore } from '@/engines/session/session.service';
-import { TaskItem, TaskStatus } from '@/contracts/models';
+import { TaskItem, TaskPriority, TaskStatus } from '@/contracts/models';
 
 export interface TaskListScreenProps {
   initialTab?: 'all' | 'assignedByMe' | 'assignedToMe';
@@ -20,6 +22,112 @@ export interface TaskListScreenProps {
   initialPeriod?: string;
   onSelectTask: (taskId: string) => void;
   onNavigateAssign?: () => void;
+}
+
+export type TaskSortOption = 'due' | 'priority' | 'newest';
+export type TaskGroupOption = 'none' | 'date' | 'division' | 'employee';
+
+export interface TaskListOverview {
+  total: number;
+  open: number;
+  closed: number;
+  hold: number;
+  reopened: number;
+  dueToday: number;
+  overdue: number;
+  completionPercentage: number;
+}
+
+const PRIORITY_RANK: Record<TaskPriority, number> = {
+  Urgent: 0,
+  High: 1,
+  Normal: 2,
+  Low: 3,
+};
+
+export function computeTaskOverview(tasks: readonly TaskItem[], nowMs = Date.now()): TaskListOverview {
+  const total = tasks.length;
+  const closed = tasks.filter((t) => t.status === 'Closed').length;
+  const open = total - closed;
+  const hold = tasks.filter((t) => t.status === 'Hold').length;
+  const reopened = tasks.filter((t) => t.status === 'Reopened').length;
+
+  const todayStr = new Date(nowMs).toISOString().split('T')[0];
+  let dueToday = 0;
+  let overdue = 0;
+  for (const t of tasks) {
+    if (t.status === 'Closed') continue;
+    const dueMs = new Date(t.dueAtUtc).getTime();
+    if (!Number.isNaN(dueMs)) {
+      if (dueMs < nowMs) {
+        overdue++;
+      } else if (new Date(dueMs).toISOString().split('T')[0] === todayStr) {
+        dueToday++;
+      }
+    }
+  }
+
+  return {
+    total,
+    open,
+    closed,
+    hold,
+    reopened,
+    dueToday,
+    overdue,
+    completionPercentage: total > 0 ? Math.round((closed / total) * 100) : 0,
+  };
+}
+
+export function sortTasks(tasks: readonly TaskItem[], sortBy: TaskSortOption): TaskItem[] {
+  const copy = [...tasks];
+  copy.sort((a, b) => {
+    if (sortBy === 'priority') {
+      return (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9);
+    }
+    if (sortBy === 'newest') {
+      return new Date(b.assignedAtUtc).getTime() - new Date(a.assignedAtUtc).getTime();
+    }
+    return new Date(a.dueAtUtc).getTime() - new Date(b.dueAtUtc).getTime();
+  });
+  return copy;
+}
+
+export type TaskListRow =
+  | { type: 'header'; id: string; title: string; count: number }
+  | { type: 'task'; id: string; task: TaskItem };
+
+export function groupTasksToRows(
+  tasks: readonly TaskItem[],
+  groupBy: TaskGroupOption
+): TaskListRow[] {
+  if (groupBy === 'none') {
+    return tasks.map((task) => ({ type: 'task', id: task.id, task }));
+  }
+
+  const groups = new Map<string, TaskItem[]>();
+  for (const task of tasks) {
+    let key = 'Other';
+    if (groupBy === 'date') {
+      key = task.dueAtUtc ? task.dueAtUtc.split('T')[0] : 'No due date';
+    } else if (groupBy === 'division') {
+      key = task.divisionName || 'Unassigned Division';
+    } else if (groupBy === 'employee') {
+      key = task.assignedTo.name || 'Unassigned';
+    }
+    const bucket = groups.get(key) ?? [];
+    bucket.push(task);
+    groups.set(key, bucket);
+  }
+
+  const rows: TaskListRow[] = [];
+  groups.forEach((items, title) => {
+    rows.push({ type: 'header', id: `grp_${title}`, title, count: items.length });
+    for (const task of items) {
+      rows.push({ type: 'task', id: task.id, task });
+    }
+  });
+  return rows;
 }
 
 const STATUS_FILTERS: { key: string; label: string }[] = [
@@ -48,6 +156,8 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
   const [divisionId, setDivisionId] = useState<string | null>(initialDivisionId ?? null);
   const [period, setPeriod] = useState<string | undefined>(initialPeriod);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<TaskSortOption>('due');
+  const [groupBy, setGroupBy] = useState<TaskGroupOption>('none');
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -64,6 +174,9 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
   useEffect(() => {
     setPeriod(initialPeriod);
   }, [initialPeriod]);
+
+  const { data: homeData } = useDashboardHomeQuery('today', null);
+  const authorisedDivisions = homeData?.divisions ?? [];
 
   const statusFilter =
     activeStatus === 'all' || activeStatus === 'open' ? undefined : activeStatus;
@@ -86,11 +199,21 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
     assignedToId: activeTab === 'assignedToMe' ? userId : undefined,
   });
 
-  const tasks: TaskItem[] = data?.pages.flatMap((p) => p.items) ?? [];
-  const filteredTasks =
-    activeStatus === 'open'
-      ? tasks.filter((t) => t.status !== 'Closed')
-      : tasks;
+  const tasks: TaskItem[] = useMemo(
+    () => data?.pages.flatMap((p) => p.items) ?? [],
+    [data]
+  );
+
+  const filteredTasks = useMemo(() => {
+    const base =
+      activeStatus === 'open'
+        ? tasks.filter((t) => t.status !== 'Closed')
+        : tasks;
+    return sortTasks(base, sortBy);
+  }, [activeStatus, sortBy, tasks]);
+
+  const overview = useMemo(() => computeTaskOverview(tasks), [tasks]);
+  const rows = useMemo(() => groupTasksToRows(filteredTasks, groupBy), [filteredTasks, groupBy]);
 
   return (
     <ListLayout
@@ -108,10 +231,41 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
               />
             )}
           </View>
+
+          {/* Completion Overview & Due/Overdue Summary (No double-counting) */}
+          <View
+            style={[
+              styles.overviewCard,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+                borderRadius: radius.md,
+              },
+            ]}
+          >
+            <View style={styles.overviewTop}>
+              <AppText variant="captionMedium" weight="700">
+                Total {overview.total} · Open {overview.open} · Closed {overview.closed} · Hold {overview.hold} · Reopen {overview.reopened}
+              </AppText>
+              <AppText variant="captionMedium" color={theme.accent} weight="800">
+                {overview.completionPercentage}%
+              </AppText>
+            </View>
+            <ProgressBar progress={overview.completionPercentage} height={4} color={theme.accent} />
+            <View style={styles.dueBadgeRow}>
+              <AppText variant="caption" color={overview.dueToday > 0 ? theme.warning : theme.textMuted} weight="600">
+                Due today: {overview.dueToday}
+              </AppText>
+              <AppText variant="caption" color={overview.overdue > 0 ? theme.danger : theme.textMuted} weight="700">
+                Overdue: {overview.overdue}
+              </AppText>
+            </View>
+          </View>
+
           <SearchBar
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search by title, team, person..."
+            placeholder="Search by title, division, team, person..."
           />
         </View>
       }
@@ -119,13 +273,67 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
         <View style={styles.filterBarContainer}>
           <SegmentedTabs
             tabs={[
-              { key: 'all', label: 'All Tasks', count: tasks.length },
+              { key: 'all', label: 'All Divisions', count: tasks.length },
               { key: 'assignedByMe', label: 'Assigned by me' },
               { key: 'assignedToMe', label: 'Assigned to me' },
             ]}
             activeKey={activeTab}
-            onChange={(k) => setActiveTab(k as any)}
+            onChange={(k) => setActiveTab(k as 'all' | 'assignedByMe' | 'assignedToMe')}
           />
+
+          {authorisedDivisions.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.statusChipsContainer}
+            >
+              <Pressable
+                onPress={() => setDivisionId(null)}
+                style={[
+                  styles.statusChip,
+                  {
+                    backgroundColor: !divisionId ? theme.accent : theme.surface,
+                    borderColor: !divisionId ? theme.accent : theme.border,
+                    borderRadius: radius.full,
+                  },
+                ]}
+              >
+                <AppText
+                  variant="caption"
+                  weight={!divisionId ? '700' : '500'}
+                  style={{ color: !divisionId ? '#FFFFFF' : theme.textSecondary }}
+                >
+                  All Authorised
+                </AppText>
+              </Pressable>
+              {authorisedDivisions.map((div) => {
+                const selected = divisionId === div.id;
+                return (
+                  <Pressable
+                    key={div.id}
+                    onPress={() => setDivisionId(div.id)}
+                    style={[
+                      styles.statusChip,
+                      {
+                        backgroundColor: selected ? theme.accent : theme.surface,
+                        borderColor: selected ? theme.accent : theme.border,
+                        borderRadius: radius.full,
+                      },
+                    ]}
+                  >
+                    <AppText
+                      variant="caption"
+                      weight={selected ? '700' : '500'}
+                      style={{ color: selected ? '#FFFFFF' : theme.textSecondary }}
+                    >
+                      {div.code || div.name}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
+
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -157,15 +365,72 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
               );
             })}
           </ScrollView>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.statusChipsContainer}
+          >
+            {(['due', 'priority', 'newest'] as TaskSortOption[]).map((opt) => {
+              const active = sortBy === opt;
+              return (
+                <Pressable
+                  key={`sort_${opt}`}
+                  onPress={() => setSortBy(opt)}
+                  style={[
+                    styles.statusChip,
+                    {
+                      backgroundColor: active ? theme.accentLight : theme.surface,
+                      borderColor: active ? theme.accent : theme.border,
+                      borderRadius: radius.full,
+                    },
+                  ]}
+                >
+                  <AppText variant="caption" color={active ? theme.accentDark : theme.textSecondary} weight="600">
+                    Sort: {opt}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+            {(['none', 'date', 'division', 'employee'] as TaskGroupOption[]).map((grp) => {
+              const active = groupBy === grp;
+              return (
+                <Pressable
+                  key={`grp_${grp}`}
+                  onPress={() => setGroupBy(grp)}
+                  style={[
+                    styles.statusChip,
+                    {
+                      backgroundColor: active ? theme.accentLight : theme.surface,
+                      borderColor: active ? theme.accent : theme.border,
+                      borderRadius: radius.full,
+                    },
+                  ]}
+                >
+                  <AppText variant="caption" color={active ? theme.accentDark : theme.textSecondary} weight="600">
+                    Group: {grp}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         </View>
       }
     >
       <FlatList
-        data={filteredTasks}
+        data={rows}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <TaskCard task={item} onPress={() => onSelectTask(item.id)} />
-        )}
+        renderItem={({ item }) =>
+          item.type === 'header' ? (
+            <View style={styles.groupHeader}>
+              <AppText variant="captionMedium" color={theme.accent} weight="700">
+                {item.title} ({item.count})
+              </AppText>
+            </View>
+          ) : (
+            <TaskCard task={item.task} onPress={() => onSelectTask(item.task.id)} />
+          )
+        }
         initialNumToRender={12}
         maxToRenderPerBatch={10}
         windowSize={7}
@@ -176,7 +441,7 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
         onRefresh={refetch}
         onEndReached={() => {
           if (hasNextPage && !isFetchingNextPage) {
-            fetchNextPage();
+            void fetchNextPage();
           }
         }}
         onEndReachedThreshold={0.4}
@@ -205,30 +470,48 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 16,
     paddingTop: 8,
-    gap: 10,
+    paddingBottom: 6,
+    gap: 8,
   },
   headerTop: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
   },
-  listContent: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 40,
+  overviewCard: {
+    borderWidth: 1,
+    padding: 10,
+    gap: 6,
+  },
+  overviewTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dueBadgeRow: {
+    flexDirection: 'row',
+    gap: 14,
   },
   filterBarContainer: {
     gap: 8,
+    paddingBottom: 8,
   },
   statusChipsContainer: {
-    flexDirection: 'row',
     paddingHorizontal: 16,
-    paddingVertical: 4,
     gap: 6,
   },
   statusChip: {
     paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingVertical: 6,
     borderWidth: 1,
+  },
+  groupHeader: {
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+  },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 96,
   },
 });

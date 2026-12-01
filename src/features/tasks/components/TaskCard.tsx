@@ -106,6 +106,34 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onPress }) => {
           {task.progressPercentage}%
         </AppText>
       </View>
+
+      {(task.attachmentsCount > 0 ||
+        task.commentsCount > 0 ||
+        task.recurrenceLabel ||
+        task.divisionName) ? (
+        <View style={styles.metaFooter}>
+          {task.divisionName ? (
+            <AppText variant="caption" tone="muted" numberOfLines={1}>
+              {task.divisionName}
+            </AppText>
+          ) : null}
+          {task.recurrenceLabel ? (
+            <AppText variant="caption" color={theme.accent} weight="600">
+              ↻ {task.recurrenceLabel}
+            </AppText>
+          ) : null}
+          {task.attachmentsCount > 0 ? (
+            <AppText variant="caption" tone="muted">
+              📎 {task.attachmentsCount}
+            </AppText>
+          ) : null}
+          {task.commentsCount > 0 ? (
+            <AppText variant="caption" tone="muted">
+              💬 {task.commentsCount}
+            </AppText>
+          ) : null}
+        </View>
+      ) : null}
     </Pressable>
   );
 };
@@ -147,5 +175,12 @@ const styles = StyleSheet.create({
   },
   progressBar: {
     flex: 1,
+  },
+  metaFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 4,
   },
 });

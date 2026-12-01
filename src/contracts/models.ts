@@ -122,6 +122,7 @@ export interface TaskItem {
   commentsCount: number;
   rowVersion: string;
   isQueued?: boolean;
+  recurrenceLabel?: string;
 }
 
 export interface TaskCreateRequest {

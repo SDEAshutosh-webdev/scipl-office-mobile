@@ -149,10 +149,21 @@ class MockTransportService {
     priority?: string;
     assignedToId?: string;
     assignedById?: string;
+    divisionId?: string;
+    divisionName?: string;
     query?: string;
   }): TaskItem[] {
     let result = [...this.tasks];
 
+    if (params?.divisionId) {
+      const div = mockDivisions.find((d) => d.id === params.divisionId);
+      if (div) {
+        result = result.filter((t) => t.divisionName === div.name);
+      }
+    }
+    if (params?.divisionName) {
+      result = result.filter((t) => t.divisionName === params.divisionName);
+    }
     if (params?.status) {
       result = result.filter((t) => t.status.toLowerCase() === params.status?.toLowerCase());
     }
@@ -171,6 +182,7 @@ class MockTransportService {
         (t) =>
           t.title.toLowerCase().includes(q) ||
           t.assignedTo.name.toLowerCase().includes(q) ||
+          (t.divisionName && t.divisionName.toLowerCase().includes(q)) ||
           (t.teamName && t.teamName.toLowerCase().includes(q))
       );
     }
