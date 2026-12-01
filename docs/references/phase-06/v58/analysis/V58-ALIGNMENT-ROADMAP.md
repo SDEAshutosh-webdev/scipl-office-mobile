@@ -2,11 +2,9 @@
 
 > **Technical Lead Decision (2026-12-01):** Conditional architecture approval granted for incremental V58 alignment. **Sprint 3A is authorised for implementation.** Sprint 3B+ remain pending Product Owner decisions (`PDR-01`–`PDR-09`).
 
-## Sprint 3A — Security & Authorisation Closure + Summary Contract + Dependency Audit (Authorised)
-- **Objective:** Close Sprint 2 TL defects #1–#4, enforce explicit `tasks.read.self` / `tasks.view` permissions (no implicit `assignedBy`/`assignedTo` or membership bypasses), implement `GET /tasks/summary`, investigate `npm audit` critical/high/moderate findings, and complete V58 evidence + canonical workflow specification.
-- **Reuse:** `canAccessResource`, `hasAnyCapability`, `mockTransport`, `useDashboardHomeQuery`, `TaskListScreen`, `HomeScreen`.
-- **Files Affected:** `src/contracts/models.ts`, `src/core/api/client.ts`, `src/core/api/mockTransport.ts`, `src/features/tasks/repositories/task.repository.ts`, `src/features/tasks/hooks/useTasks.ts`, `src/features/tasks/screens/TaskListScreen.tsx`, `src/features/dashboard/screens/HomeScreen.tsx`.
-- **Checkpoint Gate:** `tsc`, `eslint`, >=240 Jest tests PASS, Metro + Android Debug/Release PASS.
+## Sprint 3A — Security & Authorisation Closure + Unified Workspace + Adaptive Dock (Gates 1–10 Complete)
+- **Objective:** Close Sprint 2 TL defects #1–#4, enforce fail-closed mock auth (`requireAuthContext`), actor provenance, recipient validation, authorisation before idempotency replay, independent per-collection dashboard permissions, unified workspace verification (remove dead `WorkspaceSelect`/`onSwitchWorkspace`), capability-driven `AdaptiveDockBar` pill, `GET /tasks/summary` timezone/scope guards, `npm audit` remediation (`0 critical, 1 high, 3 moderate`), and canonical 25-action workflow specification + `PDR-09` (`assignmentBatchId` proposal).
+- **Checkpoint Gate:** `tsc`, `eslint`, **44/44 Jest suites (279/279 tests)** PASS, Metro + Android Debug/Release PASS.
 
 ## Sprint 3B — Configurable Versioned Workflow Engine & Task Lifecycle (Pending PDR-01..09)
 - **Objective:** Implement the 6 V58 workflow templates (`general`, `office`, `it`, `qa`, `survey`, `support`) and 25 canonical actions via one data-driven, versioned workflow engine.
