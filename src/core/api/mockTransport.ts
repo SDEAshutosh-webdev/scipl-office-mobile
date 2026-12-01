@@ -1819,12 +1819,31 @@ class MockTransportService {
   }
 
   // Notifications
+  private requireNotificationPermission(ctx: MockAuthContext): void {
+    const notifCaps = [
+      'notifications.view',
+      'notifications.read',
+      'alerts.view',
+      'notifications.manage',
+    ];
+    const permitted = notifCaps.some((cap) =>
+      hasAnyCapability(ctx.roleAssignments, cap, ctx.organisationId ?? undefined)
+    );
+    if (!permitted) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Missing required notification permission.',
+      });
+    }
+  }
+
   private isNotificationOwnedByActor(n: NotificationItem, ctx: MockAuthContext): boolean {
     const actorRecipientId = ctx.employeeId || ctx.userId;
-    if (!actorRecipientId) return false;
+    if (!actorRecipientId || !n.organisationId || !n.recipientEmployeeId) return false;
     return (
-      (n.organisationId ?? 'org-scipl') === ctx.organisationId &&
-      (n.recipientEmployeeId ?? 'emp-md-01') === actorRecipientId
+      n.organisationId === ctx.organisationId &&
+      n.recipientEmployeeId === actorRecipientId
     );
   }
 
@@ -1833,6 +1852,7 @@ class MockTransportService {
     authContext?: MockAuthContext | null
   ): NotificationItem[] {
     const ctx = this.requireAuthContext(authContext);
+    this.requireNotificationPermission(ctx);
     let result = this.notifications.filter((n) => this.isNotificationOwnedByActor(n, ctx));
     if (filters?.unreadOnly) {
       result = result.filter((n) => !n.isRead);
@@ -1849,6 +1869,7 @@ class MockTransportService {
 
   public markNotificationAsRead(id: string, authContext?: MockAuthContext | null): NotificationItem {
     const ctx = this.requireAuthContext(authContext);
+    this.requireNotificationPermission(ctx);
     const notif = this.notifications.find((n) => n.id === id && this.isNotificationOwnedByActor(n, ctx));
     if (!notif) {
       throw new AppError({
@@ -1863,6 +1884,7 @@ class MockTransportService {
 
   public markAllNotificationsAsRead(authContext?: MockAuthContext | null): { count: number } {
     const ctx = this.requireAuthContext(authContext);
+    this.requireNotificationPermission(ctx);
     let count = 0;
     this.notifications.forEach((n) => {
       if (this.isNotificationOwnedByActor(n, ctx) && !n.isRead) {
@@ -1879,6 +1901,7 @@ class MockTransportService {
     authContext?: MockAuthContext | null
   ): { notification: NotificationItem; task: TaskItem } {
     const ctx = this.requireAuthContext(authContext);
+    this.requireNotificationPermission(ctx);
     const notif = this.notifications.find((n) => n.id === id && this.isNotificationOwnedByActor(n, ctx));
     if (!notif) {
       throw new AppError({

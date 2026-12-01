@@ -20,9 +20,11 @@ export const RouteGuard: React.FC<RouteGuardProps> = ({
 }) => {
   const isAuthenticated = useSessionStore((s) => s.isAuthenticated);
   const organisationId = useSessionStore((s) => s.organisationId);
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   const canSee = useSessionStore((s) => s.canSee);
   const canAccess = useSessionStore((s) => s.canAccess);
 
+  void permissionGeneration;
   const permitted = canAccessRoute(routeName, {
     isAuthenticated,
     organisationId,

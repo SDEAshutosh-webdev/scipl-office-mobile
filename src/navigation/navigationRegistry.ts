@@ -202,9 +202,17 @@ export const ROUTE_CAPABILITY_MATRIX: Record<string, string[] | null> = {
 };
 
 const UNAVAILABLE_ROUTES = new Set<string>(['CompareTab', 'TrendsTab']);
+const BASELINE_AUTHENTICATED_ROUTES = new Set<string>([
+  'HomeTab',
+  'Home',
+  'ProfileTab',
+  'ProfileSettings',
+  'ComponentPlayground',
+]);
 
 /**
  * Independent route-level capability guard (never relies on dock visibility).
+ * Fails closed for unknown or unregistered routes.
  */
 export function canAccessRoute(routeName: string, auth: DockAuthSnapshot): boolean {
   if (!auth.isAuthenticated) {
@@ -213,9 +221,13 @@ export function canAccessRoute(routeName: string, auth: DockAuthSnapshot): boole
   if (UNAVAILABLE_ROUTES.has(routeName)) {
     return false;
   }
-  const required = ROUTE_CAPABILITY_MATRIX[routeName];
-  if (required === undefined || required === null) {
+  if (BASELINE_AUTHENTICATED_ROUTES.has(routeName)) {
     return true;
+  }
+  const required = ROUTE_CAPABILITY_MATRIX[routeName];
+  if (!required || required.length === 0) {
+    // Unknown protected route fails closed
+    return false;
   }
   return required.some((cap) => auth.canSee(cap));
 }

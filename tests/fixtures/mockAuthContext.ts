@@ -36,6 +36,8 @@ export const MD_TEST_AUTH_CONTEXT: MockAuthContext = {
         'employees.view',
         'employees.read',
         'attendance.view',
+        'notifications.view',
+        'tasks.comment',
         'admin.view',
         'admin.manage',
       ],

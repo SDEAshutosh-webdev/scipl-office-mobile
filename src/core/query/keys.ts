@@ -24,6 +24,12 @@ export const queryKeys = {
   tasks: (organisationId: string) => [...queryKeys.all(organisationId), 'tasks'] as const,
   taskList: (organisationId: string, filters?: Record<string, any>) =>
     [...queryKeys.tasks(organisationId), 'list', filters || {}] as const,
+  taskDetailPrefix: (organisationId: string, taskId: string) =>
+    [...queryKeys.tasks(organisationId), 'detail', taskId] as const,
+  taskTimelinePrefix: (organisationId: string, taskId: string) =>
+    [...queryKeys.tasks(organisationId), 'timeline', taskId] as const,
+  taskCommentsPrefix: (organisationId: string, taskId: string) =>
+    [...queryKeys.tasks(organisationId), 'comments', taskId] as const,
   taskDetail: (
     organisationId: string,
     taskId: string,

@@ -258,8 +258,8 @@ export const useTaskActionMutation = (taskId: string) => {
       }
       const wsId = sourceWorkspaceId || organisationId;
       invalidateTaskRelatedQueries(queryClient, wsId);
-      queryClient.invalidateQueries({ queryKey: queryKeys.taskDetail(wsId, taskId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.taskTimeline(wsId, taskId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.taskDetailPrefix(wsId, taskId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.taskTimelinePrefix(wsId, taskId) });
 
       if (actionCode === 'close') {
         useFeedbackStore.getState().emit('task.closed', {
@@ -315,8 +315,8 @@ export const useAddTaskCommentMutation = (taskId: string) => {
         return;
       }
       const wsId = sourceWorkspaceId || organisationId;
-      queryClient.invalidateQueries({ queryKey: queryKeys.taskComments(wsId, taskId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.taskDetail(wsId, taskId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.taskCommentsPrefix(wsId, taskId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.taskDetailPrefix(wsId, taskId) });
       useFeedbackStore.getState().emit('comment.posted', {
         dedupeKey: idempotencyKey,
         sessionGeneration: sourceSessionGen,

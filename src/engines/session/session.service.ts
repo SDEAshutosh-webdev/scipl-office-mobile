@@ -138,6 +138,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
     });
 
     if (options.clearQueryCache !== false) {
+      useNotificationStore.getState().setUnreadCount(0);
       await queryClient.cancelQueries();
       if (gen !== sessionGeneration) {
         return false;
@@ -374,13 +375,17 @@ export const useSessionStore = create<SessionState>((set, get) => {
                 return await failClosed(false, true);
               }
 
-              const restoredProfile: UnifiedUserProfile = {
-                ...serverProfile,
-                roleAssignments: data.roleAssignments ?? serverProfile.roleAssignments,
-                memberships: data.memberships ?? serverProfile.memberships,
-                effectiveCapabilities: data.effectiveCapabilities ?? serverProfile.effectiveCapabilities,
-                permissionVersion: data.permissionVersion ?? serverProfile.permissionVersion,
-              };
+              // Gate A4: Use validated server/profile authority; never override with stale persisted roles/capabilities.
+              const restoredProfile: UnifiedUserProfile = serverProfile;
+              apiClient.setAuthContext({
+                userId: restoredProfile.accountId,
+                employeeId: restoredProfile.employeeId,
+                displayName: restoredProfile.displayName,
+                designation: restoredProfile.designation,
+                organisationId: restoredProfile.organisationId,
+                roleAssignments: restoredProfile.roleAssignments,
+                memberships: restoredProfile.memberships,
+              });
 
               set({
                 isAuthenticated: true,
@@ -776,6 +781,13 @@ export const useSessionStore = create<SessionState>((set, get) => {
             }
           : null,
       }));
+
+      const hasNotifPerm = ['notifications.view', 'notifications.read', 'alerts.view', 'notifications.manage'].some(
+        (cap) => nextCapSet.has(cap)
+      );
+      if (!hasNotifPerm) {
+        useNotificationStore.getState().setUnreadCount(0);
+      }
 
       await queryClient.cancelQueries();
       if (hadRevocation) {
