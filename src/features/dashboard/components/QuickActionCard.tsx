@@ -16,6 +16,7 @@ export interface QuickActionCardProps {
   onAssignPress: (recipientId?: string) => void;
   onMyTasksPress: () => void;
   onSelectEmployee?: (employeeId: string) => void;
+  onOpenDirectory?: () => void;
   employees?: EmployeeItem[];
   canAssign?: boolean;
   assignLabel?: string;
@@ -33,6 +34,7 @@ export const QuickActionCard: React.FC<QuickActionCardProps> = ({
   onAssignPress,
   onMyTasksPress,
   onSelectEmployee,
+  onOpenDirectory,
   employees = [],
   canAssign = true,
   assignLabel = 'Assign task',
@@ -203,6 +205,18 @@ export const QuickActionCard: React.FC<QuickActionCardProps> = ({
               No matching employee for "{searchQuery.trim()}".
             </AppText>
           )}
+          {onOpenDirectory ? (
+            <Pressable
+              onPress={onOpenDirectory}
+              style={styles.noMatchText}
+              accessibilityRole="button"
+              accessibilityLabel="Search all employees"
+            >
+              <AppText variant="captionMedium" color={theme.accent} weight="700">
+                Search all employees →
+              </AppText>
+            </Pressable>
+          ) : null}
         </View>
       )}
 

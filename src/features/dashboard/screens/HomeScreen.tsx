@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { i18n } from '@/i18n';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
@@ -23,18 +23,32 @@ import { useDashboardHomeQuery, useDashboardInsightsQuery } from '../hooks/useDa
 import { useDashboardFilterStore } from '../stores/dashboardFilter.store';
 import { useSessionStore } from '@/engines/session/session.service';
 import { useSyncStore } from '@/engines/sync/sync.service';
-import { TaskItem, DivisionItem, EmployeeItem } from '@/contracts/models';
+import { TaskItem, DivisionItem, EmployeeItem, TaskStatus } from '@/contracts/models';
 import { useNotificationStore } from '@/engines/notifications/notification.service';
 import { usePreferencesStore } from '@/engines/preferences/preferences.service';
 import { useVoiceRecording } from '@/engines/voice/useVoiceRecording';
 
+export interface HomeTasksNavParams {
+  tab?: 'all' | 'assignedByMe' | 'assignedToMe';
+  statusFilter?: TaskStatus | 'open' | 'all';
+  divisionId?: string | null;
+  period?: string;
+}
+
+export interface HomeAttendanceNavParams {
+  period?: string;
+  divisionId?: string | null;
+  statusFilter?: 'Present' | 'Late' | 'Absent' | 'Leave' | 'Off';
+}
+
 export interface HomeScreenProps {
   onNavigateAssign: (recipientId?: string) => void;
-  onNavigateTasks: (tab?: 'all' | 'assignedByMe' | 'assignedToMe') => void;
+  onNavigateTasks: (params?: HomeTasksNavParams) => void;
   onSelectTask: (taskId: string) => void;
   onSelectDivision: (divisionId: string) => void;
   onSelectEmployee?: (employeeId: string) => void;
-  onNavigateAttendance: () => void;
+  onNavigateDirectory?: () => void;
+  onNavigateAttendance: (params?: HomeAttendanceNavParams) => void;
   onNavigateNotifications?: () => void;
   onNavigateProfile?: () => void;
   onOpenVoiceModal?: () => void;
@@ -46,13 +60,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectTask,
   onSelectDivision,
   onSelectEmployee,
+  onNavigateDirectory,
   onNavigateAttendance,
   onNavigateNotifications,
   onNavigateProfile,
   onOpenVoiceModal,
 }) => {
   const { theme, radius, elevation } = useAppTheme();
-  const { user, capabilities, roleAssignments, memberships } = useSessionStore();
+  const {
+    user,
+    organisationId,
+    memberships,
+    canSee,
+    canAccess,
+  } = useSessionStore();
   const { unreadCount } = useNotificationStore();
   const { homeSectionOrder } = usePreferencesStore();
   const { isOnline } = useSyncStore();
@@ -62,6 +83,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const { period, setPeriod, divisionId, setDivisionId } = useDashboardFilterStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
+
+  const isExecutive =
+    canAccess('dashboard.view', 'organisation', organisationId, organisationId) ||
+    canAccess('divisions.view', 'organisation', organisationId, organisationId);
+  const canAssign = canSee('tasks.assign');
+  const canViewDivisions = canSee('divisions.view');
+  const canViewAttendance = canSee('attendance.view') || isExecutive;
+  const canViewPeople = canSee('employees.read') || isExecutive;
+  const canViewInsights = canSee('ai.insights.view') || isExecutive;
 
   const {
     data: homeData,
@@ -74,27 +104,39 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const { data: insightsData } = useDashboardInsightsQuery(
     period as PeriodPreset,
     divisionId,
-    Boolean(homeData)
+    Boolean(homeData) && canViewInsights
   );
-
-  const isExecutive =
-    capabilities.includes('tasks.assign.bulk') ||
-    capabilities.includes('tasks.assign_bulk') ||
-    roleAssignments.some((r) => r.scopeType === 'organisation');
-  const canAssign = capabilities.includes('tasks.assign');
-  const canViewDivisions = capabilities.includes('divisions.view');
 
   const todayFormatted = useMemo(() => {
     try {
-      return new Date().toLocaleDateString('en-IN', {
+      const locale = i18n.getLanguage() === 'mr' ? 'mr-IN' : 'en-IN';
+      return new Date().toLocaleDateString(locale, {
         weekday: 'short',
         day: 'numeric',
         month: 'short',
       });
     } catch {
-      return 'Today';
+      return i18n.t('common.today') || 'Today';
     }
   }, []);
+
+  const scopedDivisions = useMemo(() => {
+    const allDivisions: DivisionItem[] = homeData?.divisions || [];
+    return isExecutive
+      ? allDivisions
+      : allDivisions.filter(
+          (d) =>
+            canAccess('divisions.view', 'division', d.id, organisationId) ||
+            (Boolean(memberships?.divisionIds?.includes(d.id)) &&
+              canAccess('dashboard.view', 'division', d.id, organisationId))
+        );
+  }, [canAccess, homeData?.divisions, isExecutive, memberships?.divisionIds, organisationId]);
+
+  useEffect(() => {
+    if (divisionId && homeData && !scopedDivisions.some((d) => d.id === divisionId)) {
+      setDivisionId(null);
+    }
+  }, [divisionId, homeData, scopedDivisions, setDivisionId]);
 
   const handleMicPress = async () => {
     if (onOpenVoiceModal) {
@@ -160,21 +202,52 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   // Exact approved 6-KPI sequence: Total | Open | Closed | Hold | Reopen | Done %
   const taskKpiItems: KpiItem[] = [
-    { key: 'total', label: i18n.t('kpi.total'), value: kpis.total, onPress: () => onNavigateTasks('all') },
-    { key: 'open', label: i18n.t('kpi.open'), value: kpis.open, tone: 'info', onPress: () => onNavigateTasks('all') },
-    { key: 'closed', label: i18n.t('kpi.closed'), value: kpis.closed, tone: 'success', onPress: () => onNavigateTasks('all') },
-    { key: 'hold', label: i18n.t('kpi.hold'), value: kpis.hold, tone: 'danger', onPress: () => onNavigateTasks('all') },
-    { key: 'reopen', label: i18n.t('kpi.reopen'), value: kpis.reopened, tone: 'warning', onPress: () => onNavigateTasks('all') },
+    {
+      key: 'total',
+      label: i18n.t('kpi.total'),
+      value: kpis.total,
+      onPress: () => onNavigateTasks({ tab: 'all', statusFilter: 'all', divisionId, period }),
+    },
+    {
+      key: 'open',
+      label: i18n.t('kpi.open'),
+      value: kpis.open,
+      tone: 'info',
+      onPress: () => onNavigateTasks({ tab: 'all', statusFilter: 'open', divisionId, period }),
+    },
+    {
+      key: 'closed',
+      label: i18n.t('kpi.closed'),
+      value: kpis.closed,
+      tone: 'success',
+      onPress: () => onNavigateTasks({ tab: 'all', statusFilter: 'Closed', divisionId, period }),
+    },
+    {
+      key: 'hold',
+      label: i18n.t('kpi.hold'),
+      value: kpis.hold,
+      tone: 'danger',
+      onPress: () => onNavigateTasks({ tab: 'all', statusFilter: 'Hold', divisionId, period }),
+    },
+    {
+      key: 'reopen',
+      label: i18n.t('kpi.reopen'),
+      value: kpis.reopened,
+      tone: 'warning',
+      onPress: () => onNavigateTasks({ tab: 'all', statusFilter: 'Reopened', divisionId, period }),
+    },
     { key: 'done', label: i18n.t('kpi.donePct'), value: `${kpis.completionPercentage}%`, tone: 'accent' },
   ];
 
-  const allDivisions: DivisionItem[] = homeData?.divisions || [];
-  const scopedDivisions = isExecutive
-    ? allDivisions
-    : allDivisions.filter((d) => memberships?.divisionIds?.includes(d.id));
-  const visibleDivisions = divisionId
-    ? scopedDivisions.filter((d) => d.id === divisionId)
+  const activeDivisionId =
+    divisionId && scopedDivisions.some((d) => d.id === divisionId) ? divisionId : null;
+  const visibleDivisions = activeDivisionId
+    ? scopedDivisions.filter((d) => d.id === activeDivisionId)
     : scopedDivisions;
+
+  const siteDivision = scopedDivisions.find(
+    (d) => d.code === 'SITE' || d.name.toLowerCase().includes('site')
+  );
 
   const divisionFilterOptions: FilterChipOption[] = [
     { key: 'all', label: i18n.t('home.allDivisions'), count: scopedDivisions.length },
@@ -186,9 +259,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   ];
 
   const priorityTasks: TaskItem[] = homeData?.needsAttention || [];
-  const recentEmployees: EmployeeItem[] = homeData?.people || [];
+  const recentEmployees: EmployeeItem[] = canViewPeople ? homeData?.people || [] : [];
   const projects = homeData?.projects || [];
   const teams = homeData?.teams || [];
+  const performerCategories = homeData?.performerCategories || [];
 
   return (
     <DashboardLayout refreshing={isLoading} onRefresh={refetch}>
@@ -276,9 +350,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         voiceFeedback={voiceFeedback || voiceError}
         onAssignPress={(recipientId) => onNavigateAssign(recipientId)}
         onMyTasksPress={() =>
-          onNavigateTasks(isExecutive ? 'assignedByMe' : 'assignedToMe')
+          onNavigateTasks({
+            tab: isExecutive ? 'assignedByMe' : 'assignedToMe',
+            divisionId: activeDivisionId,
+            period,
+          })
         }
         onSelectEmployee={onSelectEmployee}
+        onOpenDirectory={onNavigateDirectory}
         employees={recentEmployees}
         canAssign={canAssign}
         assignLabel={i18n.t('home.assignTask')}
@@ -291,16 +370,35 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         searchPlaceholder={i18n.t('home.searchEmployeePlaceholder')}
       />
 
-      {/* D1. Period & Division Presentation Filters */}
+      {/* D1. Period, Site Department & Division Presentation Filters */}
       <View style={styles.filterSection}>
         <PeriodSelector selected={period as PeriodPreset} onSelect={setPeriod} />
         {canViewDivisions && scopedDivisions.length > 0 ? (
           <FilterChips
             options={divisionFilterOptions}
-            selectedKey={divisionId ?? 'all'}
+            selectedKey={activeDivisionId ?? 'all'}
             onSelect={(key) => setDivisionId(key === 'all' ? null : key)}
             accessibilityLabel="Division filter"
           />
+        ) : null}
+        {canViewDivisions && siteDivision ? (
+          <Pressable
+            onPress={() => onSelectDivision(siteDivision.id)}
+            style={[
+              styles.siteEntryChip,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.accentBorder,
+                borderRadius: radius.md,
+              },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={`${i18n.t('home.siteDepartment')}: ${siteDivision.name}`}
+          >
+            <AppText variant="captionMedium" color={theme.accent} weight="700">
+              {i18n.t('home.siteDepartment')} · {siteDivision.name} ({siteDivision.taskKpis.open} open)
+            </AppText>
+          </Pressable>
         ) : null}
       </View>
 
@@ -308,7 +406,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <SectionHeader
         title={i18n.t('home.tasksOverview')}
         actionLabel={i18n.t('common.viewAll')}
-        onAction={() => onNavigateTasks('all')}
+        onAction={() => onNavigateTasks({ tab: 'all', statusFilter: 'all', divisionId: activeDivisionId, period })}
       />
       <KpiStrip items={taskKpiItems} variant="grid" />
 
@@ -320,70 +418,94 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <DailySummaryRow
                 key="dailySummary"
                 summary={homeData.dailySummary}
-                onActionPress={() => onNavigateTasks('all')}
+                onActionPress={() => onNavigateTasks({ tab: 'all', divisionId: activeDivisionId, period })}
               />
             ) : null;
 
           case 'attendance':
-            return (
+            return canViewAttendance ? (
               <React.Fragment key="attendance">
                 <SectionHeader
                   title={i18n.t('home.todayAttendance')}
                   actionLabel={i18n.t('common.details')}
-                  onAction={onNavigateAttendance}
+                  onAction={() => onNavigateAttendance({ period, divisionId: activeDivisionId })}
                 />
-                <Pressable
-                  style={({ pressed }) => [
+                <View
+                  style={[
                     styles.attendanceCard,
                     elevation.card,
                     {
                       backgroundColor: theme.surface,
                       borderColor: theme.border,
                       borderRadius: radius.card,
-                      opacity: pressed ? 0.8 : 1,
                     },
                   ]}
-                  onPress={onNavigateAttendance}
-                  accessibilityRole="button"
-                  accessibilityLabel="View attendance details"
                 >
                   <View style={styles.attRow}>
-                    <View style={styles.attCol}>
+                    <Pressable
+                      style={styles.attCol}
+                      onPress={() =>
+                        onNavigateAttendance({ statusFilter: 'Present', period, divisionId: activeDivisionId })
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={`${i18n.t('attendance.present')}: ${attKpis.present}`}
+                    >
                       <AppText variant="metricSmall" color={theme.success} weight="700">
                         {attKpis.present}
                       </AppText>
                       <AppText variant="caption" tone="muted">
                         {i18n.t('attendance.present')}
                       </AppText>
-                    </View>
-                    <View style={styles.attCol}>
+                    </Pressable>
+                    <Pressable
+                      style={styles.attCol}
+                      onPress={() =>
+                        onNavigateAttendance({ statusFilter: 'Late', period, divisionId: activeDivisionId })
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={`${i18n.t('attendance.late')}: ${attKpis.late}`}
+                    >
                       <AppText variant="metricSmall" color={theme.warning} weight="700">
                         {attKpis.late}
                       </AppText>
                       <AppText variant="caption" tone="muted">
                         {i18n.t('attendance.late')}
                       </AppText>
-                    </View>
-                    <View style={styles.attCol}>
+                    </Pressable>
+                    <Pressable
+                      style={styles.attCol}
+                      onPress={() =>
+                        onNavigateAttendance({ statusFilter: 'Absent', period, divisionId: activeDivisionId })
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={`${i18n.t('attendance.absent')}: ${attKpis.absent}`}
+                    >
                       <AppText variant="metricSmall" color={theme.danger} weight="700">
                         {attKpis.absent}
                       </AppText>
                       <AppText variant="caption" tone="muted">
                         {i18n.t('attendance.absent')}
                       </AppText>
-                    </View>
-                    <View style={styles.attCol}>
+                    </Pressable>
+                    <Pressable
+                      style={styles.attCol}
+                      onPress={() =>
+                        onNavigateAttendance({ statusFilter: 'Leave', period, divisionId: activeDivisionId })
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={`${i18n.t('attendance.onLeave')}: ${attKpis.leave}`}
+                    >
                       <AppText variant="metricSmall" color={theme.info} weight="700">
                         {attKpis.leave}
                       </AppText>
                       <AppText variant="caption" tone="muted">
                         {i18n.t('attendance.onLeave')}
                       </AppText>
-                    </View>
+                    </Pressable>
                   </View>
-                </Pressable>
+                </View>
               </React.Fragment>
-            );
+            ) : null;
 
           case 'needsAttention':
             return (
@@ -392,7 +514,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   title={i18n.t('home.needsAttention')}
                   count={priorityTasks.length}
                   actionLabel={i18n.t('common.viewAll')}
-                  onAction={() => onNavigateTasks('all')}
+                  onAction={() =>
+                    onNavigateTasks({
+                      tab: 'all',
+                      statusFilter: 'all',
+                      divisionId: activeDivisionId,
+                      period,
+                    })
+                  }
                 />
                 {priorityTasks.length > 0 ? (
                   priorityTasks.map((task) => (
@@ -487,7 +616,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         projects={projects}
         teams={teams}
         divisions={visibleDivisions}
-        employees={recentEmployees}
+        performerCategories={performerCategories}
         overallCompletionPct={kpis.completionPercentage}
         projectsTitle={i18n.t('home.projectsOverview')}
         teamsTitle={i18n.t('home.teamHighlights')}
@@ -497,64 +626,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       />
 
       {/* D6. Simulated AI Insights (Alerts / Development Mock Boundary Only) */}
-      <AIInsightsCard
-        title={i18n.t('home.aiInsights')}
-        insights={insightsData}
-      />
+      {canViewInsights ? (
+        <AIInsightsCard
+          title={i18n.t('home.aiInsights')}
+          insights={insightsData}
+        />
+      ) : null}
 
-      {/* D6. Executive Navigation Strip (Connected routes + Sprint 2+ deferred markers) */}
-      <View
-        style={[
-          styles.execNavStrip,
-          elevation.card,
-          {
-            backgroundColor: theme.surface,
-            borderColor: theme.border,
-            borderRadius: radius.card,
-          },
-        ]}
-      >
-        <Pressable
-          style={[styles.execNavItem, { backgroundColor: theme.accentLight, borderRadius: radius.md }]}
-          accessibilityRole="button"
-          accessibilityLabel="Home"
-        >
-          <AppText variant="captionMedium" color={theme.accent} weight="700">
-            Home
-          </AppText>
-        </Pressable>
-        <Pressable
-          style={styles.execNavItem}
-          onPress={() => onNavigateTasks('all')}
-          accessibilityRole="button"
-          accessibilityLabel="Tasks"
-        >
-          <AppText variant="captionMedium" tone="muted" weight="600">
-            Tasks
-          </AppText>
-        </Pressable>
-        <Pressable
-          style={styles.execNavItem}
-          onPress={onNavigateNotifications}
-          disabled={!onNavigateNotifications}
-          accessibilityRole="button"
-          accessibilityLabel="Alerts"
-        >
-          <AppText variant="captionMedium" tone="muted" weight="600">
-            Alerts{unreadCount > 0 ? ` (${unreadCount})` : ''}
-          </AppText>
-        </Pressable>
-        <View style={styles.execNavItem} accessibilityLabel="Compare coming in Sprint 2">
-          <AppText variant="caption" tone="muted">
-            Compare · S2
-          </AppText>
-        </View>
-        <View style={styles.execNavItem} accessibilityLabel="Trends coming in Sprint 2">
-          <AppText variant="caption" tone="muted">
-            Trends · S2
-          </AppText>
-        </View>
-      </View>
+      <View style={styles.floatingBarSpacer} />
     </DashboardLayout>
   );
 };
@@ -642,21 +721,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
-  execNavStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 6,
+  siteEntryChip: {
     borderWidth: 1,
-    marginTop: 12,
-    marginBottom: 8,
-    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    alignSelf: 'flex-start',
   },
-  execNavItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 44,
-    paddingHorizontal: 4,
+  floatingBarSpacer: {
+    height: 84,
   },
 });

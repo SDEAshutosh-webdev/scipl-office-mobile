@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, FlatList } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
@@ -14,10 +14,27 @@ import {
 } from '../hooks/useAttendance';
 import { AttendanceRecord } from '@/contracts/models';
 
-export const AttendanceScreen: React.FC = () => {
+export interface AttendanceScreenProps {
+  initialPeriod?: PeriodPreset;
+  initialDivisionId?: string | null;
+  initialStatusFilter?: 'Present' | 'Late' | 'Absent' | 'Leave' | 'Off';
+}
+
+export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
+  initialPeriod = 'today',
+  initialStatusFilter,
+}) => {
   const { theme, radius } = useAppTheme();
-  const [period, setPeriod] = useState<PeriodPreset>('today');
-  const [filterStatus, setFilterStatus] = useState<string | undefined>(undefined);
+  const [period, setPeriod] = useState<PeriodPreset>(initialPeriod);
+  const [filterStatus, setFilterStatus] = useState<string | undefined>(initialStatusFilter);
+
+  useEffect(() => {
+    setPeriod(initialPeriod);
+  }, [initialPeriod]);
+
+  useEffect(() => {
+    setFilterStatus(initialStatusFilter);
+  }, [initialStatusFilter]);
 
   const { data: summary } = useAttendanceSummaryQuery(period);
 

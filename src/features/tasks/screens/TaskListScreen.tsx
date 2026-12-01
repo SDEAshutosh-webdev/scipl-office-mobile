@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, StyleSheet, FlatList, ScrollView, Pressable } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
@@ -15,16 +15,18 @@ import { TaskItem, TaskStatus } from '@/contracts/models';
 
 export interface TaskListScreenProps {
   initialTab?: 'all' | 'assignedByMe' | 'assignedToMe';
-  initialStatus?: TaskStatus;
+  initialStatus?: TaskStatus | 'open' | 'all';
+  initialDivisionId?: string | null;
+  initialPeriod?: string;
   onSelectTask: (taskId: string) => void;
   onNavigateAssign?: () => void;
 }
 
 const STATUS_FILTERS: { key: string; label: string }[] = [
   { key: 'all', label: 'All Status' },
-  { key: 'Open', label: 'Open' },
+  { key: 'open', label: 'Open' },
   { key: 'InProgress', label: 'In Progress' },
-  { key: 'UnderReview', label: 'In Review' },
+  { key: 'InReview', label: 'In Review' },
   { key: 'QA', label: 'QA' },
   { key: 'Closed', label: 'Closed' },
   { key: 'Hold', label: 'Hold' },
@@ -34,6 +36,8 @@ const STATUS_FILTERS: { key: string; label: string }[] = [
 export const TaskListScreen: React.FC<TaskListScreenProps> = ({
   initialTab = 'all',
   initialStatus,
+  initialDivisionId,
+  initialPeriod,
   onSelectTask,
   onNavigateAssign,
 }) => {
@@ -41,9 +45,28 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
   const userId = useSessionStore((s) => s.user?.userId);
   const [activeTab, setActiveTab] = useState<'all' | 'assignedByMe' | 'assignedToMe'>(initialTab);
   const [activeStatus, setActiveStatus] = useState<string>(initialStatus || 'all');
+  const [divisionId, setDivisionId] = useState<string | null>(initialDivisionId ?? null);
+  const [period, setPeriod] = useState<string | undefined>(initialPeriod);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const statusFilter = activeStatus === 'all' ? undefined : activeStatus;
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    setActiveStatus(initialStatus || 'all');
+  }, [initialStatus]);
+
+  useEffect(() => {
+    setDivisionId(initialDivisionId ?? null);
+  }, [initialDivisionId]);
+
+  useEffect(() => {
+    setPeriod(initialPeriod);
+  }, [initialPeriod]);
+
+  const statusFilter =
+    activeStatus === 'all' || activeStatus === 'open' ? undefined : activeStatus;
 
   const {
     data,
@@ -57,12 +80,17 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
   } = useInfiniteTasksQuery({
     query: searchQuery || undefined,
     status: statusFilter,
+    divisionId: divisionId || undefined,
+    period,
     assignedById: activeTab === 'assignedByMe' ? userId : undefined,
     assignedToId: activeTab === 'assignedToMe' ? userId : undefined,
   });
 
   const tasks: TaskItem[] = data?.pages.flatMap((p) => p.items) ?? [];
-  const filteredTasks = tasks;
+  const filteredTasks =
+    activeStatus === 'open'
+      ? tasks.filter((t) => t.status !== 'Closed')
+      : tasks;
 
   return (
     <ListLayout

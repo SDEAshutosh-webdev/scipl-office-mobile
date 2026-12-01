@@ -1,10 +1,20 @@
 export const queryKeys = {
   all: (workspaceId: string = '1') => ['workspace', workspaceId] as const,
 
-  dashboard: (workspaceId: string, userId?: string) =>
-    [...queryKeys.all(workspaceId), 'dashboard', userId || 'anon'] as const,
-  home: (workspaceId: string, period: string = 'today', userId?: string) =>
-    [...queryKeys.dashboard(workspaceId, userId), 'home', period] as const,
+  dashboard: (workspaceId: string, userId?: string, permissionGeneration: number = 0) =>
+    [...queryKeys.all(workspaceId), 'dashboard', userId || 'anon', `perm:${permissionGeneration}`] as const,
+  home: (
+    workspaceId: string,
+    period: string = 'today',
+    userId?: string,
+    permissionGeneration: number = 0,
+    divisionId?: string | null
+  ) =>
+    [
+      ...queryKeys.dashboard(workspaceId, userId, permissionGeneration),
+      'home',
+      { period, divisionId: divisionId ?? 'all' },
+    ] as const,
 
   tasks: (workspaceId: string) => [...queryKeys.all(workspaceId), 'tasks'] as const,
   taskList: (workspaceId: string, filters?: Record<string, any>) =>

@@ -34,19 +34,31 @@ export const HomeNavigator: React.FC = () => {
             onNavigateAssign={(recipientId) =>
               props.navigation.navigate('AssignTask', recipientId ? { recipientId } : {})
             }
-            onNavigateTasks={(tab) => {
+            onNavigateTasks={(params) => {
               const parent = props.navigation.getParent();
               if (parent) {
-                parent.navigate('TasksTab', { screen: 'TaskList', params: { initialTab: tab || 'all' } });
+                parent.navigate('TasksTab', {
+                  screen: 'TaskList',
+                  params: {
+                    initialTab: params?.tab || 'all',
+                    statusFilter: params?.statusFilter,
+                    divisionId: params?.divisionId,
+                    period: params?.period,
+                  },
+                });
               }
             }}
             onSelectTask={(taskId) => props.navigation.navigate('TaskDetail', { taskId })}
             onSelectDivision={(divisionId) => props.navigation.navigate('DivisionDetail', { divisionId })}
             onSelectEmployee={(employeeId) => props.navigation.navigate('EmployeeDetail', { employeeId })}
-            onNavigateAttendance={() => {
+            onNavigateDirectory={() => props.navigation.navigate('EmployeeDirectory')}
+            onNavigateAttendance={(params) => {
               const parent = props.navigation.getParent();
               if (parent) {
-                parent.navigate('AttendanceTab', { screen: 'Attendance' });
+                parent.navigate('AttendanceTab', {
+                  screen: 'Attendance',
+                  params: params ?? {},
+                });
               }
             }}
             onNavigateNotifications={() => props.navigation.navigate('NotificationInbox')}

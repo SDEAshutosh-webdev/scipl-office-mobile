@@ -313,6 +313,18 @@ export interface NotificationItem {
   allowedActions?: TaskActionCode[];
 }
 
+export interface PerformerCategoryItem {
+  id: string;
+  categoryLabel: string;
+  employeeId: string;
+  employeeName: string;
+  designation: string;
+  divisionId?: string;
+  divisionName?: string;
+  metricLabel: string;
+  isProvisional: true;
+}
+
 export interface DashboardResponse {
   period: 'today' | 'week' | 'month' | 'custom';
   asOfUtc: string;
@@ -324,6 +336,7 @@ export interface DashboardResponse {
   projects: ProjectItem[];
   people: EmployeeItem[];
   needsAttention: TaskItem[];
+  performerCategories?: PerformerCategoryItem[];
 }
 
 export interface DivisionOverviewResponse {

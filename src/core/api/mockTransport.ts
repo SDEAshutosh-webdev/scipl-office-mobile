@@ -1,5 +1,10 @@
 import { AppError } from '../errors/AppError';
 import {
+  canAccessResource,
+  OrganisationalMemberships,
+  ScopedRoleAssignment,
+} from '../auth/authorization';
+import {
   initialMockTasks,
   mockDivisions,
   mockTeams,
@@ -7,7 +12,16 @@ import {
   mockEmployees,
   mockWorkspaces,
   mockNotifications,
+  mockPerformerCategories,
 } from './mockFixtures';
+
+export interface MockAuthContext {
+  userId?: string;
+  employeeId?: string;
+  organisationId?: string | null;
+  roleAssignments: readonly ScopedRoleAssignment[];
+  memberships: OrganisationalMemberships | null;
+}
 import {
   TaskItem,
   TaskActionCode,
@@ -429,29 +443,167 @@ class MockTransportService {
 
   public getDashboardHome(
     period: 'today' | 'week' | 'month' | 'custom' = 'today',
-    divisionId?: string
+    divisionId?: string,
+    authContext?: MockAuthContext | null
   ): DashboardResponse {
-    const divisions = this.listDivisions();
+    const allDivisions = this.listDivisions();
+    let scopedDivisions = allDivisions;
+    let hasOrgScope = true;
+    let hasAttendanceOrgScope = true;
+    let hasPeopleOrgScope = true;
+
+    if (authContext) {
+      const orgId = authContext.organisationId ?? null;
+      const assignments = authContext.roleAssignments;
+      const memberships = authContext.memberships;
+
+      hasOrgScope =
+        canAccessResource(assignments, 'dashboard.view', {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'organisation',
+        }) ||
+        canAccessResource(assignments, 'divisions.view', {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'organisation',
+        });
+
+      hasAttendanceOrgScope = canAccessResource(assignments, 'attendance.view', {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: 'organisation',
+      });
+
+      hasPeopleOrgScope = canAccessResource(assignments, 'employees.read', {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: 'organisation',
+      });
+
+      if (!hasOrgScope) {
+        scopedDivisions = allDivisions.filter(
+          (d) =>
+            canAccessResource(assignments, 'divisions.view', {
+              organisationId: orgId,
+              activeOrganisationId: orgId,
+              scopeType: 'division',
+              scopeId: d.id,
+            }) ||
+            (Boolean(memberships?.divisionIds?.includes(d.id)) &&
+              canAccessResource(assignments, 'dashboard.view', {
+                organisationId: orgId,
+                activeOrganisationId: orgId,
+                scopeType: 'division',
+                scopeId: d.id,
+              }))
+        );
+      }
+
+      if (divisionId && !scopedDivisions.some((d) => d.id === divisionId)) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: 'Active division filter is outside the authenticated account scope.',
+        });
+      }
+    }
+
     const selectedDivision = divisionId
-      ? divisions.find((d) => d.id === divisionId)
+      ? scopedDivisions.find((d) => d.id === divisionId)
       : undefined;
+
+    const permittedDivisionIds = new Set(scopedDivisions.map((d) => d.id));
+    const permittedDivisionNames = new Set(scopedDivisions.map((d) => d.name));
+
+    const scopedTeams = this.listTeams(divisionId ? { divisionId } : undefined).filter((t) =>
+      authContext && !hasOrgScope ? permittedDivisionIds.has(t.divisionId) : true
+    );
+
+    const scopedProjects = this.listProjects(divisionId ? { divisionId } : undefined).filter((p) =>
+      authContext && !hasOrgScope ? permittedDivisionIds.has(p.divisionId) : true
+    );
+
+    const scopedPeople = this.listEmployees(divisionId ? { divisionId } : undefined)
+      .filter((emp) => {
+        if (!authContext) return true;
+        if (hasPeopleOrgScope || hasOrgScope) return true;
+        return (
+          permittedDivisionIds.has(emp.divisionId) ||
+          emp.id === authContext.employeeId ||
+          emp.id === authContext.userId
+        );
+      })
+      .slice(0, 6);
+
+    const scopedTasks = this.listTasks({
+      priority: 'Urgent',
+      ...(selectedDivision ? { divisionName: selectedDivision.name } : {}),
+    })
+      .filter((t) => {
+        if (!authContext || hasOrgScope) return true;
+        return (
+          (t.divisionName ? permittedDivisionNames.has(t.divisionName) : false) ||
+          t.assignedTo.id === authContext.employeeId ||
+          t.assignedBy.id === authContext.employeeId
+        );
+      })
+      .slice(0, 3);
+
+    const scopedTaskSummary = selectedDivision
+      ? selectedDivision.taskKpis
+      : hasOrgScope
+      ? this.getTaskKpis()
+      : {
+          total: scopedDivisions.reduce((s, d) => s + d.taskKpis.total, 0),
+          open: scopedDivisions.reduce((s, d) => s + d.taskKpis.open, 0),
+          closed: scopedDivisions.reduce((s, d) => s + d.taskKpis.closed, 0),
+          hold: scopedDivisions.reduce((s, d) => s + d.taskKpis.hold, 0),
+          reopened: scopedDivisions.reduce((s, d) => s + d.taskKpis.reopened, 0),
+          completionPercentage: 0,
+        };
+    if (!selectedDivision && !hasOrgScope && scopedTaskSummary.total > 0) {
+      scopedTaskSummary.completionPercentage = Math.round(
+        (scopedTaskSummary.closed / scopedTaskSummary.total) * 100
+      );
+    }
+
+    const emptyAttendance: AttendanceKpis = {
+      totalRecords: 0,
+      uniqueEmployeeCount: 0,
+      present: 0,
+      late: 0,
+      absent: 0,
+      leave: 0,
+      off: 0,
+      unknown: 0,
+      unit: 'employees',
+    };
+
+    const scopedAttendanceSummary = selectedDivision
+      ? selectedDivision.attendanceKpis
+      : hasAttendanceOrgScope || hasOrgScope
+      ? this.getAttendanceKpis()
+      : emptyAttendance;
+
+    const scopedPerformers = hasOrgScope
+      ? mockPerformerCategories
+      : mockPerformerCategories.filter((p) =>
+          p.divisionId ? permittedDivisionIds.has(p.divisionId) : false
+        );
 
     return {
       period,
       asOfUtc: new Date().toISOString(),
-      taskSummary: selectedDivision ? selectedDivision.taskKpis : this.getTaskKpis(),
-      attendanceSummary: selectedDivision
-        ? selectedDivision.attendanceKpis
-        : this.getAttendanceKpis(),
+      taskSummary: scopedTaskSummary,
+      attendanceSummary: scopedAttendanceSummary,
       dailySummary: this.getDailySummary(),
-      divisions,
-      teams: this.listTeams(divisionId ? { divisionId } : undefined),
-      projects: this.listProjects(divisionId ? { divisionId } : undefined),
-      people: this.listEmployees(divisionId ? { divisionId } : undefined).slice(0, 6),
-      needsAttention: this.listTasks({
-        priority: 'Urgent',
-        ...(selectedDivision ? { divisionName: selectedDivision.name } : {}),
-      }).slice(0, 3),
+      divisions: scopedDivisions,
+      teams: scopedTeams,
+      projects: scopedProjects,
+      people: scopedPeople,
+      needsAttention: scopedTasks,
+      performerCategories: scopedPerformers,
     };
   }
 

@@ -6,6 +6,7 @@ import {
   ProjectItem,
   EmployeeItem,
   NotificationItem,
+  PerformerCategoryItem,
 } from '@/contracts/models';
 
 export const mockWorkspaces: Workspace[] = [
@@ -512,5 +513,45 @@ export const mockNotifications: NotificationItem[] = [
     createdAtUtc: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
     isRead: true,
     actionable: false,
+  },
+];
+
+/**
+ * Provisional development fixture for Performer Categories on Executive Home.
+ * Marked isProvisional: true until backend-authoritative performance metrics are approved.
+ */
+export const mockPerformerCategories: PerformerCategoryItem[] = [
+  {
+    id: 'perf_top',
+    categoryLabel: 'Top Performer',
+    employeeId: 'emp_101',
+    employeeName: 'Mahesh Gaikwad',
+    designation: 'Assistant Engineer',
+    divisionId: 'div_1',
+    divisionName: 'Site Operations',
+    metricLabel: 'Provisional fixture',
+    isProvisional: true,
+  },
+  {
+    id: 'perf_improved',
+    categoryLabel: 'Most Improved',
+    employeeId: 'emp_104',
+    employeeName: 'Snehal Deshmukh',
+    designation: 'Quality Lead',
+    divisionId: 'div_2',
+    divisionName: 'Water Supply & Quality',
+    metricLabel: 'Provisional fixture',
+    isProvisional: true,
+  },
+  {
+    id: 'perf_consistent',
+    categoryLabel: 'Consistent',
+    employeeId: 'emp_102',
+    employeeName: 'Vikram Pawar',
+    designation: 'Project Coordinator',
+    divisionId: 'div_3',
+    divisionName: 'Electrical & Grid',
+    metricLabel: 'Provisional fixture',
+    isProvisional: true,
   },
 ];

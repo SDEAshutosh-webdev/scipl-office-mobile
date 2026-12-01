@@ -42,6 +42,11 @@
 	<string>SCIPL Office accesses photos for task attachments.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>SCIPL Office uses Face ID for secure app unlock.</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>PlusJakartaSans-Regular.ttf</string>
+		<string>PlayfairDisplay-SemiBold.ttf</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIRequiredDeviceCapabilities</key>

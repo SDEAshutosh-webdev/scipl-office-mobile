@@ -24,6 +24,9 @@ export const TaskNavigator: React.FC = () => {
         {(props: NativeStackScreenProps<TasksStackParamList, 'TaskList'>) => (
           <TaskListScreen
             initialTab={props.route.params?.initialTab || 'all'}
+            initialStatus={props.route.params?.statusFilter}
+            initialDivisionId={props.route.params?.divisionId ?? null}
+            initialPeriod={props.route.params?.period}
             onSelectTask={(taskId) => props.navigation.navigate('TaskDetail', { taskId })}
             onNavigateAssign={() => props.navigation.navigate('AssignTask', {})}
           />

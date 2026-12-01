@@ -17,6 +17,8 @@ export interface TaskListParams {
   priority?: string;
   assignedToId?: string;
   assignedById?: string;
+  divisionId?: string;
+  period?: string;
   query?: string;
   from?: string;
   to?: string;

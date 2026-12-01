@@ -5,13 +5,14 @@ import { AppText } from '@/design-system/primitives/AppText';
 import { ProgressBar } from '@/design-system/primitives/ProgressBar';
 import { SectionHeader } from '@/design-system/components/SectionHeader';
 import { HorizontalCardList } from '@/design-system/components/HorizontalCardList';
-import { DivisionItem, EmployeeItem, ProjectItem, TeamItem } from '@/contracts/models';
+import { DivisionItem, PerformerCategoryItem, ProjectItem, TeamItem } from '@/contracts/models';
+import { i18n } from '@/i18n';
 
 export interface OperationalOverviewSectionProps {
   projects: ProjectItem[];
   teams: TeamItem[];
   divisions: DivisionItem[];
-  employees?: EmployeeItem[];
+  performerCategories?: PerformerCategoryItem[];
   overallCompletionPct?: number;
   projectsTitle: string;
   teamsTitle: string;
@@ -24,8 +25,8 @@ export const OperationalOverviewSection: React.FC<OperationalOverviewSectionProp
   projects,
   teams,
   divisions,
-  employees = [],
-  overallCompletionPct,
+  performerCategories = [],
+  overallCompletionPct = 0,
   projectsTitle,
   teamsTitle,
   trendTitle,
@@ -34,20 +35,11 @@ export const OperationalOverviewSection: React.FC<OperationalOverviewSectionProp
 }) => {
   const { theme, radius, elevation } = useAppTheme();
 
-  const totalStaff = divisions.reduce((sum, d) => sum + d.peopleCount, 0);
   const totalOpen = divisions.reduce((sum, d) => sum + d.taskKpis.open, 0);
-  const avgCompletion =
-    overallCompletionPct ??
-    (divisions.length > 0
-      ? Math.round(
-          divisions.reduce((sum, d) => sum + d.taskKpis.completionPercentage, 0) /
-            divisions.length
-        )
-      : 0);
 
   return (
     <View style={styles.container}>
-      {/* Org-wide Operational Summary Card + Site Department Line (D5) */}
+      {/* Org-wide Operational Summary Card (D5 — backend-authoritative completion, no client averaging) */}
       {divisions.length > 0 ? (
         <View
           style={[
@@ -63,29 +55,29 @@ export const OperationalOverviewSection: React.FC<OperationalOverviewSectionProp
           <View style={styles.rowBetween}>
             <View style={{ flex: 1 }}>
               <AppText variant="captionMedium" color={theme.accent} weight="700">
-                Maharashtra · Operational Overview
+                {i18n.t('home.maharashtraOverview')}
               </AppText>
               <AppText variant="caption" tone="muted" numberOfLines={1}>
-                {divisions.length} divisions · {totalStaff} staff · {totalOpen} open
+                {divisions.length} divisions · {totalOpen} open
               </AppText>
             </View>
             <AppText variant="metric" color={theme.accent} weight="800">
-              {avgCompletion}%
+              {overallCompletionPct}%
             </AppText>
           </View>
-          <ProgressBar progress={avgCompletion} height={6} color={theme.accent} />
+          <ProgressBar progress={overallCompletionPct} height={6} color={theme.accent} />
           <AppText variant="caption" tone="muted">
-            Provisional operational summary · Backend-authoritative KPIs
+            {i18n.t('home.provisionalNote')}
           </AppText>
         </View>
       ) : null}
 
-      {/* Performer / Operational Focus Tiles (D5 — non-ranking provisional preview) */}
-      {employees.length > 0 ? (
+      {/* Performer Categories (D5 — typed provisional development fixtures only) */}
+      {performerCategories.length > 0 ? (
         <View style={styles.focusTileRow}>
-          {employees.slice(0, 3).map((emp) => (
+          {performerCategories.slice(0, 3).map((perf) => (
             <Pressable
-              key={emp.id}
+              key={perf.id}
               style={({ pressed }) => [
                 styles.focusTile,
                 elevation.card,
@@ -96,18 +88,18 @@ export const OperationalOverviewSection: React.FC<OperationalOverviewSectionProp
                   opacity: pressed ? 0.8 : 1,
                 },
               ]}
-              onPress={() => onSelectEmployee?.(emp.id)}
+              onPress={() => onSelectEmployee?.(perf.employeeId)}
               accessibilityRole="button"
-              accessibilityLabel={`${emp.name}, ${emp.designation}`}
+              accessibilityLabel={`${perf.categoryLabel}: ${perf.employeeName}, ${perf.designation}`}
             >
+              <AppText variant="caption" color={theme.accent} weight="700" numberOfLines={1}>
+                {perf.categoryLabel}
+              </AppText>
               <AppText variant="captionMedium" weight="700" numberOfLines={1}>
-                {emp.name}
+                {perf.employeeName}
               </AppText>
               <AppText variant="caption" tone="muted" numberOfLines={1}>
-                {emp.designation}
-              </AppText>
-              <AppText variant="captionMedium" color={theme.accent} weight="700">
-                {emp.divisionName || 'Operations'}
+                {perf.divisionName || perf.designation}
               </AppText>
             </Pressable>
           ))}
@@ -140,24 +132,17 @@ export const OperationalOverviewSection: React.FC<OperationalOverviewSectionProp
                     style={[
                       styles.pill,
                       {
-                        backgroundColor:
-                          project.completionPercentage >= 70
-                            ? theme.successLight
-                            : theme.warningLight,
+                        backgroundColor: theme.accentLight,
                         borderRadius: radius.full,
                       },
                     ]}
                   >
                     <AppText
                       variant="captionMedium"
-                      color={
-                        project.completionPercentage >= 70
-                          ? theme.success
-                          : theme.warning
-                      }
+                      color={theme.accentDark}
                       weight="700"
                     >
-                      {project.completionPercentage >= 70 ? 'On track' : 'Watch'}
+                      {project.divisionName}
                     </AppText>
                   </View>
                   <AppText variant="captionMedium" color={theme.accent} weight="700">
@@ -173,9 +158,7 @@ export const OperationalOverviewSection: React.FC<OperationalOverviewSectionProp
                 <ProgressBar
                   progress={project.completionPercentage}
                   height={4}
-                  color={
-                    project.completionPercentage >= 70 ? theme.success : theme.warning
-                  }
+                  color={theme.accent}
                 />
               </Pressable>
             )}

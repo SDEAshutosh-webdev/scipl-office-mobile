@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { DailySummary } from '@/contracts/models';
+import { i18n } from '@/i18n';
 
 export interface DailySummaryRowProps {
   summary: DailySummary;
@@ -14,9 +15,25 @@ export const DailySummaryRow: React.FC<DailySummaryRowProps> = ({
   onActionPress,
 }) => {
   const { theme, radius } = useAppTheme();
+  const [expanded, setExpanded] = useState(false);
 
   return (
-    <View style={styles.container}>
+    <View style={styles.wrapper}>
+      <Pressable
+        onPress={() => setExpanded((prev) => !prev)}
+        style={styles.pulseHeader}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={`${i18n.t('home.dailyPulse')}, ${expanded ? 'collapse' : 'expand'}`}
+      >
+        <AppText variant="captionMedium" tone="muted" weight="700">
+          {i18n.t('home.dailyPulse')}
+        </AppText>
+        <AppText variant="caption" color={theme.accent} weight="600">
+          {expanded ? '▲' : '▼'}
+        </AppText>
+      </Pressable>
+      <View style={styles.container}>
       <View
         style={[
           styles.card,
@@ -86,14 +103,45 @@ export const DailySummaryRow: React.FC<DailySummaryRowProps> = ({
         </AppText>
       </Pressable>
     </View>
+      {expanded ? (
+        <View
+          style={[
+            styles.expandedPulse,
+            {
+              backgroundColor: theme.surfaceSubtle,
+              borderColor: theme.border,
+              borderRadius: radius.md,
+            },
+          ]}
+        >
+          <AppText variant="caption" tone="muted">
+            {`${summary.assignedToday} assigned today · ${summary.dueToday} due today · ${summary.myActions} pending your review`}
+          </AppText>
+        </View>
+      ) : null}
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  wrapper: {
+    marginTop: 10,
+    gap: 6,
+  },
+  pulseHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+  },
   container: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 10,
+  },
+  expandedPulse: {
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
   card: {
     flex: 1,

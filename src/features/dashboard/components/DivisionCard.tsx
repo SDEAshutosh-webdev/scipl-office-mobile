@@ -31,9 +31,9 @@ export const DivisionCard: React.FC<DivisionCardProps> = ({
   const completion = division.taskKpis.completionPercentage;
   const attentionCount = division.taskKpis.hold + division.taskKpis.reopened;
   const statusTone =
-    attentionCount > 0 || completion < 60
-      ? { label: attentionCount > 0 ? `${attentionCount} attention` : 'Watch', bg: theme.warningLight, fg: theme.warning }
-      : { label: 'On track', bg: theme.successLight, fg: theme.success };
+    attentionCount > 0
+      ? { label: `${attentionCount} attention`, bg: theme.warningLight, fg: theme.warning }
+      : { label: `${completion}%`, bg: theme.accentLight, fg: theme.accentDark };
   const bannerBg = isDark
     ? theme.surfaceElevated
     : SOFT_DIVISION_TINTS[tintIndex % SOFT_DIVISION_TINTS.length];
@@ -95,7 +95,7 @@ export const DivisionCard: React.FC<DivisionCardProps> = ({
           <ProgressBar
             progress={completion}
             height={5}
-            color={attentionCount > 0 ? theme.warning : theme.success}
+            color={attentionCount > 0 ? theme.warning : theme.accent}
           />
         </View>
       </View>

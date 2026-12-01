@@ -27,8 +27,8 @@
    - `restoreSession()` in mock mode now validates the stored token via `GET /me` and fails closed on expiry or identity mismatch.
 
 ### Checkpoint B — Claude Reference Analysis
-- Inspected `docs/references/phase-06/extracted/claude-design/Main.dc.html` (`Home — iPhone 16 Pro iPhone 17 (402×874)-html (1).zip`, primary reference) and `UNIFIED-WORKSPACE-ARCHITECTURE-REVIEW.zip`.
-- **Missing Reference Reported:** `Director Performance App.html` was not present in `docs/references/phase-06/` or elsewhere in the repository.
+- Inspected `docs/references/phase-06/latest-design-team/` (`Director Performance App-project.zip`, `Director Performance App (1).html`, and `Director Performance App · design description.md`), including extracted artboards `Main.dc.html`, `Standard.dc.html`, `Compare.dc.html`, and `Employee.dc.html`, plus `docs/references/phase-06/architecture/UNIFIED-WORKSPACE-ARCHITECTURE-REVIEW.zip`.
+- The earlier incomplete package is archived under `docs/references/phase-06/previous-design/` and marked `SUPERSEDED.md`.
 
 ### Checkpoint C — Shared Native Design System
 - Extended `src/design-system/tokens/colors.ts` (`claudePalette`, `accent`, `accentDark`, `accentLight`, `accentBorder`, `navy`, `onNavy`, `badgeSuccess`, `surfaceMuted`, `surfaceSubtle`) while preserving V51 token compatibility.

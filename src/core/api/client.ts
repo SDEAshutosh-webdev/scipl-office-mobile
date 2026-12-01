@@ -1,7 +1,7 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 import { appConfig } from '../config';
 import { AppError } from '../errors/AppError';
-import { mockTransport } from './mockTransport';
+import { mockTransport, MockAuthContext } from './mockTransport';
 import { derivePeriodPresetFromRange } from './periodParams';
 import { ProblemDetails } from '@/contracts/models';
 
@@ -11,6 +11,7 @@ class ApiClient {
   private workspaceId: string = '1';
   private organisationId: string | null = null;
   private activeUserId: string | undefined = undefined;
+  private authContext: MockAuthContext | null = null;
   private workspaceAbortControllers: Map<string, Set<AbortController>> = new Map();
   private unauthorizedHandler: (() => Promise<string | null>) | null = null;
   private mockIssuedTokens: Map<string, { accountId: string; expiresAtMs: number }> = new Map();
@@ -46,6 +47,10 @@ class ApiClient {
 
   public setOrganisation(organisationId: string | null) {
     this.organisationId = organisationId;
+  }
+
+  public setAuthContext(authContext: MockAuthContext | null) {
+    this.authContext = authContext;
   }
 
   public setWorkspace(workspaceId: string) {
@@ -253,7 +258,11 @@ class ApiClient {
       const period =
         config?.params?.period ||
         derivePeriodPresetFromRange(config?.params?.from, config?.params?.to);
-      return mockTransport.getDashboardHome(period, config?.params?.divisionId) as unknown as T;
+      return mockTransport.getDashboardHome(
+        period,
+        config?.params?.divisionId,
+        this.authContext
+      ) as unknown as T;
     }
 
     if (url === '/tasks') {

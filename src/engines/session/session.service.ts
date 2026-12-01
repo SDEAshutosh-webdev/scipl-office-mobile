@@ -110,6 +110,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
     apiClient.setToken(null);
     apiClient.setOrganisation(null);
     apiClient.setActiveUserId(undefined);
+    apiClient.setAuthContext(null);
     apiClient.cancelWorkspaceRequests();
     realtimeService.disconnect();
     attachmentService.clear();
@@ -233,6 +234,13 @@ export const useSessionStore = create<SessionState>((set, get) => {
       apiClient.setToken(credentials.accessToken);
       apiClient.setActiveUserId(profile.accountId);
       apiClient.setOrganisation(profile.organisationId);
+      apiClient.setAuthContext({
+        userId: profile.accountId,
+        employeeId: profile.employeeId,
+        organisationId: profile.organisationId,
+        roleAssignments: profile.roleAssignments,
+        memberships: profile.memberships,
+      });
 
       const sessionUser: UserSession = {
         userId: profile.employeeId,
@@ -336,6 +344,13 @@ export const useSessionStore = create<SessionState>((set, get) => {
               apiClient.setToken(accessToken);
               apiClient.setActiveUserId(data.accountId);
               apiClient.setOrganisation(data.organisationId);
+              apiClient.setAuthContext({
+                userId: data.accountId,
+                employeeId: data.employeeId,
+                organisationId: data.organisationId,
+                roleAssignments: data.roleAssignments ?? [],
+                memberships: data.memberships ?? null,
+              });
 
               // Validate mock token (including expiry after cold-start registry loss) via /me
               let serverProfile: UnifiedUserProfile;
@@ -432,6 +447,13 @@ export const useSessionStore = create<SessionState>((set, get) => {
 
               apiClient.setActiveUserId(profile.accountId);
               apiClient.setOrganisation(profile.organisationId);
+              apiClient.setAuthContext({
+                userId: profile.accountId,
+                employeeId: profile.employeeId,
+                organisationId: profile.organisationId,
+                roleAssignments: profile.roleAssignments,
+                memberships: profile.memberships,
+              });
 
               set({
                 isAuthenticated: true,
@@ -722,6 +744,15 @@ export const useSessionStore = create<SessionState>((set, get) => {
       );
 
       const hadRevocation = capabilityRevoked || roleRevoked || membershipRevoked;
+
+      apiClient.setOrganisation(validated.organisationId);
+      apiClient.setAuthContext({
+        userId: validated.accountId,
+        employeeId: validated.employeeId,
+        organisationId: validated.organisationId,
+        roleAssignments: validated.roleAssignments,
+        memberships: validated.memberships,
+      });
 
       set((s) => ({
         organisationId: validated.organisationId,

@@ -6,14 +6,23 @@ import { devMockAIInsightsProvider } from '../providers/aiInsights.provider';
 
 export const useDashboardHomeQuery = (
   period: 'today' | 'week' | 'month' | 'custom' = 'today',
-  divisionId?: string | null
+  divisionId?: string | null,
+  enabled = true
 ) => {
   const organisationId = useSessionStore((s) => s.organisationId);
-  const userId = useSessionStore((s) => s.user?.userId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || s.user?.userId);
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
 
   return useQuery({
-    queryKey: [...queryKeys.home(organisationId, period, userId), divisionId ?? 'all'],
+    queryKey: queryKeys.home(
+      organisationId,
+      period,
+      accountId,
+      permissionGeneration,
+      divisionId
+    ),
     queryFn: () => dashboardRepository.getHomeDashboard(period, undefined, divisionId),
+    enabled: enabled && Boolean(organisationId && accountId),
   });
 };
 
@@ -23,15 +32,24 @@ export const useDashboardInsightsQuery = (
   enabled = true
 ) => {
   const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || s.user?.userId);
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
 
   return useQuery({
-    queryKey: ['dashboard', 'insights', organisationId, period, divisionId ?? 'all'],
+    queryKey: [
+      'dashboard',
+      'insights',
+      organisationId,
+      accountId || 'anon',
+      `perm:${permissionGeneration}`,
+      { period, divisionId: divisionId ?? 'all' },
+    ],
     queryFn: () =>
       devMockAIInsightsProvider.getInsights({
         organisationId,
         period,
         divisionId,
       }),
-    enabled: enabled && Boolean(organisationId),
+    enabled: enabled && Boolean(organisationId && accountId),
   });
 };

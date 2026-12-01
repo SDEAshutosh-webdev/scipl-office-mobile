@@ -34,7 +34,24 @@
     "simulatedBadge": "Development Mock Data · Simulated Insights",
     "offlineBanner": "Offline mode — showing cached workspace data",
     "restrictedScope": "Scoped to your assigned role permissions",
-    "keyPersonnel": "Key Personnel"
+    "keyPersonnel": "Key Personnel",
+    "maharashtraOverview": "Maharashtra · Operational Overview",
+    "provisionalNote": "Provisional operational summary · Backend-authoritative KPIs",
+    "siteDepartment": "Site Department",
+    "dailyPulse": "Daily Pulse",
+    "openDirectory": "Search all employees",
+    "performersTitle": "Performer Categories (Provisional)"
+  },
+  "nav": {
+    "home": "Home",
+    "compare": "Compare",
+    "trends": "Trends",
+    "alerts": "Alerts",
+    "tasks": "Tasks",
+    "people": "People",
+    "attendance": "Attendance",
+    "profile": "Profile",
+    "moduleUnavailable": "This executive analytics view is not enabled in the current build."
   },
   "kpi": {
     "total": "Total",

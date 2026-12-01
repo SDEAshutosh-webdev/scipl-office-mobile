@@ -1,4 +1,5 @@
 import { NavigatorScreenParams } from '@react-navigation/native';
+import { TaskStatus } from '@/contracts/models';
 
 export type RootStackParamList = {
   Auth: NavigatorScreenParams<AuthStackParamList>;
@@ -28,7 +29,12 @@ export type HomeStackParamList = {
 };
 
 export type TasksStackParamList = {
-  TaskList: { initialTab?: 'all' | 'assignedByMe' | 'assignedToMe' };
+  TaskList: {
+    initialTab?: 'all' | 'assignedByMe' | 'assignedToMe';
+    statusFilter?: TaskStatus | 'open' | 'all';
+    divisionId?: string | null;
+    period?: string;
+  };
   TaskDetail: { taskId: string };
   AssignTask: { recipientId?: string; divisionId?: string };
   BulkAssign: undefined;
@@ -43,7 +49,11 @@ export type PeopleStackParamList = {
 };
 
 export type AttendanceStackParamList = {
-  Attendance: { period?: string; divisionId?: string };
+  Attendance: {
+    period?: string;
+    divisionId?: string | null;
+    statusFilter?: 'Present' | 'Late' | 'Absent' | 'Leave' | 'Off';
+  };
 };
 
 export type ProfileStackParamList = {
@@ -56,6 +66,9 @@ export type ProfileStackParamList = {
 
 export type MainTabParamList = {
   HomeTab: NavigatorScreenParams<HomeStackParamList>;
+  CompareTab?: undefined;
+  TrendsTab?: undefined;
+  AlertsTab?: undefined;
   TasksTab: NavigatorScreenParams<TasksStackParamList>;
   PeopleTab?: NavigatorScreenParams<PeopleStackParamList>;
   AttendanceTab: NavigatorScreenParams<AttendanceStackParamList>;
