@@ -1,0 +1,1 @@
+SCIPL Office V58 - offline demonstration PWA. Serve over HTTPS or localhost. Use registered demo accounts (see login screen), OTP 123456. No SMS or live backend. For shared multi-user demo use the separate local API ZIP. Do not deploy real employee data into this prototype.
