@@ -6,8 +6,8 @@
 - **Objective:** Close Sprint 2 TL defects #1–#4, enforce fail-closed mock auth (`requireAuthContext`), actor provenance, recipient validation, authorisation before idempotency replay, independent per-collection dashboard permissions, unified workspace verification (remove dead `WorkspaceSelect`/`onSwitchWorkspace`), capability-driven `AdaptiveDockBar` pill, `GET /tasks/summary` timezone/scope guards, `npm audit` remediation (`0 critical, 1 high, 3 moderate`), and canonical 25-action workflow specification + `PDR-09` (`assignmentBatchId` proposal).
 - **Checkpoint Gate:** `tsc`, `eslint`, **44/44 Jest suites (279/279 tests)** PASS, Metro + Android Debug/Release PASS.
 
-## Sprint 3B — Configurable Versioned Workflow Engine & Task Lifecycle (Pending PDR-01..09)
-- **Objective:** Implement the 6 V58 workflow templates (`general`, `office`, `it`, `qa`, `survey`, `support`) and 25 canonical actions via one data-driven, versioned workflow engine.
+## Sprint 3B — Configurable Versioned Workflow Engine & Task Lifecycle (Foundation Complete — Pending PDR-01..09)
+- **Objective:** Implement the 6 V58 workflow templates (`general`, `office`, `it`, `qa`, `survey`, `support`) and 25 canonical actions via one data-driven, versioned workflow engine (`src/features/tasks/workflow/`), legacy mapper (`legacyTaskMapper.ts`), `StageTracker`/`WorkflowSummaryPanel`, and `WORKFLOW-FOUNDATION-CONTRACT.md`.
 - **Reuse:** `AssignTaskScreen`, `TaskDetailScreen`, `TaskActionBar`, `TaskSummaryCard`, `ConfirmationDialog`, `BottomSheet`, `attachmentService`, `offlineService`.
 
 ## Sprint 3B-Visual — V58 Home & Task Visual-Alignment Checkpoint (After Workflow Foundation)

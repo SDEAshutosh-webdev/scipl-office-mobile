@@ -130,6 +130,7 @@ export interface TaskItem {
   rowVersion: string;
   isQueued?: boolean;
   recurrenceLabel?: string;
+  assignmentBatchId?: string | null;
 }
 
 export interface TaskCreateRequest {
@@ -139,6 +140,7 @@ export interface TaskCreateRequest {
   dueAtUtc: string;
   estimatedDurationMinutes?: number;
   attachmentIds?: string[];
+  assignmentBatchId?: string | null;
   recipient: {
     employeeId: string;
     divisionId?: string;

@@ -820,6 +820,7 @@ class MockTransportService {
       attachmentsCount: req.attachmentIds?.length || 0,
       commentsCount: 0,
       rowVersion: `RV_${Date.now()}`,
+      assignmentBatchId: req.assignmentBatchId ?? null,
     };
     newTask.allowedActions = this.deriveAllowedActions(newTask, ctx);
 
@@ -861,6 +862,7 @@ class MockTransportService {
     for (const rec of req.recipients) {
       this.validateRecipientForAssignment(rec, ctx, bulkCaps);
     }
+    const assignmentBatchId = `batch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     return req.recipients.map((rec) =>
       this.createTaskWithCapabilities(
         {
@@ -870,6 +872,7 @@ class MockTransportService {
           dueAtUtc: req.dueAtUtc,
           estimatedDurationMinutes: req.estimatedDurationMinutes,
           attachmentIds: req.attachmentIds,
+          assignmentBatchId,
           recipient: rec,
         },
         ctx,
