@@ -271,8 +271,8 @@ class OfflineService {
     // Commit SQLite transaction BEFORE mutating in-memory file references, serialized with deletion
     await attachmentService.withFileLifecycleLock(async () => {
       for (const uri of record.attachmentUris) {
-        if (attachmentService.isFileDeletedOrPendingDeletion(uri)) {
-          throw new Error(`Cannot persist draft reference to deleted attachment: ${uri}`);
+        if (!(await attachmentService.verifyAttachmentExists(uri))) {
+          throw new Error(`Cannot persist draft reference to deleted attachment (missing): ${uri}`);
         }
       }
       await offlineDbAdapter.executeTransaction(statements);
@@ -411,8 +411,8 @@ class OfflineService {
     const ownerRef = `outbox:${item.id}`;
     await attachmentService.withFileLifecycleLock(async () => {
       for (const uri of item.attachmentUris) {
-        if (attachmentService.isFileDeletedOrPendingDeletion(uri)) {
-          throw new Error(`Cannot persist outbox reference to deleted attachment: ${uri}`);
+        if (!(await attachmentService.verifyAttachmentExists(uri))) {
+          throw new Error(`Cannot persist outbox reference to deleted attachment (missing): ${uri}`);
         }
       }
       await offlineDbAdapter.executeTransaction([

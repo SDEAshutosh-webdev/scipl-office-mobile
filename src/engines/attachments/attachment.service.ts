@@ -210,6 +210,22 @@ class AttachmentService {
     return this.deletedUris.has(uri) || this.pendingFailedDeletions.has(uri);
   }
 
+  /**
+   * Verifies attachment existence across both in-memory deletion tracking and
+   * native filesystem checks (surviving process restarts).
+   */
+  public async verifyAttachmentExists(uri: string): Promise<boolean> {
+    if (this.isFileDeletedOrPendingDeletion(uri)) {
+      return false;
+    }
+    const nativeExists = await attachmentAdapter.privateFileExists(uri);
+    if (nativeExists === false) {
+      this.deletedUris.add(uri);
+      return false;
+    }
+    return true;
+  }
+
   private async retryPendingDeletions(): Promise<void> {
     if (this.pendingFailedDeletions.size === 0) return;
     const targets = Array.from(this.pendingFailedDeletions);

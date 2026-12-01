@@ -25,6 +25,7 @@ interface NativeAttachmentBridge {
     ownerScope: string
   ) => Promise<NativeAttachmentPickResult>;
   deletePrivateFile?: (uriString: string) => Promise<boolean>;
+  privateFileExists?: (uriString: string) => Promise<boolean>;
   cleanupAbandonedFiles?: (protectedUris: string[]) => Promise<boolean>;
 }
 
@@ -86,6 +87,14 @@ export class NativeAttachmentAdapter {
     if (ok === false) {
       throw new Error('Native attachment deletion returned false.');
     }
+  }
+
+  public async privateFileExists(uriString: string): Promise<boolean | null> {
+    const native = this.getNative();
+    if (!native || typeof native.privateFileExists !== 'function') {
+      return null;
+    }
+    return Boolean(await native.privateFileExists(uriString));
   }
 
   public async cleanupAbandonedFiles(protectedUris: string[]): Promise<void> {
