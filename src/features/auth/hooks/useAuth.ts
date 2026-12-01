@@ -9,10 +9,7 @@ export const useRequestOtpMutation = () => {
 
 export const useVerifyOtpMutation = () => {
   return useMutation({
-    mutationFn: async ({ phone, otp }: { phone: string; otp: string }) => {
-      const tokenResponse = await authRepository.verifyOtp(phone, otp);
-      const workspaces = await authRepository.getWorkspaces();
-      return { tokenResponse, workspaces };
-    },
+    mutationFn: ({ phone, otp }: { phone: string; otp: string }) =>
+      authRepository.verifyOtp(phone, otp),
   });
 };

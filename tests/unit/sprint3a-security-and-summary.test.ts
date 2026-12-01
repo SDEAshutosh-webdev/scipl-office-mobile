@@ -3,12 +3,14 @@ import { apiClient } from '@/core/api/client';
 import { appConfig } from '@/core/config';
 import { queryKeys } from '@/core/query/keys';
 import { taskRepository } from '@/features/tasks/repositories/task.repository';
+import { MD_TEST_AUTH_CONTEXT } from '../fixtures/mockAuthContext';
 
 describe('Sprint 3A Gate G — Scoped Access, Summary Contract & Isolation', () => {
   const originalUseMock = appConfig.useMockApi;
 
   beforeEach(() => {
     appConfig.useMockApi = true;
+    apiClient.setAuthContext(MD_TEST_AUTH_CONTEXT);
   });
 
   afterEach(() => {
@@ -20,7 +22,7 @@ describe('Sprint 3A Gate G — Scoped Access, Summary Contract & Isolation', () 
     const wrongOrgCtx: MockAuthContext = {
       userId: 'acc_other',
       employeeId: 'emp_999',
-      organisationId: null,
+      organisationId: 'org_other',
       roleAssignments: [
         {
           roleId: 'r1',
@@ -44,7 +46,7 @@ describe('Sprint 3A Gate G — Scoped Access, Summary Contract & Isolation', () 
     const multiRoleCtx: MockAuthContext = {
       userId: 'acc_multi',
       employeeId: 'emp_101',
-      organisationId: 'org_scipl',
+      organisationId: 'org-scipl',
       roleAssignments: [
         {
           roleId: 'r_tasks_div1',
@@ -61,7 +63,7 @@ describe('Sprint 3A Gate G — Scoped Access, Summary Contract & Isolation', () 
           capabilities: ['employees.view'],
         },
       ],
-      memberships: { organisationId: 'org_scipl', divisionIds: ['1', '2'], teamIds: [], projectIds: [] },
+      memberships: { organisationId: 'org-scipl', divisionIds: ['1', '2'], teamIds: [], projectIds: [] },
     };
 
     const tasks = mockTransport.listTasks({}, multiRoleCtx);
@@ -77,7 +79,7 @@ describe('Sprint 3A Gate G — Scoped Access, Summary Contract & Isolation', () 
     const noTaskCapCtx: MockAuthContext = {
       userId: 'acc_emp',
       employeeId: 'emp_101',
-      organisationId: 'org_scipl',
+      organisationId: 'org-scipl',
       roleAssignments: [
         {
           roleId: 'r_basic',
@@ -87,7 +89,7 @@ describe('Sprint 3A Gate G — Scoped Access, Summary Contract & Isolation', () 
           capabilities: ['dashboard.view'],
         },
       ],
-      memberships: { organisationId: 'org_scipl', divisionIds: ['1'], teamIds: [], projectIds: [] },
+      memberships: { organisationId: 'org-scipl', divisionIds: ['1'], teamIds: [], projectIds: [] },
     };
 
     expect(mockTransport.listTasks({}, noTaskCapCtx)).toEqual([]);
@@ -116,7 +118,7 @@ describe('Sprint 3A Gate G — Scoped Access, Summary Contract & Isolation', () 
     const memberOnlyCtx: MockAuthContext = {
       userId: 'acc_mem',
       employeeId: 'emp_101',
-      organisationId: 'org_scipl',
+      organisationId: 'org-scipl',
       roleAssignments: [
         {
           roleId: 'r_div_only',
@@ -126,7 +128,7 @@ describe('Sprint 3A Gate G — Scoped Access, Summary Contract & Isolation', () 
           capabilities: ['dashboard.view', 'divisions.view'],
         },
       ],
-      memberships: { organisationId: 'org_scipl', divisionIds: ['1'], teamIds: [], projectIds: [] },
+      memberships: { organisationId: 'org-scipl', divisionIds: ['1'], teamIds: [], projectIds: [] },
     };
 
     expect(mockTransport.listEmployees({}, memberOnlyCtx)).toEqual([]);
@@ -140,7 +142,7 @@ describe('Sprint 3A Gate G — Scoped Access, Summary Contract & Isolation', () 
     const scopedDiv1Ctx: MockAuthContext = {
       userId: 'acc_div1',
       employeeId: 'emp_999',
-      organisationId: 'org_scipl',
+      organisationId: 'org-scipl',
       roleAssignments: [
         {
           roleId: 'r_div1',
@@ -150,10 +152,10 @@ describe('Sprint 3A Gate G — Scoped Access, Summary Contract & Isolation', () 
           capabilities: ['tasks.view'],
         },
       ],
-      memberships: { organisationId: 'org_scipl', divisionIds: ['1'], teamIds: [], projectIds: [] },
+      memberships: { organisationId: 'org-scipl', divisionIds: ['1'], teamIds: [], projectIds: [] },
     };
 
-    const allTasks = mockTransport.listTasks();
+    const allTasks = mockTransport.listTasks({}, MD_TEST_AUTH_CONTEXT);
     const outOfScopeTask = allTasks.find((t) => t.divisionName !== 'Ward Infrastructure & Civil');
     expect(outOfScopeTask).toBeDefined();
 
@@ -166,12 +168,12 @@ describe('Sprint 3A Gate G — Scoped Access, Summary Contract & Isolation', () 
   });
 
   it('computes authoritative GET /tasks/summary across all pages with identical list filter semantics', async () => {
-    const page1 = mockTransport.paginate(mockTransport.listTasks(), undefined, 2);
+    const page1 = mockTransport.paginate(mockTransport.listTasks({}, MD_TEST_AUTH_CONTEXT), undefined, 2);
     expect(page1.items).toHaveLength(2);
     expect(page1.nextCursor).toBe('2');
 
     const summary = await taskRepository.getTaskSummary({ divisionId: '1' });
-    const filteredList = mockTransport.listTasks({ divisionId: '1' });
+    const filteredList = mockTransport.listTasks({ divisionId: '1' }, MD_TEST_AUTH_CONTEXT);
     expect(summary.total).toBe(filteredList.length);
     expect(summary.open + summary.closed).toBe(summary.total);
     expect(summary.hold).toBeLessThanOrEqual(summary.open);

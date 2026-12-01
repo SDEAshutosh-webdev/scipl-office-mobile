@@ -19,12 +19,17 @@ import { employeeRepository } from '@/features/employees/repositories/employee.r
 import { projectRepository } from '@/features/projects/repositories/project.repository';
 import { taskRepository } from '@/features/tasks/repositories/task.repository';
 import { teamRepository } from '@/features/teams/repositories/team.repository';
+import { MD_TEST_AUTH_CONTEXT } from '../fixtures/mockAuthContext';
 
 describe('Phase 2 Canonical Contracts, Pagination, Transport Switching & Isolation', () => {
   const originalApiBaseUrl = appConfig.apiBaseUrl;
 
   beforeAll(() => {
     appConfig.useMockApi = true;
+  });
+
+  beforeEach(() => {
+    apiClient.setAuthContext(MD_TEST_AUTH_CONTEXT);
   });
 
   afterEach(async () => {

@@ -555,3 +555,68 @@ export const mockPerformerCategories: PerformerCategoryItem[] = [
     isProvisional: true,
   },
 ];
+
+export const mockOrgBetaDivision: DivisionItem = {
+  id: 'beta_div_1',
+  organisationId: 'org-beta',
+  name: 'Beta Logistics Division',
+  code: 'BLD',
+  peopleCount: 40,
+  teamsCount: 2,
+  projectsCount: 3,
+  leader: { id: 'emp_beta_1', name: 'Meera Joshi', designation: 'Beta Director' },
+  taskKpis: {
+    total: 10,
+    open: 6,
+    closed: 4,
+    hold: 1,
+    reopened: 0,
+    completionPercentage: 40,
+  },
+  attendanceKpis: {
+    totalRecords: 40,
+    uniqueEmployeeCount: 40,
+    present: 35,
+    late: 2,
+    absent: 2,
+    leave: 1,
+    off: 0,
+    unknown: 0,
+    unit: 'employees',
+  },
+};
+
+export const mockOrgBetaEmployee: EmployeeItem = {
+  id: 'emp_beta_1',
+  organisationId: 'org-beta',
+  employeeCode: 'BETA-001',
+  name: 'Meera Joshi',
+  designation: 'Beta Director',
+  divisionId: 'beta_div_1',
+  divisionName: 'Beta Logistics Division',
+  teamId: 'beta_team_1',
+  teamName: 'Beta Fleet',
+  todayAttendance: 'Present',
+  openTasksCount: 3,
+  closedTasksCount: 4,
+};
+
+export const mockOrgBetaTask: TaskItem = {
+  id: 'tsk_beta_101',
+  organisationId: 'org-beta',
+  title: 'Beta Org Confidential Fleet Audit',
+  description: 'Audit beta org fleet dispatch logs',
+  status: 'Assigned',
+  priority: 'High',
+  progressPercentage: 0,
+  assignedBy: { id: 'emp_beta_1', name: 'Meera Joshi', designation: 'Beta Director' },
+  assignedTo: { id: 'emp_beta_1', name: 'Meera Joshi', designation: 'Beta Director' },
+  teamName: 'Beta Fleet',
+  divisionName: 'Beta Logistics Division',
+  dueAtUtc: new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
+  assignedAtUtc: new Date(Date.now() - 3600 * 1000).toISOString(),
+  allowedActions: ['start', 'progress'],
+  attachmentsCount: 0,
+  commentsCount: 0,
+  rowVersion: 'RV_BETA_1',
+};

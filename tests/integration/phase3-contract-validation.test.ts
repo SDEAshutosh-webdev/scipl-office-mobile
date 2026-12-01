@@ -16,6 +16,7 @@ import { notificationRepository } from '@/features/notifications/repositories/no
 import { taskRepository } from '@/features/tasks/repositories/task.repository';
 import { teamRepository } from '@/features/teams/repositories/team.repository';
 import { resolveStableIdempotencyKey, createIdempotencyKey } from '@/core/api/idempotency';
+import { MD_TEST_AUTH_CONTEXT } from '../fixtures/mockAuthContext';
 
 describe('Phase 3 API Contract Validation & Multi-Page Cursor Pagination', () => {
   const originalApiBaseUrl = appConfig.apiBaseUrl;
@@ -23,6 +24,10 @@ describe('Phase 3 API Contract Validation & Multi-Page Cursor Pagination', () =>
 
   beforeAll(() => {
     appConfig.useMockApi = true;
+  });
+
+  beforeEach(() => {
+    apiClient.setAuthContext(MD_TEST_AUTH_CONTEXT);
   });
 
   afterEach(async () => {
@@ -238,7 +243,7 @@ describe('Phase 3 API Contract Validation & Multi-Page Cursor Pagination', () =>
 
       // 3. Stale rowVersion fails with 409 Concurrency Conflict
       await expect(
-        taskRepository.executeTaskAction('tsk_101', { code: 'start' }, 'stale_version')
+        taskRepository.executeTaskAction('tsk_101', { code: 'progress', progress: 50 }, 'stale_version')
       ).rejects.toMatchObject({ status: 409 });
 
       // 4. Current rowVersion succeeds and bumps rowVersion

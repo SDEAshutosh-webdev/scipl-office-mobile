@@ -1,4 +1,5 @@
 import { activateTestSession } from '../helpers/sessionTestHelper';
+import { MD_TEST_AUTH_CONTEXT } from '../fixtures/mockAuthContext';
 import { mockTransport } from '@/core/api/mockTransport';
 import {
   useNotificationStore,
@@ -13,26 +14,26 @@ describe('Notifications System and Actionable Approvals', () => {
   });
 
   it('lists mock notifications correctly', () => {
-    const all = mockTransport.listNotifications();
+    const all = mockTransport.listNotifications({}, MD_TEST_AUTH_CONTEXT);
     expect(all.length).toBeGreaterThanOrEqual(4);
 
-    const unread = mockTransport.listNotifications({ unreadOnly: true });
+    const unread = mockTransport.listNotifications({ unreadOnly: true }, MD_TEST_AUTH_CONTEXT);
     expect(unread.every((n) => !n.isRead)).toBe(true);
 
-    const actionable = mockTransport.listNotifications({ actionableOnly: true });
+    const actionable = mockTransport.listNotifications({ actionableOnly: true }, MD_TEST_AUTH_CONTEXT);
     expect(actionable.every((n) => n.actionable)).toBe(true);
   });
 
   it('marks a notification as read and updates count', () => {
-    const unreadBefore = mockTransport.getUnreadNotificationCount();
-    const updated = mockTransport.markNotificationAsRead('notif_1');
+    const unreadBefore = mockTransport.getUnreadNotificationCount(MD_TEST_AUTH_CONTEXT);
+    const updated = mockTransport.markNotificationAsRead('notif_1', MD_TEST_AUTH_CONTEXT);
 
     expect(updated.isRead).toBe(true);
-    expect(mockTransport.getUnreadNotificationCount()).toBe(Math.max(0, unreadBefore - 1));
+    expect(mockTransport.getUnreadNotificationCount(MD_TEST_AUTH_CONTEXT)).toBe(Math.max(0, unreadBefore - 1));
   });
 
   it('executes actionable approval on task and deactivates notification action', () => {
-    const result = mockTransport.executeNotificationAction('notif_1', 'approveReview');
+    const result = mockTransport.executeNotificationAction('notif_1', 'approveReview', MD_TEST_AUTH_CONTEXT);
 
     expect(result.notification.isRead).toBe(true);
     expect(result.notification.actionable).toBe(false);
@@ -40,9 +41,9 @@ describe('Notifications System and Actionable Approvals', () => {
   });
 
   it('marks all notifications as read in batch', () => {
-    const result = mockTransport.markAllNotificationsAsRead();
+    const result = mockTransport.markAllNotificationsAsRead(MD_TEST_AUTH_CONTEXT);
     expect(result.count).toBeGreaterThanOrEqual(0);
-    expect(mockTransport.getUnreadNotificationCount()).toBe(0);
+    expect(mockTransport.getUnreadNotificationCount(MD_TEST_AUTH_CONTEXT)).toBe(0);
   });
 
   it('enforces native permission, safe deep-link parsing, capability auth, deduplication, and device registration', async () => {

@@ -110,6 +110,7 @@ export interface TaskRecipient {
 
 export interface TaskItem {
   id: string;
+  organisationId?: string;
   title: string;
   description: string;
   status: TaskStatus;
@@ -207,6 +208,7 @@ export interface TaskAttachment {
 
 export interface DivisionItem {
   id: string;
+  organisationId?: string;
   name: string;
   code: string;
   peopleCount: number;
@@ -219,6 +221,7 @@ export interface DivisionItem {
 
 export interface TeamItem {
   id: string;
+  organisationId?: string;
   name: string;
   divisionId: string;
   divisionName: string;
@@ -229,6 +232,7 @@ export interface TeamItem {
 
 export interface ProjectItem {
   id: string;
+  organisationId?: string;
   name: string;
   divisionId: string;
   divisionName: string;
@@ -239,6 +243,7 @@ export interface ProjectItem {
 
 export interface EmployeeItem {
   id: string;
+  organisationId?: string;
   employeeCode: string;
   name: string;
   designation: string;
@@ -309,6 +314,7 @@ export type NotificationType =
 
 export interface NotificationItem {
   id: string;
+  organisationId?: string;
   type: NotificationType;
   title: string;
   body: string;

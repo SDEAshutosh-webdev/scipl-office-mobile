@@ -11,7 +11,7 @@ describe('Gate A — Home Integration Defect Closure', () => {
     const authContext: MockAuthContext = {
       userId: 'acc_scoped',
       employeeId: 'emp_101',
-      organisationId: 'org_scipl',
+      organisationId: 'org-scipl',
       roleAssignments: [
         {
           roleId: 'role_div_lead',
@@ -22,7 +22,7 @@ describe('Gate A — Home Integration Defect Closure', () => {
         },
       ],
       memberships: {
-        organisationId: 'org_scipl',
+        organisationId: 'org-scipl',
         divisionIds: ['1'],
         teamIds: [],
         projectIds: [],
@@ -42,7 +42,7 @@ describe('Gate A — Home Integration Defect Closure', () => {
     const authContext: MockAuthContext = {
       userId: 'acc_scoped',
       employeeId: 'emp_101',
-      organisationId: 'org_scipl',
+      organisationId: 'org-scipl',
       roleAssignments: [
         {
           roleId: 'role_div_lead',
@@ -53,7 +53,7 @@ describe('Gate A — Home Integration Defect Closure', () => {
         },
       ],
       memberships: {
-        organisationId: 'org_scipl',
+        organisationId: 'org-scipl',
         divisionIds: ['1'],
         teamIds: [],
         projectIds: [],

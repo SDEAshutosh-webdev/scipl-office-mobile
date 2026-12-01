@@ -1,11 +1,12 @@
 import { mockTransport, MockAuthContext } from '@/core/api/mockTransport';
+import { MD_TEST_AUTH_CONTEXT } from '../fixtures/mockAuthContext';
 
 describe('Gate B — Global Scoped Employee Search & Workload', () => {
   it('searches by name, initials, and employeeCode', () => {
-    const byInitials = mockTransport.listEmployees({ query: 'mg' });
+    const byInitials = mockTransport.listEmployees({ query: 'mg' }, MD_TEST_AUTH_CONTEXT);
     expect(byInitials.some((e) => e.id === 'emp_101')).toBe(true);
 
-    const byCode = mockTransport.listEmployees({ query: 'SC-101' });
+    const byCode = mockTransport.listEmployees({ query: 'SC-101' }, MD_TEST_AUTH_CONTEXT);
     expect(byCode).toHaveLength(1);
     expect(byCode[0].name).toBe('Mahesh Gaikwad');
     expect(typeof byCode[0].openTasksCount).toBe('number');
@@ -16,7 +17,7 @@ describe('Gate B — Global Scoped Employee Search & Workload', () => {
     const scopedCtx: MockAuthContext = {
       userId: 'acc_div1',
       employeeId: 'emp_101',
-      organisationId: 'org_scipl',
+      organisationId: 'org-scipl',
       roleAssignments: [
         {
           roleId: 'role_div',
@@ -27,7 +28,7 @@ describe('Gate B — Global Scoped Employee Search & Workload', () => {
         },
       ],
       memberships: {
-        organisationId: 'org_scipl',
+        organisationId: 'org-scipl',
         divisionIds: ['1'],
         teamIds: [],
         projectIds: [],
@@ -40,7 +41,7 @@ describe('Gate B — Global Scoped Employee Search & Workload', () => {
   });
 
   it('supports cursor pagination for large employee directories', () => {
-    const all = mockTransport.listEmployees();
+    const all = mockTransport.listEmployees({}, MD_TEST_AUTH_CONTEXT);
     const page1 = mockTransport.paginate(all, undefined, 3);
     expect(page1.items).toHaveLength(3);
     expect(page1.nextCursor).toBe('3');

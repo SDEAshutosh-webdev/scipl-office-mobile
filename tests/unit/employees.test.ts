@@ -1,14 +1,18 @@
 import { appConfig } from '@/core/config';
+import { apiClient } from '@/core/api/client';
 import { employeeRepository } from '@/features/employees/repositories/employee.repository';
+import { MD_TEST_AUTH_CONTEXT } from '../fixtures/mockAuthContext';
 
 describe('Employee Repository & Directory Tests', () => {
   const originalUseMock = appConfig.useMockApi;
 
   beforeAll(() => {
     appConfig.useMockApi = true;
+    apiClient.setAuthContext(MD_TEST_AUTH_CONTEXT);
   });
 
   afterAll(() => {
+    apiClient.setAuthContext(null);
     appConfig.useMockApi = originalUseMock;
   });
 

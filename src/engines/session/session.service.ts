@@ -237,6 +237,8 @@ export const useSessionStore = create<SessionState>((set, get) => {
       apiClient.setAuthContext({
         userId: profile.accountId,
         employeeId: profile.employeeId,
+        displayName: profile.displayName,
+        designation: profile.designation,
         organisationId: profile.organisationId,
         roleAssignments: profile.roleAssignments,
         memberships: profile.memberships,
@@ -450,6 +452,8 @@ export const useSessionStore = create<SessionState>((set, get) => {
               apiClient.setAuthContext({
                 userId: profile.accountId,
                 employeeId: profile.employeeId,
+                displayName: profile.displayName,
+                designation: profile.designation,
                 organisationId: profile.organisationId,
                 roleAssignments: profile.roleAssignments,
                 memberships: profile.memberships,
@@ -749,6 +753,8 @@ export const useSessionStore = create<SessionState>((set, get) => {
       apiClient.setAuthContext({
         userId: validated.accountId,
         employeeId: validated.employeeId,
+        displayName: validated.displayName,
+        designation: validated.designation,
         organisationId: validated.organisationId,
         roleAssignments: validated.roleAssignments,
         memberships: validated.memberships,

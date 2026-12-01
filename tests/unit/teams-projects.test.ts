@@ -1,15 +1,19 @@
 import { appConfig } from '@/core/config';
+import { apiClient } from '@/core/api/client';
 import { teamRepository } from '@/features/teams/repositories/team.repository';
 import { projectRepository } from '@/features/projects/repositories/project.repository';
+import { MD_TEST_AUTH_CONTEXT } from '../fixtures/mockAuthContext';
 
 describe('Teams & Projects Repository Tests', () => {
   const originalUseMock = appConfig.useMockApi;
 
   beforeAll(() => {
     appConfig.useMockApi = true;
+    apiClient.setAuthContext(MD_TEST_AUTH_CONTEXT);
   });
 
   afterAll(() => {
+    apiClient.setAuthContext(null);
     appConfig.useMockApi = originalUseMock;
   });
 

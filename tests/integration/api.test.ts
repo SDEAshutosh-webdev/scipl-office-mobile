@@ -1,15 +1,18 @@
 import { apiClient } from '@/core/api/client';
 import { appConfig } from '@/core/config';
 import { TaskItem, TaskCreateRequest } from '@/contracts/models';
+import { MD_TEST_AUTH_CONTEXT } from '../fixtures/mockAuthContext';
 
 describe('API Client & Mock Transport Integration', () => {
   const originalUseMock = appConfig.useMockApi;
 
   beforeAll(() => {
     appConfig.useMockApi = true;
+    apiClient.setAuthContext(MD_TEST_AUTH_CONTEXT);
   });
 
   afterAll(() => {
+    apiClient.setAuthContext(null);
     appConfig.useMockApi = originalUseMock;
   });
   test('GET /dashboard/home returns complete executive summary', async () => {

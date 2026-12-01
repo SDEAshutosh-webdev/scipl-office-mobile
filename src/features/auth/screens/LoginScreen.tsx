@@ -21,7 +21,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const verifyOtpMutation = useVerifyOtpMutation();
 
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
-  const [phone, setPhone] = useState(appConfig.useMockApi ? '9822012345' : '');
+  const [phone, setPhone] = useState(appConfig.useMockApi ? '9820000001' : '');
   const [otp, setOtp] = useState(appConfig.useMockApi ? '123456' : '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,13 +51,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
     setError(null);
     setLoading(true);
     try {
-      const { tokenResponse: data } = await verifyOtpMutation.mutateAsync({
+      const data = await verifyOtpMutation.mutateAsync({
         phone,
         otp,
       });
 
       const { authRepository } = require('../repositories/auth.repository') as typeof import('../repositories/auth.repository');
-      const profile = await authRepository.fetchProfileWithToken(data.accessToken, data.user?.id);
+      const profile = await authRepository.fetchProfileWithToken(data.accessToken);
 
       await activateSession(
         {

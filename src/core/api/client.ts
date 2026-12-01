@@ -310,7 +310,7 @@ class ApiClient {
     }
 
     if (url === '/divisions') {
-      return mockTransport.listDivisions() as unknown as T;
+      return mockTransport.listDivisions(this.authContext) as unknown as T;
     }
 
     if (url.startsWith('/divisions/') && url.endsWith('/overview')) {
@@ -318,11 +318,11 @@ class ApiClient {
       const period =
         config?.params?.period ||
         derivePeriodPresetFromRange(config?.params?.from, config?.params?.to);
-      return mockTransport.getDivisionOverview(parts[2], period) as unknown as T;
+      return mockTransport.getDivisionOverview(parts[2], period, this.authContext) as unknown as T;
     }
 
     if (url === '/teams') {
-      const filtered = mockTransport.listTeams(config?.params);
+      const filtered = mockTransport.listTeams(config?.params, this.authContext);
       return mockTransport.paginate(
         filtered,
         config?.params?.cursor,
@@ -332,7 +332,7 @@ class ApiClient {
 
     if (url.startsWith('/teams/')) {
       const parts = url.split('/');
-      const team = mockTransport.getTeam(parts[2]);
+      const team = mockTransport.getTeam(parts[2], this.authContext);
       if (!team) {
         throw new AppError({ title: 'Not Found', status: 404, detail: `Team ${parts[2]} not found` });
       }
@@ -340,7 +340,7 @@ class ApiClient {
     }
 
     if (url === '/projects') {
-      const filtered = mockTransport.listProjects(config?.params);
+      const filtered = mockTransport.listProjects(config?.params, this.authContext);
       return mockTransport.paginate(
         filtered,
         config?.params?.cursor,
@@ -350,7 +350,7 @@ class ApiClient {
 
     if (url.startsWith('/projects/')) {
       const parts = url.split('/');
-      const project = mockTransport.getProject(parts[2]);
+      const project = mockTransport.getProject(parts[2], this.authContext);
       if (!project) {
         throw new AppError({ title: 'Not Found', status: 404, detail: `Project ${parts[2]} not found` });
       }
@@ -368,7 +368,7 @@ class ApiClient {
 
     if (url.startsWith('/employees/')) {
       const parts = url.split('/');
-      const emp = mockTransport.getEmployee(parts[2]);
+      const emp = mockTransport.getEmployee(parts[2], this.authContext);
       if (!emp) {
         throw new AppError({ title: 'Not Found', status: 404, detail: `Employee ${parts[2]} not found` });
       }
@@ -376,11 +376,11 @@ class ApiClient {
     }
 
     if (url === '/attendance/summary') {
-      return mockTransport.getAttendanceKpis() as unknown as T;
+      return mockTransport.getAttendanceKpis(this.authContext) as unknown as T;
     }
 
     if (url === '/attendance/records') {
-      const filtered = mockTransport.getAttendanceRecords(config?.params?.status);
+      const filtered = mockTransport.getAttendanceRecords(config?.params?.status, this.authContext);
       return mockTransport.paginate(
         filtered,
         config?.params?.cursor,
@@ -478,19 +478,19 @@ class ApiClient {
     }
 
     if (url === '/admin/audit-logs') {
-      return mockTransport.listAuditLogs() as unknown as T;
+      return mockTransport.listAuditLogs(this.authContext) as unknown as T;
     }
 
     if (url === '/admin/delegations') {
-      return mockTransport.listRoleDelegations() as unknown as T;
+      return mockTransport.listRoleDelegations(this.authContext) as unknown as T;
     }
 
     if (url === '/notifications') {
-      return mockTransport.listNotifications(config?.params) as unknown as T;
+      return mockTransport.listNotifications(config?.params, this.authContext) as unknown as T;
     }
 
     if (url === '/notifications/unread-count') {
-      return { count: mockTransport.getUnreadNotificationCount() } as unknown as T;
+      return { count: mockTransport.getUnreadNotificationCount(this.authContext) } as unknown as T;
     }
 
     throw new AppError({
@@ -578,17 +578,21 @@ class ApiClient {
     }
 
     if (url === '/notifications/read-all') {
-      return mockTransport.markAllNotificationsAsRead() as unknown as T;
+      return mockTransport.markAllNotificationsAsRead(this.authContext) as unknown as T;
     }
 
     if (url.startsWith('/notifications/') && url.endsWith('/read')) {
       const parts = url.split('/');
-      return mockTransport.markNotificationAsRead(parts[2]) as unknown as T;
+      return mockTransport.markNotificationAsRead(parts[2], this.authContext) as unknown as T;
     }
 
     if (url.startsWith('/notifications/') && url.endsWith('/action')) {
       const parts = url.split('/');
-      return mockTransport.executeNotificationAction(parts[2], data.actionCode) as unknown as T;
+      return mockTransport.executeNotificationAction(
+        parts[2],
+        data.actionCode,
+        this.authContext
+      ) as unknown as T;
     }
 
     if (url.startsWith('/tasks/') && url.endsWith('/actions')) {

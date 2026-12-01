@@ -15,11 +15,16 @@ import {
   mockWorkspaces,
   mockNotifications,
   mockPerformerCategories,
+  mockOrgBetaDivision,
+  mockOrgBetaEmployee,
+  mockOrgBetaTask,
 } from './mockFixtures';
 
 export interface MockAuthContext {
   userId?: string;
   employeeId?: string;
+  displayName?: string;
+  designation?: string;
   organisationId?: string | null;
   roleAssignments: readonly ScopedRoleAssignment[];
   memberships: OrganisationalMemberships | null;
@@ -39,6 +44,7 @@ import {
   AttendanceKpis,
   AttendanceRecord,
   NotificationItem,
+  DivisionItem,
   EmployeeItem,
   TeamItem,
   ProjectItem,
@@ -49,8 +55,30 @@ import {
 } from '@/contracts/models';
 
 class MockTransportService {
-  private tasks: TaskItem[] = [...initialMockTasks];
-  private notifications: NotificationItem[] = [...mockNotifications];
+  private divisions: DivisionItem[] = [
+    ...mockDivisions.map((d) => ({ ...d, organisationId: d.organisationId ?? 'org-scipl' })),
+    mockOrgBetaDivision,
+  ];
+  private teams: TeamItem[] = mockTeams.map((t) => ({
+    ...t,
+    organisationId: t.organisationId ?? 'org-scipl',
+  }));
+  private projects: ProjectItem[] = mockProjects.map((p) => ({
+    ...p,
+    organisationId: p.organisationId ?? 'org-scipl',
+  }));
+  private employees: EmployeeItem[] = [
+    ...mockEmployees.map((e) => ({ ...e, organisationId: e.organisationId ?? 'org-scipl' })),
+    mockOrgBetaEmployee,
+  ];
+  private tasks: TaskItem[] = [
+    ...initialMockTasks.map((t) => ({ ...t, organisationId: t.organisationId ?? 'org-scipl' })),
+    mockOrgBetaTask,
+  ];
+  private notifications: NotificationItem[] = mockNotifications.map((n) => ({
+    ...n,
+    organisationId: n.organisationId ?? 'org-scipl',
+  }));
   private comments: Record<string, TaskComment[]> = {
     tsk_101: [
       {
@@ -132,7 +160,24 @@ class MockTransportService {
     };
   }
 
-  public getAttendanceKpis(): AttendanceKpis {
+  public getAttendanceKpis(authContext?: MockAuthContext | null): AttendanceKpis {
+    const ctx = this.requireAuthContext(authContext);
+    const canViewAtt = this.canAccessAny(
+      ctx.roleAssignments,
+      ['attendance.view', 'attendance.read_scope'],
+      {
+        organisationId: ctx.organisationId ?? null,
+        activeOrganisationId: ctx.organisationId ?? null,
+        scopeType: 'organisation',
+      }
+    );
+    if (!canViewAtt) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'You do not have permission to view organisation attendance summary.',
+      });
+    }
     return {
       totalRecords: 1050,
       uniqueEmployeeCount: 1050,
@@ -146,6 +191,46 @@ class MockTransportService {
     };
   }
 
+  private requireAuthContext(authContext?: MockAuthContext | null): MockAuthContext {
+    if (
+      !authContext ||
+      !authContext.organisationId ||
+      !(authContext.employeeId || authContext.userId)
+    ) {
+      throw new AppError({
+        title: 'Unauthorized',
+        status: 401,
+        detail: 'Authenticated account and organisation context are required.',
+      });
+    }
+    return authContext;
+  }
+
+  private getActorIdentity(ctx: MockAuthContext): { id: string; name: string; designation: string } {
+    const empId = ctx.employeeId || ctx.userId || 'unknown';
+    const emp = this.employees.find((e) => e.id === empId);
+    return {
+      id: empId,
+      name: ctx.displayName || emp?.name || empId,
+      designation: ctx.designation || emp?.designation || 'Employee',
+    };
+  }
+
+  private getLocalDateKey(isoUtc: string, timeZone = 'Asia/Kolkata'): string {
+    try {
+      const dt = new Date(isoUtc);
+      if (Number.isNaN(dt.getTime())) return '';
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(dt);
+    } catch {
+      return isoUtc.split('T')[0] || '';
+    }
+  }
+
   private canAccessAny(
     assignments: readonly ScopedRoleAssignment[],
     capabilities: readonly string[],
@@ -155,14 +240,19 @@ class MockTransportService {
   }
 
   private canViewTask(task: TaskItem, authContext?: MockAuthContext | null): boolean {
-    if (!authContext) return true;
-    const orgId = authContext.organisationId ?? null;
-    const assignments = authContext.roleAssignments;
+    const ctx = this.requireAuthContext(authContext);
+    const resourceOrgId = task.organisationId ?? 'org-scipl';
+    if (resourceOrgId !== ctx.organisationId) {
+      return false;
+    }
+
+    const orgId = ctx.organisationId;
+    const assignments = ctx.roleAssignments;
     const taskCaps = ['tasks.view', 'tasks.read'];
 
     if (
       this.canAccessAny(assignments, taskCaps, {
-        organisationId: orgId,
+        organisationId: resourceOrgId,
         activeOrganisationId: orgId,
         scopeType: 'organisation',
       })
@@ -171,11 +261,13 @@ class MockTransportService {
     }
 
     if (task.divisionName) {
-      const div = mockDivisions.find((d) => d.name === task.divisionName);
+      const div = this.divisions.find(
+        (d) => d.name === task.divisionName && (d.organisationId ?? 'org-scipl') === resourceOrgId
+      );
       if (
         div &&
         this.canAccessAny(assignments, taskCaps, {
-          organisationId: orgId,
+          organisationId: resourceOrgId,
           activeOrganisationId: orgId,
           scopeType: 'division',
           scopeId: div.id,
@@ -186,11 +278,13 @@ class MockTransportService {
     }
 
     if (task.teamName) {
-      const team = mockTeams.find((tm) => tm.name === task.teamName);
+      const team = this.teams.find(
+        (tm) => tm.name === task.teamName && (tm.organisationId ?? 'org-scipl') === resourceOrgId
+      );
       if (
         team &&
         this.canAccessAny(assignments, taskCaps, {
-          organisationId: orgId,
+          organisationId: resourceOrgId,
           activeOrganisationId: orgId,
           scopeType: 'team',
           scopeId: team.id,
@@ -200,12 +294,12 @@ class MockTransportService {
       }
     }
 
-    const empId = authContext.employeeId || authContext.userId;
+    const empId = ctx.employeeId || ctx.userId;
     if (
       empId &&
       (task.assignedTo.id === empId || task.assignedBy.id === empId) &&
       this.canAccessAny(assignments, [...taskCaps, 'tasks.read.self'], {
-        organisationId: orgId,
+        organisationId: resourceOrgId,
         activeOrganisationId: orgId,
         scopeType: 'self',
         scopeId: empId,
@@ -217,6 +311,183 @@ class MockTransportService {
     return false;
   }
 
+  private canPerformTaskScopeCapability(
+    task: TaskItem,
+    capabilities: readonly string[],
+    ctx: MockAuthContext,
+    allowAssigneeSelf = false
+  ): boolean {
+    const resourceOrgId = task.organisationId ?? 'org-scipl';
+    if (resourceOrgId !== ctx.organisationId) return false;
+    const orgId = ctx.organisationId;
+    const assignments = ctx.roleAssignments;
+
+    if (
+      this.canAccessAny(assignments, capabilities, {
+        organisationId: resourceOrgId,
+        activeOrganisationId: orgId,
+        scopeType: 'organisation',
+      })
+    ) {
+      return true;
+    }
+
+    if (task.divisionName) {
+      const div = this.divisions.find(
+        (d) => d.name === task.divisionName && (d.organisationId ?? 'org-scipl') === resourceOrgId
+      );
+      if (
+        div &&
+        this.canAccessAny(assignments, capabilities, {
+          organisationId: resourceOrgId,
+          activeOrganisationId: orgId,
+          scopeType: 'division',
+          scopeId: div.id,
+        })
+      ) {
+        return true;
+      }
+    }
+
+    if (task.teamName) {
+      const tm = this.teams.find(
+        (t) => t.name === task.teamName && (t.organisationId ?? 'org-scipl') === resourceOrgId
+      );
+      if (
+        tm &&
+        this.canAccessAny(assignments, capabilities, {
+          organisationId: resourceOrgId,
+          activeOrganisationId: orgId,
+          scopeType: 'team',
+          scopeId: tm.id,
+        })
+      ) {
+        return true;
+      }
+    }
+
+    const empId = ctx.employeeId || ctx.userId;
+    if (
+      allowAssigneeSelf &&
+      empId &&
+      task.assignedTo.id === empId &&
+      this.canAccessAny(assignments, capabilities, {
+        organisationId: resourceOrgId,
+        activeOrganisationId: orgId,
+        scopeType: 'self',
+        scopeId: empId,
+      })
+    ) {
+      return true;
+    }
+
+    return false;
+  }
+
+  private isValidTransition(status: TaskItem['status'], code: TaskActionCode): boolean {
+    switch (code) {
+      case 'start':
+        return status === 'Assigned' || status === 'Reopened';
+      case 'progress':
+        return status === 'Assigned' || status === 'InProgress' || status === 'Reopened';
+      case 'block':
+        return status === 'Assigned' || status === 'InProgress' || status === 'Reopened';
+      case 'resume':
+        return status === 'Hold';
+      case 'submit':
+        return status === 'InProgress';
+      case 'approveReview':
+      case 'rejectReview':
+        return status === 'InReview';
+      case 'passQA':
+      case 'failQA':
+        return status === 'QA';
+      case 'requestChanges':
+        return status === 'InReview' || status === 'QA';
+      case 'close':
+        return status === 'InReview' || status === 'QA' || status === 'QAPassed' || status === 'InProgress';
+      case 'reopen':
+        return status === 'Closed';
+      case 'reassign':
+        return status !== 'Closed';
+      default:
+        return false;
+    }
+  }
+
+  private getRequiredActionCapabilities(code: TaskActionCode): {
+    caps: string[];
+    allowAssigneeSelf: boolean;
+  } {
+    switch (code) {
+      case 'start':
+      case 'progress':
+      case 'submit':
+        return { caps: ['tasks.progress', 'tasks.execute', 'tasks.assign'], allowAssigneeSelf: true };
+      case 'block':
+      case 'resume':
+        return { caps: ['tasks.hold', 'tasks.progress', 'tasks.approve'], allowAssigneeSelf: true };
+      case 'approveReview':
+      case 'rejectReview':
+        return { caps: ['tasks.review', 'tasks.approve'], allowAssigneeSelf: false };
+      case 'passQA':
+      case 'failQA':
+        return { caps: ['tasks.qa', 'tasks.approve'], allowAssigneeSelf: false };
+      case 'requestChanges':
+        return { caps: ['tasks.review', 'tasks.qa', 'tasks.approve'], allowAssigneeSelf: false };
+      case 'close':
+        return { caps: ['tasks.close', 'tasks.approve'], allowAssigneeSelf: false };
+      case 'reopen':
+        return { caps: ['tasks.reopen'], allowAssigneeSelf: false };
+      case 'reassign':
+        return { caps: ['tasks.reassign', 'tasks.assign'], allowAssigneeSelf: false };
+    }
+  }
+
+  private authorizeTaskAction(
+    task: TaskItem,
+    code: TaskActionCode,
+    ctx: MockAuthContext
+  ): { allowed: boolean; reason?: string } {
+    if (!this.canViewTask(task, ctx)) {
+      return { allowed: false, reason: 'Task is outside your authorised scope.' };
+    }
+    if (!this.isValidTransition(task.status, code)) {
+      return {
+        allowed: false,
+        reason: `Action '${code}' is not valid when task status is '${task.status}'.`,
+      };
+    }
+    const { caps, allowAssigneeSelf } = this.getRequiredActionCapabilities(code);
+    if (!this.canPerformTaskScopeCapability(task, caps, ctx, allowAssigneeSelf)) {
+      return {
+        allowed: false,
+        reason: `Missing required permission for action '${code}'.`,
+      };
+    }
+    return { allowed: true };
+  }
+
+  public deriveAllowedActions(task: TaskItem, authContext?: MockAuthContext | null): TaskActionCode[] {
+    if (!authContext || !authContext.organisationId) return [];
+    const allCodes: TaskActionCode[] = [
+      'start',
+      'progress',
+      'block',
+      'resume',
+      'submit',
+      'approveReview',
+      'rejectReview',
+      'passQA',
+      'failQA',
+      'close',
+      'requestChanges',
+      'reopen',
+      'reassign',
+    ];
+    return allCodes.filter((code) => this.authorizeTaskAction(task, code, authContext).allowed);
+  }
+
   // Tasks
   public listTasks(
     params?: {
@@ -224,19 +495,31 @@ class MockTransportService {
       priority?: string;
       assignedToId?: string;
       assignedById?: string;
+      employeeId?: string;
       divisionId?: string;
       divisionName?: string;
+      from?: string;
+      to?: string;
+      timeZone?: string;
       query?: string;
     },
     authContext?: MockAuthContext | null
   ): TaskItem[] {
-    let result = this.tasks.filter((t) => this.canViewTask(t, authContext));
+    const ctx = this.requireAuthContext(authContext);
+    let result = this.tasks.filter((t) => this.canViewTask(t, ctx));
 
     if (params?.divisionId) {
-      const div = mockDivisions.find((d) => d.id === params.divisionId);
-      if (div) {
-        result = result.filter((t) => t.divisionName === div.name);
+      const div = this.divisions.find(
+        (d) => d.id === params.divisionId && (d.organisationId ?? 'org-scipl') === ctx.organisationId
+      );
+      if (!div) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: 'Requested division filter is outside your authorised organisation scope.',
+        });
       }
+      result = result.filter((t) => t.divisionName === div.name);
     }
     if (params?.divisionName) {
       result = result.filter((t) => t.divisionName === params.divisionName);
@@ -253,6 +536,23 @@ class MockTransportService {
     if (params?.assignedById) {
       result = result.filter((t) => t.assignedBy.id === params.assignedById);
     }
+    if (params?.employeeId) {
+      result = result.filter(
+        (t) => t.assignedTo.id === params.employeeId || t.assignedBy.id === params.employeeId
+      );
+    }
+    if (params?.from) {
+      const fromMs = new Date(params.from).getTime();
+      if (!Number.isNaN(fromMs)) {
+        result = result.filter((t) => new Date(t.dueAtUtc).getTime() >= fromMs);
+      }
+    }
+    if (params?.to) {
+      const toMs = new Date(params.to).getTime();
+      if (!Number.isNaN(toMs)) {
+        result = result.filter((t) => new Date(t.dueAtUtc).getTime() <= toMs);
+      }
+    }
     if (params?.query) {
       const q = params.query.toLowerCase();
       result = result.filter(
@@ -264,7 +564,10 @@ class MockTransportService {
       );
     }
 
-    return result;
+    return result.map((t) => ({
+      ...t,
+      allowedActions: this.deriveAllowedActions(t, ctx),
+    }));
   }
 
   public getTaskSummary(
@@ -273,8 +576,12 @@ class MockTransportService {
       priority?: string;
       assignedToId?: string;
       assignedById?: string;
+      employeeId?: string;
       divisionId?: string;
       divisionName?: string;
+      from?: string;
+      to?: string;
+      timeZone?: string;
       query?: string;
     },
     authContext?: MockAuthContext | null
@@ -286,8 +593,9 @@ class MockTransportService {
     const hold = authorized.filter((t) => t.status === 'Hold').length;
     const reopened = authorized.filter((t) => t.status === 'Reopened').length;
 
+    const tz = params?.timeZone || 'Asia/Kolkata';
     const nowMs = Date.now();
-    const todayStr = new Date(nowMs).toISOString().split('T')[0];
+    const todayStr = this.getLocalDateKey(new Date(nowMs).toISOString(), tz);
     let dueToday = 0;
     let overdue = 0;
     for (const t of authorized) {
@@ -296,7 +604,7 @@ class MockTransportService {
       if (!Number.isNaN(dueMs)) {
         if (dueMs < nowMs) {
           overdue++;
-        } else if (new Date(dueMs).toISOString().split('T')[0] === todayStr) {
+        } else if (this.getLocalDateKey(t.dueAtUtc, tz) === todayStr) {
           dueToday++;
         }
       }
@@ -316,45 +624,96 @@ class MockTransportService {
   }
 
   public getTask(id: string, authContext?: MockAuthContext | null): TaskItem | undefined {
+    const ctx = this.requireAuthContext(authContext);
     const task = this.tasks.find((t) => t.id === id);
     if (!task) return undefined;
-    if (authContext && !this.canViewTask(task, authContext)) {
+    if (!this.canViewTask(task, ctx)) {
       throw new AppError({
         title: 'Forbidden',
         status: 403,
         detail: 'Access to this task is outside your authorised scope.',
       });
     }
-    return task;
+    return {
+      ...task,
+      allowedActions: this.deriveAllowedActions(task, ctx),
+    };
   }
 
-  public createTask(req: TaskCreateRequest, authContext?: MockAuthContext | null): TaskItem {
-    if (
-      authContext &&
-      !hasAnyCapability(authContext.roleAssignments, 'tasks.assign', authContext.organisationId)
-    ) {
+  private validateRecipientForAssignment(
+    recipient: { employeeId: string; divisionId?: string; teamId?: string; projectId?: string },
+    ctx: MockAuthContext,
+    capabilities: readonly string[] = ['tasks.assign']
+  ): EmployeeItem {
+    const employee = this.employees.find((e) => e.id === recipient.employeeId);
+    if (!employee) {
+      throw new AppError({
+        title: 'Invalid Recipient',
+        status: 400,
+        detail: `Unknown employee ID: ${recipient.employeeId}`,
+      });
+    }
+    const resourceOrgId = employee.organisationId ?? 'org-scipl';
+    if (resourceOrgId !== ctx.organisationId) {
       throw new AppError({
         title: 'Forbidden',
         status: 403,
-        detail: 'You do not have permission to assign tasks.',
+        detail: 'Cannot assign tasks to an employee in another organisation.',
       });
     }
-    const employee =
-      mockEmployees.find((e) => e.id === req.recipient.employeeId) ||
-      mockEmployees[0];
+    const orgId = ctx.organisationId;
+    const isPermitted =
+      this.canAccessAny(ctx.roleAssignments, capabilities, {
+        organisationId: resourceOrgId,
+        activeOrganisationId: orgId,
+        scopeType: 'organisation',
+      }) ||
+      this.canAccessAny(ctx.roleAssignments, capabilities, {
+        organisationId: resourceOrgId,
+        activeOrganisationId: orgId,
+        scopeType: 'division',
+        scopeId: employee.divisionId,
+      }) ||
+      (employee.teamId
+        ? this.canAccessAny(ctx.roleAssignments, capabilities, {
+            organisationId: resourceOrgId,
+            activeOrganisationId: orgId,
+            scopeType: 'team',
+            scopeId: employee.teamId,
+          })
+        : false) ||
+      (employee.id === (ctx.employeeId || ctx.userId) &&
+        this.canAccessAny(ctx.roleAssignments, capabilities, {
+          organisationId: resourceOrgId,
+          activeOrganisationId: orgId,
+          scopeType: 'self',
+          scopeId: employee.id,
+        }));
+
+    if (!isPermitted) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `You do not have permission to assign tasks to ${employee.name}.`,
+      });
+    }
+    return employee;
+  }
+
+  public createTask(req: TaskCreateRequest, authContext?: MockAuthContext | null): TaskItem {
+    const ctx = this.requireAuthContext(authContext);
+    const employee = this.validateRecipientForAssignment(req.recipient, ctx, ['tasks.assign']);
+    const actor = this.getActorIdentity(ctx);
 
     const newTask: TaskItem = {
-      id: `tsk_${Date.now()}`,
+      id: `tsk_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      organisationId: ctx.organisationId!,
       title: req.title,
       description: req.description,
       status: 'Assigned',
       priority: req.priority,
       progressPercentage: 0,
-      assignedBy: {
-        id: 'emp_1',
-        name: 'Ashok Rao',
-        designation: 'Managing Director',
-      },
+      assignedBy: actor,
       assignedTo: {
         id: employee.id,
         name: employee.name,
@@ -365,11 +724,12 @@ class MockTransportService {
       dueAtUtc: req.dueAtUtc,
       assignedAtUtc: new Date().toISOString(),
       estimatedDurationMinutes: req.estimatedDurationMinutes || 60,
-      allowedActions: ['start', 'reassign'],
+      allowedActions: [],
       attachmentsCount: req.attachmentIds?.length || 0,
       commentsCount: 0,
       rowVersion: `RV_${Date.now()}`,
     };
+    newTask.allowedActions = this.deriveAllowedActions(newTask, ctx);
 
     this.tasks.unshift(newTask);
 
@@ -379,7 +739,7 @@ class MockTransportService {
         id: `tl_${Date.now()}`,
         taskId: newTask.id,
         action: 'Assigned',
-        actor: newTask.assignedBy,
+        actor,
         timestampUtc: newTask.assignedAtUtc,
         details: `Assigned to ${newTask.assignedTo.name}`,
       },
@@ -392,17 +752,22 @@ class MockTransportService {
     req: TaskBulkCreateRequest,
     authContext?: MockAuthContext | null
   ): TaskItem[] {
+    const ctx = this.requireAuthContext(authContext);
+    const bulkCaps = ['tasks.assign.bulk', 'tasks.assign_bulk', 'tasks.assign'];
     if (
-      authContext &&
-      !hasAnyCapability(authContext.roleAssignments, 'tasks.assign.bulk', authContext.organisationId) &&
-      !hasAnyCapability(authContext.roleAssignments, 'tasks.assign_bulk', authContext.organisationId) &&
-      !hasAnyCapability(authContext.roleAssignments, 'tasks.assign', authContext.organisationId)
+      !hasAnyCapability(ctx.roleAssignments, 'tasks.assign.bulk', ctx.organisationId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'tasks.assign_bulk', ctx.organisationId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'tasks.assign', ctx.organisationId)
     ) {
       throw new AppError({
         title: 'Forbidden',
         status: 403,
         detail: 'You do not have permission to assign bulk tasks.',
       });
+    }
+    // Prevalidate all recipients before creating any task (prevent partial mutations)
+    for (const rec of req.recipients) {
+      this.validateRecipientForAssignment(rec, ctx, bulkCaps);
     }
     return req.recipients.map((rec) =>
       this.createTask(
@@ -415,7 +780,7 @@ class MockTransportService {
           attachmentIds: req.attachmentIds,
           recipient: rec,
         },
-        authContext
+        ctx
       )
     );
   }
@@ -429,15 +794,9 @@ class MockTransportService {
     occurrencesGenerated: number;
     tasks: TaskItem[];
   } {
-    if (
-      authContext &&
-      !hasAnyCapability(authContext.roleAssignments, 'tasks.assign', authContext.organisationId)
-    ) {
-      throw new AppError({
-        title: 'Forbidden',
-        status: 403,
-        detail: 'You do not have permission to create recurring tasks.',
-      });
+    const ctx = this.requireAuthContext(authContext);
+    for (const rec of req.recipients) {
+      this.validateRecipientForAssignment(rec, ctx, ['tasks.assign']);
     }
     const scheduleId = `sched_${Date.now()}`;
     const generatedTasks = req.recipients.map((rec) => {
@@ -454,7 +813,7 @@ class MockTransportService {
             interval: req.schedule.interval || 1,
           },
         },
-        authContext
+        ctx
       );
     });
 
@@ -466,7 +825,7 @@ class MockTransportService {
     };
   }
 
-  private actionIdempotencyCache = new Map<string, TaskItem>();
+  private actionIdempotencyCache = new Map<string, { payloadHash: string; task: TaskItem }>();
 
   public executeTaskAction(
     taskId: string,
@@ -474,12 +833,9 @@ class MockTransportService {
     options?: { ifMatch?: string; idempotencyKey?: string },
     authContext?: MockAuthContext | null
   ): TaskItem {
-    if (options?.idempotencyKey && this.actionIdempotencyCache.has(options.idempotencyKey)) {
-      return this.actionIdempotencyCache.get(options.idempotencyKey)!;
-    }
-
-    const task = this.getTask(taskId, authContext);
-    if (!task) {
+    const ctx = this.requireAuthContext(authContext);
+    const rawTask = this.tasks.find((t) => t.id === taskId);
+    if (!rawTask) {
       throw new AppError({
         title: 'Not Found',
         status: 404,
@@ -487,84 +843,117 @@ class MockTransportService {
       });
     }
 
-    if (options?.ifMatch !== undefined && options.ifMatch !== task.rowVersion) {
+    // Gate 2 & 4: Authorize BEFORE checking idempotency cache so revoked actors never receive cached responses
+    const authResult = this.authorizeTaskAction(rawTask, req.code, ctx);
+    if (!authResult.allowed) {
       throw new AppError({
-        title: 'Concurrency Conflict',
-        status: 409,
-        detail: `Task rowVersion mismatch: expected ${task.rowVersion}, got ${options.ifMatch}`,
+        title: 'Forbidden',
+        status: 403,
+        detail: authResult.reason || `Action '${req.code}' is not permitted.`,
       });
     }
 
-    const actor = {
-      id: 'emp_1',
-      name: 'Ashok Rao',
-      designation: 'Managing Director',
-    };
+    const payloadHash = JSON.stringify({
+      code: req.code,
+      progress: req.progress ?? null,
+      reason: req.reason ?? null,
+      recipientId: req.recipient?.employeeId ?? null,
+    });
+    const scopedIdemKey = options?.idempotencyKey
+      ? `${ctx.organisationId}:${ctx.userId || ctx.employeeId}:${taskId}:${req.code}:${options.idempotencyKey}`
+      : null;
+
+    if (scopedIdemKey && this.actionIdempotencyCache.has(scopedIdemKey)) {
+      const cached = this.actionIdempotencyCache.get(scopedIdemKey)!;
+      if (cached.payloadHash !== payloadHash) {
+        throw new AppError({
+          title: 'Idempotency Conflict',
+          status: 409,
+          detail: 'Idempotency key reused with a different action payload.',
+        });
+      }
+      return {
+        ...cached.task,
+        allowedActions: this.deriveAllowedActions(cached.task, ctx),
+      };
+    }
+
+    if (options?.ifMatch !== undefined && options.ifMatch !== rawTask.rowVersion) {
+      throw new AppError({
+        title: 'Concurrency Conflict',
+        status: 409,
+        detail: `Task rowVersion mismatch: expected ${rawTask.rowVersion}, got ${options.ifMatch}`,
+      });
+    }
+
+    const actor = this.getActorIdentity(ctx);
 
     switch (req.code) {
       case 'start':
-        task.status = 'InProgress';
-        task.progressPercentage = 10;
-        task.allowedActions = ['progress', 'block', 'submit', 'reassign'];
+        rawTask.status = 'InProgress';
+        rawTask.progressPercentage = 10;
         break;
       case 'progress':
-        task.progressPercentage = req.progress ?? Math.min(100, task.progressPercentage + 20);
+        rawTask.progressPercentage = req.progress ?? Math.min(100, rawTask.progressPercentage + 20);
         break;
       case 'block':
-        task.status = 'Hold';
-        task.allowedActions = ['resume', 'reassign'];
+        rawTask.status = 'Hold';
         break;
       case 'resume':
-        task.status = 'InProgress';
-        task.allowedActions = ['progress', 'block', 'submit', 'reassign'];
+        rawTask.status = 'InProgress';
         break;
       case 'submit':
-        task.status = 'InReview';
-        task.progressPercentage = 100;
-        task.allowedActions = ['approveReview', 'rejectReview'];
+        rawTask.status = 'InReview';
+        rawTask.progressPercentage = 100;
         break;
       case 'approveReview':
-        task.status = 'QA';
-        task.allowedActions = ['passQA', 'failQA'];
+        rawTask.status = 'QA';
         break;
       case 'rejectReview':
       case 'requestChanges':
-        task.status = 'Reopened';
-        task.progressPercentage = 75;
-        task.allowedActions = ['start', 'progress', 'block', 'submit', 'reassign'];
+        rawTask.status = 'Reopened';
+        rawTask.progressPercentage = 75;
         break;
       case 'passQA':
-        task.status = 'Closed';
-        task.allowedActions = ['reopen'];
+        rawTask.status = 'Closed';
         break;
       case 'failQA':
-        task.status = 'Reopened';
-        task.allowedActions = ['start', 'progress', 'reassign'];
+        rawTask.status = 'Reopened';
         break;
       case 'close':
-        task.status = 'Closed';
-        task.allowedActions = ['reopen'];
+        rawTask.status = 'Closed';
         break;
       case 'reopen':
-        task.status = 'Reopened';
-        task.allowedActions = ['start', 'progress', 'reassign'];
+        rawTask.status = 'Reopened';
         break;
-      case 'reassign':
-        if (req.recipient?.employeeId) {
-          const newEmp = mockEmployees.find((e) => e.id === req.recipient?.employeeId);
-          if (newEmp) {
-            task.assignedTo = {
-              id: newEmp.id,
-              name: newEmp.name,
-              designation: newEmp.designation,
-            };
-            task.teamName = newEmp.teamName;
-          }
+      case 'reassign': {
+        if (!req.recipient?.employeeId) {
+          throw new AppError({
+            title: 'Invalid Recipient',
+            status: 400,
+            detail: 'Recipient employeeId is required for reassignment.',
+          });
         }
+        const newEmp = this.validateRecipientForAssignment(req.recipient, ctx, [
+          'tasks.reassign',
+          'tasks.assign',
+        ]);
+        rawTask.assignedTo = {
+          id: newEmp.id,
+          name: newEmp.name,
+          designation: newEmp.designation,
+        };
+        rawTask.divisionName = newEmp.divisionName;
+        rawTask.teamName = newEmp.teamName;
+        rawTask.projectName = req.recipient.projectId
+          ? this.projects.find((p) => p.id === req.recipient?.projectId)?.name ?? rawTask.projectName
+          : rawTask.projectName;
         break;
+      }
     }
 
-    task.rowVersion = `RV_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    rawTask.allowedActions = this.deriveAllowedActions(rawTask, ctx);
+    rawTask.rowVersion = `RV_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 
     // Record timeline
     if (!this.timeline[taskId]) {
@@ -579,29 +968,28 @@ class MockTransportService {
       details: req.reason || `Action ${req.code} executed`,
     });
 
-    if (options?.idempotencyKey) {
-      this.actionIdempotencyCache.set(options.idempotencyKey, { ...task });
+    if (scopedIdemKey) {
+      this.actionIdempotencyCache.set(scopedIdemKey, {
+        payloadHash,
+        task: { ...rawTask },
+      });
     }
 
-    return task;
+    return { ...rawTask };
   }
 
   public getTimeline(taskId: string, authContext?: MockAuthContext | null): TimelineEvent[] {
-    if (authContext) {
-      const task = this.getTask(taskId, authContext);
-      if (!task) {
-        throw new AppError({ title: 'Not Found', status: 404, detail: `Task ${taskId} not found` });
-      }
+    const task = this.getTask(taskId, authContext);
+    if (!task) {
+      throw new AppError({ title: 'Not Found', status: 404, detail: `Task ${taskId} not found` });
     }
     return this.timeline[taskId] || [];
   }
 
   public getComments(taskId: string, authContext?: MockAuthContext | null): TaskComment[] {
-    if (authContext) {
-      const task = this.getTask(taskId, authContext);
-      if (!task) {
-        throw new AppError({ title: 'Not Found', status: 404, detail: `Task ${taskId} not found` });
-      }
+    const task = this.getTask(taskId, authContext);
+    if (!task) {
+      throw new AppError({ title: 'Not Found', status: 404, detail: `Task ${taskId} not found` });
     }
     return this.comments[taskId] || [];
   }
@@ -611,20 +999,16 @@ class MockTransportService {
     content: string,
     authContext?: MockAuthContext | null
   ): TaskComment {
-    if (authContext) {
-      const task = this.getTask(taskId, authContext);
-      if (!task) {
-        throw new AppError({ title: 'Not Found', status: 404, detail: `Task ${taskId} not found` });
-      }
+    const ctx = this.requireAuthContext(authContext);
+    const task = this.getTask(taskId, ctx);
+    if (!task) {
+      throw new AppError({ title: 'Not Found', status: 404, detail: `Task ${taskId} not found` });
     }
+    const author = this.getActorIdentity(ctx);
     const newComment: TaskComment = {
       id: `c_${Date.now()}`,
       taskId,
-      author: {
-        id: 'emp_1',
-        name: 'Ashok Rao',
-        designation: 'Managing Director',
-      },
+      author,
       content,
       createdAtUtc: new Date().toISOString(),
     };
@@ -634,9 +1018,9 @@ class MockTransportService {
     }
     this.comments[taskId].push(newComment);
 
-    const task = this.tasks.find((t) => t.id === taskId);
-    if (task) {
-      task.commentsCount = this.comments[taskId].length;
+    const storedTask = this.tasks.find((t) => t.id === taskId);
+    if (storedTask) {
+      storedTask.commentsCount = this.comments[taskId].length;
     }
 
     return newComment;
@@ -659,56 +1043,50 @@ class MockTransportService {
     divisionId?: string,
     authContext?: MockAuthContext | null
   ): DashboardResponse {
-    const allDivisions = this.listDivisions();
-    let scopedDivisions = allDivisions;
-    let canViewOrgDivisions = true;
-    let canViewOrgTeams = true;
-    let canViewOrgProjects = true;
-    let canViewOrgAttendance = true;
-    let canViewOrgTasks = true;
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    const assignments = ctx.roleAssignments;
 
-    if (authContext) {
-      const orgId = authContext.organisationId ?? null;
-      const assignments = authContext.roleAssignments;
+    const orgDivisions = this.divisions.filter(
+      (d) => (d.organisationId ?? 'org-scipl') === orgId
+    );
+    const canViewOrgDivisions = this.canAccessAny(assignments, ['divisions.view', 'divisions.read'], {
+      organisationId: orgId,
+      activeOrganisationId: orgId,
+      scopeType: 'organisation',
+    });
 
-      canViewOrgDivisions = this.canAccessAny(assignments, ['divisions.view', 'divisions.read'], {
+    const canViewOrgTeams = this.canAccessAny(assignments, ['teams.view', 'teams.read'], {
+      organisationId: orgId,
+      activeOrganisationId: orgId,
+      scopeType: 'organisation',
+    });
+
+    const canViewOrgProjects = this.canAccessAny(assignments, ['projects.view', 'projects.read'], {
+      organisationId: orgId,
+      activeOrganisationId: orgId,
+      scopeType: 'organisation',
+    });
+
+    const canViewOrgAttendance = this.canAccessAny(
+      assignments,
+      ['attendance.view', 'attendance.read_scope'],
+      {
         organisationId: orgId,
         activeOrganisationId: orgId,
         scopeType: 'organisation',
-      });
+      }
+    );
 
-      canViewOrgTeams =
-        this.canAccessAny(assignments, ['teams.view', 'teams.read'], {
-          organisationId: orgId,
-          activeOrganisationId: orgId,
-          scopeType: 'organisation',
-        }) || canViewOrgDivisions;
+    const canViewOrgTasks = this.canAccessAny(assignments, ['tasks.view', 'tasks.read'], {
+      organisationId: orgId,
+      activeOrganisationId: orgId,
+      scopeType: 'organisation',
+    });
 
-      canViewOrgProjects =
-        this.canAccessAny(assignments, ['projects.view', 'projects.read'], {
-          organisationId: orgId,
-          activeOrganisationId: orgId,
-          scopeType: 'organisation',
-        }) || canViewOrgDivisions;
-
-      canViewOrgAttendance = this.canAccessAny(
-        assignments,
-        ['attendance.view', 'attendance.read_scope'],
-        {
-          organisationId: orgId,
-          activeOrganisationId: orgId,
-          scopeType: 'organisation',
-        }
-      );
-
-      canViewOrgTasks = this.canAccessAny(assignments, ['tasks.view', 'tasks.read'], {
-        organisationId: orgId,
-        activeOrganisationId: orgId,
-        scopeType: 'organisation',
-      });
-
-      if (!canViewOrgDivisions) {
-        scopedDivisions = allDivisions.filter((d) =>
+    const scopedDivisions = canViewOrgDivisions
+      ? orgDivisions
+      : orgDivisions.filter((d) =>
           this.canAccessAny(assignments, ['divisions.view', 'divisions.read'], {
             organisationId: orgId,
             activeOrganisationId: orgId,
@@ -716,9 +1094,10 @@ class MockTransportService {
             scopeId: d.id,
           })
         );
-      }
 
-      if (divisionId && !scopedDivisions.some((d) => d.id === divisionId)) {
+    if (divisionId) {
+      const targetDiv = orgDivisions.find((d) => d.id === divisionId);
+      if (!targetDiv || !scopedDivisions.some((d) => d.id === divisionId)) {
         throw new AppError({
           title: 'Forbidden',
           status: 403,
@@ -733,36 +1112,49 @@ class MockTransportService {
 
     const permittedDivisionIds = new Set(scopedDivisions.map((d) => d.id));
 
-    const scopedTeams = this.listTeams(divisionId ? { divisionId } : undefined).filter((t) => {
-      if (!authContext || canViewOrgTeams) return true;
+    const orgTeams = this.teams.filter((t) => (t.organisationId ?? 'org-scipl') === orgId);
+    const scopedTeams = orgTeams.filter((t) => {
+      if (divisionId && t.divisionId !== divisionId) return false;
+      if (canViewOrgTeams) return true;
       return (
-        permittedDivisionIds.has(t.divisionId) ||
-        this.canAccessAny(authContext.roleAssignments, ['teams.view', 'teams.read'], {
-          organisationId: authContext.organisationId ?? null,
-          activeOrganisationId: authContext.organisationId ?? null,
+        this.canAccessAny(assignments, ['teams.view', 'teams.read'], {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'division',
+          scopeId: t.divisionId,
+        }) ||
+        this.canAccessAny(assignments, ['teams.view', 'teams.read'], {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
           scopeType: 'team',
           scopeId: t.id,
         })
       );
     });
 
-    const scopedProjects = this.listProjects(divisionId ? { divisionId } : undefined).filter((p) => {
-      if (!authContext || canViewOrgProjects) return true;
+    const orgProjects = this.projects.filter((p) => (p.organisationId ?? 'org-scipl') === orgId);
+    const scopedProjects = orgProjects.filter((p) => {
+      if (divisionId && p.divisionId !== divisionId) return false;
+      if (canViewOrgProjects) return true;
       return (
-        permittedDivisionIds.has(p.divisionId) ||
-        this.canAccessAny(authContext.roleAssignments, ['projects.view', 'projects.read'], {
-          organisationId: authContext.organisationId ?? null,
-          activeOrganisationId: authContext.organisationId ?? null,
+        this.canAccessAny(assignments, ['projects.view', 'projects.read'], {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'division',
+          scopeId: p.divisionId,
+        }) ||
+        this.canAccessAny(assignments, ['projects.view', 'projects.read'], {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
           scopeType: 'project',
           scopeId: p.id,
         })
       );
     });
 
-    // Enforce explicit employees.view / employees.read permission via listEmployees
     const scopedPeople = this.listEmployees(
       divisionId ? { divisionId } : undefined,
-      authContext
+      ctx
     ).slice(0, 6);
 
     const scopedUrgentTasks = this.listTasks(
@@ -770,18 +1162,16 @@ class MockTransportService {
         priority: 'Urgent',
         ...(selectedDivision ? { divisionName: selectedDivision.name } : {}),
       },
-      authContext
+      ctx
     ).slice(0, 3);
 
     const allAuthorisedTasks = this.listTasks(
       selectedDivision ? { divisionName: selectedDivision.name } : undefined,
-      authContext
+      ctx
     );
 
     const scopedTaskSummary: TaskKpis = selectedDivision && canViewOrgTasks
       ? selectedDivision.taskKpis
-      : canViewOrgTasks && !authContext
-      ? this.getTaskKpis()
       : {
           total: allAuthorisedTasks.length,
           open: allAuthorisedTasks.filter((t) => t.status !== 'Closed').length,
@@ -812,34 +1202,31 @@ class MockTransportService {
 
     const canViewSelectedDivisionAttendance = Boolean(
       selectedDivision &&
-        authContext &&
-        this.canAccessAny(authContext.roleAssignments, ['attendance.view', 'attendance.read_scope'], {
-          organisationId: authContext.organisationId ?? null,
-          activeOrganisationId: authContext.organisationId ?? null,
+        this.canAccessAny(assignments, ['attendance.view', 'attendance.read_scope'], {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
           scopeType: 'division',
           scopeId: selectedDivision.id,
         })
     );
 
     const scopedAttendanceSummary = selectedDivision
-      ? canViewOrgAttendance || canViewSelectedDivisionAttendance || !authContext
+      ? canViewOrgAttendance || canViewSelectedDivisionAttendance
         ? selectedDivision.attendanceKpis
         : emptyAttendance
-      : canViewOrgAttendance || !authContext
-      ? this.getAttendanceKpis()
+      : canViewOrgAttendance
+      ? this.getAttendanceKpis(ctx)
       : emptyAttendance;
 
-    const scopedPerformers =
-      !authContext ||
-      this.canAccessAny(authContext.roleAssignments, ['dashboard.view'], {
-        organisationId: authContext.organisationId ?? null,
-        activeOrganisationId: authContext.organisationId ?? null,
-        scopeType: 'organisation',
-      })
-        ? mockPerformerCategories
-        : mockPerformerCategories.filter((p) =>
-            p.divisionId ? permittedDivisionIds.has(p.divisionId) : false
-          );
+    const scopedPerformers = this.canAccessAny(assignments, ['dashboard.view'], {
+      organisationId: orgId,
+      activeOrganisationId: orgId,
+      scopeType: 'organisation',
+    })
+      ? mockPerformerCategories
+      : mockPerformerCategories.filter((p) =>
+          p.divisionId ? permittedDivisionIds.has(p.divisionId) : false
+        );
 
     const scopedDailySummary: DailySummary = {
       assignedToday: allAuthorisedTasks.filter(
@@ -870,13 +1257,45 @@ class MockTransportService {
 
   public getDivisionOverview(
     divisionId: string,
-    period: 'today' | 'week' | 'month' | 'custom' = 'today'
+    period: 'today' | 'week' | 'month' | 'custom' = 'today',
+    authContext?: MockAuthContext | null
   ): DivisionOverviewResponse {
-    const resource = mockDivisions.find((d) => d.id === divisionId) || mockDivisions[0];
-    const people = this.listEmployees({ divisionId: resource.id });
-    const teams = this.listTeams({ divisionId: resource.id });
-    const projects = this.listProjects({ divisionId: resource.id });
-    const tasks = this.tasks.filter((t) => t.divisionName === resource.name);
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    const resource = this.divisions.find(
+      (d) => d.id === divisionId && (d.organisationId ?? 'org-scipl') === orgId
+    );
+    if (!resource) {
+      throw new AppError({
+        title: 'Not Found',
+        status: 404,
+        detail: `Division ${divisionId} not found in your organisation.`,
+      });
+    }
+    const canViewDiv =
+      this.canAccessAny(ctx.roleAssignments, ['divisions.view', 'divisions.read'], {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: 'organisation',
+      }) ||
+      this.canAccessAny(ctx.roleAssignments, ['divisions.view', 'divisions.read'], {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: 'division',
+        scopeId: resource.id,
+      });
+    if (!canViewDiv) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'You do not have permission to view this division.',
+      });
+    }
+
+    const people = this.listEmployees({ divisionId: resource.id }, ctx);
+    const teams = this.listTeams({ divisionId: resource.id }, ctx);
+    const projects = this.listProjects({ divisionId: resource.id }, ctx);
+    const tasks = this.listTasks({ divisionId: resource.id }, ctx);
     const leaders = people.filter((p) => p.id === resource.leader.id);
 
     return {
@@ -891,6 +1310,7 @@ class MockTransportService {
           : [
               {
                 id: resource.leader.id,
+                organisationId: resource.organisationId,
                 employeeCode: 'SC-LEAD',
                 name: resource.leader.name,
                 designation: resource.leader.designation || 'Division Head',
@@ -909,12 +1329,55 @@ class MockTransportService {
   }
 
   // Organisation
-  public listDivisions() {
-    return mockDivisions;
+  public listDivisions(authContext?: MockAuthContext | null): DivisionItem[] {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    const orgDivs = this.divisions.filter((d) => (d.organisationId ?? 'org-scipl') === orgId);
+    const hasOrgDiv = this.canAccessAny(ctx.roleAssignments, ['divisions.view', 'divisions.read'], {
+      organisationId: orgId,
+      activeOrganisationId: orgId,
+      scopeType: 'organisation',
+    });
+    if (hasOrgDiv) return orgDivs;
+    return orgDivs.filter((d) =>
+      this.canAccessAny(ctx.roleAssignments, ['divisions.view', 'divisions.read'], {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: 'division',
+        scopeId: d.id,
+      })
+    );
   }
 
-  public listTeams(filters?: { divisionId?: string; query?: string }): TeamItem[] {
-    let list = [...mockTeams];
+  public listTeams(
+    filters?: { divisionId?: string; query?: string },
+    authContext?: MockAuthContext | null
+  ): TeamItem[] {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    const hasOrgTeams = this.canAccessAny(ctx.roleAssignments, ['teams.view', 'teams.read'], {
+      organisationId: orgId,
+      activeOrganisationId: orgId,
+      scopeType: 'organisation',
+    });
+    let list = this.teams.filter((t) => (t.organisationId ?? 'org-scipl') === orgId);
+    if (!hasOrgTeams) {
+      list = list.filter(
+        (t) =>
+          this.canAccessAny(ctx.roleAssignments, ['teams.view', 'teams.read'], {
+            organisationId: orgId,
+            activeOrganisationId: orgId,
+            scopeType: 'division',
+            scopeId: t.divisionId,
+          }) ||
+          this.canAccessAny(ctx.roleAssignments, ['teams.view', 'teams.read'], {
+            organisationId: orgId,
+            activeOrganisationId: orgId,
+            scopeType: 'team',
+            scopeId: t.id,
+          })
+      );
+    }
     if (filters?.divisionId) {
       list = list.filter((t) => t.divisionId === filters.divisionId);
     }
@@ -930,8 +1393,39 @@ class MockTransportService {
     return list;
   }
 
-  public listProjects(filters?: { divisionId?: string; query?: string }): ProjectItem[] {
-    let list = [...mockProjects];
+  public listProjects(
+    filters?: { divisionId?: string; query?: string },
+    authContext?: MockAuthContext | null
+  ): ProjectItem[] {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    const hasOrgProjects = this.canAccessAny(
+      ctx.roleAssignments,
+      ['projects.view', 'projects.read'],
+      {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: 'organisation',
+      }
+    );
+    let list = this.projects.filter((p) => (p.organisationId ?? 'org-scipl') === orgId);
+    if (!hasOrgProjects) {
+      list = list.filter(
+        (p) =>
+          this.canAccessAny(ctx.roleAssignments, ['projects.view', 'projects.read'], {
+            organisationId: orgId,
+            activeOrganisationId: orgId,
+            scopeType: 'division',
+            scopeId: p.divisionId,
+          }) ||
+          this.canAccessAny(ctx.roleAssignments, ['projects.view', 'projects.read'], {
+            organisationId: orgId,
+            activeOrganisationId: orgId,
+            scopeType: 'project',
+            scopeId: p.id,
+          })
+      );
+    }
     if (filters?.divisionId) {
       list = list.filter((p) => p.divisionId === filters.divisionId);
     }
@@ -956,45 +1450,46 @@ class MockTransportService {
     },
     authContext?: MockAuthContext | null
   ): EmployeeItem[] {
-    let list = [...mockEmployees];
-    if (authContext) {
-      const orgId = authContext.organisationId ?? null;
-      const empCaps = ['employees.read', 'employees.view'];
-      const hasOrgEmployees = this.canAccessAny(authContext.roleAssignments, empCaps, {
-        organisationId: orgId,
-        activeOrganisationId: orgId,
-        scopeType: 'organisation',
-      });
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    let list = this.employees.filter((e) => (e.organisationId ?? 'org-scipl') === orgId);
+    const empCaps = ['employees.read', 'employees.view'];
+    const hasOrgEmployees = this.canAccessAny(ctx.roleAssignments, empCaps, {
+      organisationId: orgId,
+      activeOrganisationId: orgId,
+      scopeType: 'organisation',
+    });
 
-      if (!hasOrgEmployees) {
-        const empId = authContext.employeeId || authContext.userId;
-        const canSelfRead = Boolean(
-          empId &&
-            this.canAccessAny(authContext.roleAssignments, empCaps, {
-              organisationId: orgId,
-              activeOrganisationId: orgId,
-              scopeType: 'self',
-              scopeId: empId,
-            })
-        );
-        const permittedDivisionIds = new Set(
-          mockDivisions
-            .filter((d) =>
-              this.canAccessAny(authContext.roleAssignments, empCaps, {
+    if (!hasOrgEmployees) {
+      const empId = ctx.employeeId || ctx.userId;
+      const canSelfRead = Boolean(
+        empId &&
+          this.canAccessAny(ctx.roleAssignments, empCaps, {
+            organisationId: orgId,
+            activeOrganisationId: orgId,
+            scopeType: 'self',
+            scopeId: empId,
+          })
+      );
+      const permittedDivisionIds = new Set(
+        this.divisions
+          .filter(
+            (d) =>
+              (d.organisationId ?? 'org-scipl') === orgId &&
+              this.canAccessAny(ctx.roleAssignments, empCaps, {
                 organisationId: orgId,
                 activeOrganisationId: orgId,
                 scopeType: 'division',
                 scopeId: d.id,
               })
-            )
-            .map((d) => d.id)
-        );
-        list = list.filter(
-          (e) =>
-            permittedDivisionIds.has(e.divisionId) ||
-            (canSelfRead && e.id === empId)
-        );
-      }
+          )
+          .map((d) => d.id)
+      );
+      list = list.filter(
+        (e) =>
+          permittedDivisionIds.has(e.divisionId) ||
+          (canSelfRead && e.id === empId)
+      );
     }
     if (filters?.divisionId) {
       list = list.filter((e) => e.divisionId === filters.divisionId);
@@ -1062,19 +1557,66 @@ class MockTransportService {
     return mockWorkspaces;
   }
 
-  public getEmployee(id: string): EmployeeItem | undefined {
-    return mockEmployees.find((e) => e.id === id);
+  public getEmployee(id: string, authContext?: MockAuthContext | null): EmployeeItem | undefined {
+    const allowed = this.listEmployees({}, authContext);
+    const emp = allowed.find((e) => e.id === id);
+    if (!emp) {
+      const exists = this.employees.find((e) => e.id === id);
+      if (exists) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: 'Employee record is outside your authorised scope.',
+        });
+      }
+    }
+    return emp;
   }
 
-  public getTeam(id: string): TeamItem | undefined {
-    return mockTeams.find((t) => t.id === id);
+  public getTeam(id: string, authContext?: MockAuthContext | null): TeamItem | undefined {
+    const allowed = this.listTeams({}, authContext);
+    const team = allowed.find((t) => t.id === id);
+    if (!team) {
+      const exists = this.teams.find((t) => t.id === id);
+      if (exists) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: 'Team record is outside your authorised scope.',
+        });
+      }
+    }
+    return team;
   }
 
-  public getProject(id: string): ProjectItem | undefined {
-    return mockProjects.find((p) => p.id === id);
+  public getProject(id: string, authContext?: MockAuthContext | null): ProjectItem | undefined {
+    const allowed = this.listProjects({}, authContext);
+    const proj = allowed.find((p) => p.id === id);
+    if (!proj) {
+      const exists = this.projects.find((p) => p.id === id);
+      if (exists) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: 'Project record is outside your authorised scope.',
+        });
+      }
+    }
+    return proj;
   }
 
-  public listAuditLogs() {
+  public listAuditLogs(authContext?: MockAuthContext | null) {
+    const ctx = this.requireAuthContext(authContext);
+    if (
+      !hasAnyCapability(ctx.roleAssignments, 'admin.view', ctx.organisationId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'admin.manage', ctx.organisationId)
+    ) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Administrator permission required to view audit logs.',
+      });
+    }
     return [
       {
         id: 'aud_1',
@@ -1106,7 +1648,18 @@ class MockTransportService {
     ];
   }
 
-  public listRoleDelegations() {
+  public listRoleDelegations(authContext?: MockAuthContext | null) {
+    const ctx = this.requireAuthContext(authContext);
+    if (
+      !hasAnyCapability(ctx.roleAssignments, 'admin.view', ctx.organisationId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'admin.manage', ctx.organisationId)
+    ) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Administrator permission required to view role delegations.',
+      });
+    }
     return [
       {
         id: 'del_1',
@@ -1137,19 +1690,52 @@ class MockTransportService {
     return mockWorkspaces;
   }
 
-  public getAttendanceRecords(status?: string): AttendanceRecord[] {
-    const list = mockEmployees.map((e) => ({
-      id: `att_rec_${e.id}`,
-      employeeId: e.id,
-      employeeName: e.name,
-      employeeCode: e.employeeCode,
-      teamName: e.teamName || 'General Operations',
-      divisionName: e.divisionName,
-      businessDate: new Date().toISOString().split('T')[0],
-      checkInTime: e.todayAttendance === 'Absent' ? undefined : '09:12 AM',
-      checkOutTime: undefined,
-      status: e.todayAttendance,
-    }));
+  public getAttendanceRecords(
+    status?: string,
+    authContext?: MockAuthContext | null
+  ): AttendanceRecord[] {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    const attCaps = ['attendance.view', 'attendance.read_scope'];
+    const hasOrgAtt = this.canAccessAny(ctx.roleAssignments, attCaps, {
+      organisationId: orgId,
+      activeOrganisationId: orgId,
+      scopeType: 'organisation',
+    });
+    const empId = ctx.employeeId || ctx.userId;
+
+    const list = this.employees
+      .filter((e) => {
+        if ((e.organisationId ?? 'org-scipl') !== orgId) return false;
+        if (hasOrgAtt) return true;
+        return (
+          this.canAccessAny(ctx.roleAssignments, attCaps, {
+            organisationId: orgId,
+            activeOrganisationId: orgId,
+            scopeType: 'division',
+            scopeId: e.divisionId,
+          }) ||
+          (e.id === empId &&
+            this.canAccessAny(ctx.roleAssignments, attCaps, {
+              organisationId: orgId,
+              activeOrganisationId: orgId,
+              scopeType: 'self',
+              scopeId: empId,
+            }))
+        );
+      })
+      .map((e) => ({
+        id: `att_rec_${e.id}`,
+        employeeId: e.id,
+        employeeName: e.name,
+        employeeCode: e.employeeCode,
+        teamName: e.teamName || 'General Operations',
+        divisionName: e.divisionName,
+        businessDate: new Date().toISOString().split('T')[0],
+        checkInTime: e.todayAttendance === 'Absent' ? undefined : '09:12 AM',
+        checkOutTime: undefined,
+        status: e.todayAttendance,
+      }));
     if (status) {
       return list.filter((r) => r.status === status);
     }
@@ -1157,8 +1743,14 @@ class MockTransportService {
   }
 
   // Notifications
-  public listNotifications(filters?: { unreadOnly?: boolean; actionableOnly?: boolean }): NotificationItem[] {
-    let result = [...this.notifications];
+  public listNotifications(
+    filters?: { unreadOnly?: boolean; actionableOnly?: boolean },
+    authContext?: MockAuthContext | null
+  ): NotificationItem[] {
+    const ctx = this.requireAuthContext(authContext);
+    let result = this.notifications.filter(
+      (n) => (n.organisationId ?? 'org-scipl') === ctx.organisationId
+    );
     if (filters?.unreadOnly) {
       result = result.filter((n) => !n.isRead);
     }
@@ -1168,22 +1760,31 @@ class MockTransportService {
     return result;
   }
 
-  public getUnreadNotificationCount(): number {
-    return this.notifications.filter((n) => !n.isRead).length;
+  public getUnreadNotificationCount(authContext?: MockAuthContext | null): number {
+    return this.listNotifications({ unreadOnly: true }, authContext).length;
   }
 
-  public markNotificationAsRead(id: string): NotificationItem {
-    const notif = this.notifications.find((n) => n.id === id);
-    if (notif) {
-      notif.isRead = true;
+  public markNotificationAsRead(id: string, authContext?: MockAuthContext | null): NotificationItem {
+    const ctx = this.requireAuthContext(authContext);
+    const notif = this.notifications.find(
+      (n) => n.id === id && (n.organisationId ?? 'org-scipl') === ctx.organisationId
+    );
+    if (!notif) {
+      throw new AppError({
+        title: 'Not Found',
+        status: 404,
+        detail: `Notification ${id} not found in your organisation.`,
+      });
     }
-    return notif || this.notifications[0];
+    notif.isRead = true;
+    return notif;
   }
 
-  public markAllNotificationsAsRead(): { count: number } {
+  public markAllNotificationsAsRead(authContext?: MockAuthContext | null): { count: number } {
+    const ctx = this.requireAuthContext(authContext);
     let count = 0;
     this.notifications.forEach((n) => {
-      if (!n.isRead) {
+      if ((n.organisationId ?? 'org-scipl') === ctx.organisationId && !n.isRead) {
         n.isRead = true;
         count++;
       }
@@ -1193,13 +1794,23 @@ class MockTransportService {
 
   public executeNotificationAction(
     id: string,
-    actionCode: TaskActionCode
+    actionCode: TaskActionCode,
+    authContext?: MockAuthContext | null
   ): { notification: NotificationItem; task: TaskItem } {
-    const notif = this.markNotificationAsRead(id);
+    const ctx = this.requireAuthContext(authContext);
+    const notif = this.notifications.find(
+      (n) => n.id === id && (n.organisationId ?? 'org-scipl') === ctx.organisationId
+    );
     if (!notif) {
-      throw new Error(`Notification ${id} not found`);
+      throw new AppError({
+        title: 'Not Found',
+        status: 404,
+        detail: `Notification ${id} not found in your organisation.`,
+      });
     }
-    const task = this.executeTaskAction(notif.entityId, { code: actionCode });
+    // Execute authorised task action BEFORE mutating notification state
+    const task = this.executeTaskAction(notif.entityId, { code: actionCode }, undefined, ctx);
+    notif.isRead = true;
     notif.actionable = false;
     notif.allowedActions = [];
     return { notification: notif, task };
