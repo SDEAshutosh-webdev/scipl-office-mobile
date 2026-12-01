@@ -5,6 +5,9 @@ import { AppText } from '@/design-system/primitives/AppText';
 import { DetailLayout } from '@/design-system/layouts/DetailLayout';
 import { SegmentedTabs } from '@/design-system/components/SegmentedTabs';
 import { AttachmentList, AttachmentItem } from '@/design-system/components/AttachmentList';
+import { ConfirmationDialog } from '@/design-system/components/ConfirmationDialog';
+import { BottomSheet } from '@/design-system/components/BottomSheet';
+import { AppButton } from '@/design-system/primitives/AppButton';
 import { TaskSummaryCard } from '../components/TaskSummaryCard';
 import { TaskActionBar } from '../components/TaskActionBar';
 import { TaskTimeline } from '../components/TaskTimeline';
@@ -25,13 +28,25 @@ export interface TaskDetailScreenProps {
   onActionComplete?: (action: string) => void;
 }
 
+export const CONSEQUENTIAl_ACTIONS: ReadonlySet<TaskActionCode> = new Set<TaskActionCode>([
+  'block',
+  'rejectReview',
+  'failQA',
+  'requestChanges',
+  'close',
+  'reopen',
+]);
+
 export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
   taskId,
   onBack,
   onActionComplete,
 }) => {
-  const { theme } = useAppTheme();
+  const { theme, radius } = useAppTheme();
   const [activeTab, setActiveTab] = useState<'overview' | 'timeline' | 'comments' | 'files'>('overview');
+  const [pendingConfirmAction, setPendingConfirmAction] = useState<TaskActionCode | null>(null);
+  const [showProgressSheet, setShowProgressSheet] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Queries
   const { data: task, isError, error, refetch: refetchTask } = useTaskDetailQuery(taskId);
@@ -52,18 +67,39 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
   const actionMutation = useTaskActionMutation(taskId);
   const addCommentMutation = useAddTaskCommentMutation(taskId);
 
-  const handleAction = (actionCode: TaskActionCode) => {
+  const executeConfirmedAction = (actionCode: TaskActionCode, progress?: number) => {
     if (!task) return;
+    setActionError(null);
     actionMutation.mutate(
-      { req: { code: actionCode }, rowVersion: task.rowVersion },
+      { req: { code: actionCode, ...(progress !== undefined ? { progress } : {}) }, rowVersion: task.rowVersion },
       {
         onSuccess: () => {
+          setPendingConfirmAction(null);
+          setShowProgressSheet(false);
           if (onActionComplete) {
             onActionComplete(actionCode);
           }
         },
+        onError: (err: any) => {
+          setPendingConfirmAction(null);
+          setShowProgressSheet(false);
+          setActionError(err?.message || `Action '${actionCode}' failed.`);
+        },
       }
     );
+  };
+
+  const handleAction = (actionCode: TaskActionCode) => {
+    if (!task) return;
+    if (actionCode === 'progress') {
+      setShowProgressSheet(true);
+      return;
+    }
+    if (CONSEQUENTIAl_ACTIONS.has(actionCode)) {
+      setPendingConfirmAction(actionCode);
+      return;
+    }
+    executeConfirmedAction(actionCode);
   };
 
   const handleAddComment = async (content: string) => {
@@ -154,12 +190,29 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
         <View style={styles.overviewContainer}>
           <TaskSummaryCard task={task} />
 
+          {actionError ? (
+            <View style={[styles.errorBanner, { backgroundColor: theme.dangerLight, borderRadius: radius.md }]}>
+              <AppText variant="captionMedium" color={theme.danger} weight="600">
+                {actionError}
+              </AppText>
+            </View>
+          ) : null}
+
           <View style={[styles.descSection, { borderColor: theme.border, backgroundColor: theme.surface }]}>
             <AppText variant="h3" weight="700" style={styles.sectionTitle}>
               Operational Description
             </AppText>
             <AppText variant="body" tone="secondary" style={styles.descText}>
               {task.description}
+            </AppText>
+          </View>
+
+          <View style={[styles.descSection, { borderColor: theme.border, backgroundColor: theme.surfaceSubtle }]}>
+            <AppText variant="captionMedium" weight="700" style={styles.sectionTitle}>
+              Extended Actions (Backend Contract Pending)
+            </AppText>
+            <AppText variant="caption" tone="muted">
+              Send reminder, extend deadline, and stop recurrence require backend contract approval and are disabled in this build.
             </AppText>
           </View>
 
@@ -192,6 +245,43 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
           />
         </View>
       )}
+
+      <ConfirmationDialog
+        visible={Boolean(pendingConfirmAction)}
+        title={`Confirm "${pendingConfirmAction || ''}"`}
+        message={`Are you sure you want to execute "${pendingConfirmAction || ''}" on task #${task.id}?`}
+        confirmLabel="Confirm"
+        isDestructive={
+          pendingConfirmAction === 'block' ||
+          pendingConfirmAction === 'rejectReview' ||
+          pendingConfirmAction === 'failQA'
+        }
+        onConfirm={() => {
+          if (pendingConfirmAction) {
+            executeConfirmedAction(pendingConfirmAction);
+          }
+        }}
+        onCancel={() => setPendingConfirmAction(null)}
+      />
+
+      <BottomSheet
+        visible={showProgressSheet}
+        title="Update Task Progress"
+        onClose={() => setShowProgressSheet(false)}
+      >
+        <View style={styles.progressSheetGrid}>
+          {[25, 50, 75, 100].map((pct) => (
+            <AppButton
+              key={pct}
+              label={`${pct}%`}
+              variant={task.progressPercentage === pct ? 'primary' : 'secondary'}
+              size="md"
+              onPress={() => executeConfirmedAction('progress', pct)}
+              disabled={actionMutation.isPending}
+            />
+          ))}
+        </View>
+      </BottomSheet>
     </DetailLayout>
   );
 };
@@ -229,5 +319,14 @@ const styles = StyleSheet.create({
   },
   descText: {
     lineHeight: 22,
+  },
+  errorBanner: {
+    padding: 10,
+  },
+  progressSheetGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    paddingVertical: 8,
   },
 });

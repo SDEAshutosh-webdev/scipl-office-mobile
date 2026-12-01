@@ -133,6 +133,24 @@ export const TaskSummaryCard: React.FC<TaskSummaryCardProps> = ({ task }) => {
             {formatDate(task.dueAtUtc)}
           </AppText>
         </View>
+
+        <View style={styles.metaRow}>
+          <AppText variant="caption" tone="muted" style={styles.metaLabel}>
+            Assigned on:
+          </AppText>
+          <AppText variant="bodyMedium" tone="secondary" style={styles.metaValue}>
+            {formatDate(task.assignedAtUtc)}
+          </AppText>
+        </View>
+
+        <View style={styles.metaRow}>
+          <AppText variant="caption" tone="muted" style={styles.metaLabel}>
+            Schedule:
+          </AppText>
+          <AppText variant="bodyMedium" tone="secondary" style={styles.metaValue}>
+            {task.recurrenceLabel || 'One-time'}
+          </AppText>
+        </View>
       </View>
     </View>
   );
