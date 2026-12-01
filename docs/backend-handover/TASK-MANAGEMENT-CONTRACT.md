@@ -14,6 +14,7 @@
 
 - `GET /employees?query=&divisionId=&status=&cursor=&pageSize=` -> `CursorPage<EmployeeItem>`
 - `GET /tasks?status=&priority=&assignedById=&assignedToId=&divisionId=&period=&query=&cursor=&pageSize=` -> `CursorPage<TaskItem>`
+- `GET /tasks/summary?status=&priority=&assignedById=&assignedToId=&divisionId=&period=&query=` -> `TaskSummaryResponse` (`total`, `open`, `closed`, `hold`, `reopened`, `dueToday`, `overdue`, `completionPercentage`, `asOfUtc`). **Mutually exclusive vs overlapping counts:** `open + closed === total`; `hold` and `reopened` are subsets of `open` (never summed into `total`); `dueToday` and `overdue` are non-closed schedule flags.
 - `POST /tasks` -> `TaskCreateRequest` (`Idempotency-Key` required) -> `TaskItem`
 - `POST /tasks/bulk` -> `TaskBulkCreateRequest` (`Idempotency-Key` required) -> `TaskItem[]`
 - `POST /tasks/recurring` -> `RecurringTaskCreateRequest` (`Idempotency-Key` required) -> `{ scheduleId, occurrencesGenerated }`
@@ -21,7 +22,8 @@
 
 ## 3. Validations, Scoped Permissions & Idempotency
 
-- Server MUST enforce `canAccessResource` on `divisions.view`, `employees.read`, `tasks.read`, and `tasks.assign` per `x-organisation-id` and user `roleAssignments`/`memberships`.
+- Server MUST enforce `canAccessResource` on `divisions.view`, `employees.read` / `employees.view`, `tasks.read` / `tasks.view` / `tasks.read.self`, and `tasks.assign` per `x-organisation-id` and user `roleAssignments`/`memberships`.
+- Self-task access (`assignedTo` / `assignedBy`) MUST be authorised explicitly via `tasks.read` / `tasks.view` / `tasks.read.self` in `self` scope, never via implicit ID comparison without permission.
 - `Idempotency-Key` prevents duplicate task creation and duplicate lifecycle transitions.
 - `If-Match: <rowVersion>` prevents lost updates on concurrent task actions.
 - Local attachment URIs are NEVER accepted by `/tasks` endpoints; clients must upload files first and submit verified `serverAttachmentId`s.
