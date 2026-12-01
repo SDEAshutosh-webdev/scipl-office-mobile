@@ -9,6 +9,7 @@ import {
   TaskComment,
   TaskCreateRequest,
   TaskItem,
+  TaskSummaryResponse,
   TimelineEvent,
 } from '@/contracts/models';
 
@@ -56,6 +57,13 @@ export class TaskRepository {
   public async getTasks(params?: TaskListParams): Promise<TaskItem[]> {
     const page = await this.getTasksPage(params);
     return page.items;
+  }
+
+  public async getTaskSummary(params?: TaskListParams): Promise<TaskSummaryResponse> {
+    const { cursor: _c, pageSize: _ps, limit: _l, ...filterParams } = params ?? {};
+    return apiClient.get<TaskSummaryResponse>('/tasks/summary', {
+      params: filterParams,
+    });
   }
 
   public async getTaskById(taskId: string): Promise<TaskItem> {

@@ -70,7 +70,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const {
     user,
     organisationId,
-    memberships,
     canSee,
     canAccess,
   } = useSessionStore();
@@ -89,9 +88,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     canAccess('divisions.view', 'organisation', organisationId, organisationId);
   const canAssign = canSee('tasks.assign');
   const canViewDivisions = canSee('divisions.view');
-  const canViewAttendance = canSee('attendance.view') || isExecutive;
-  const canViewPeople = canSee('employees.read') || isExecutive;
-  const canViewInsights = canSee('ai.insights.view') || isExecutive;
+  const canViewAttendance = canSee('attendance.view') || canSee('attendance.read_scope');
+  const canViewPeople = canSee('employees.read') || canSee('employees.view');
+  const canViewInsights = canSee('ai.insights.view') || canAccess('dashboard.view', 'organisation', organisationId, organisationId);
 
   const {
     data: homeData,
@@ -127,10 +126,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       : allDivisions.filter(
           (d) =>
             canAccess('divisions.view', 'division', d.id, organisationId) ||
-            (Boolean(memberships?.divisionIds?.includes(d.id)) &&
-              canAccess('dashboard.view', 'division', d.id, organisationId))
+            canAccess('dashboard.view', 'division', d.id, organisationId)
         );
-  }, [canAccess, homeData?.divisions, isExecutive, memberships?.divisionIds, organisationId]);
+  }, [canAccess, homeData?.divisions, isExecutive, organisationId]);
 
   useEffect(() => {
     if (divisionId && homeData && !scopedDivisions.some((d) => d.id === divisionId)) {

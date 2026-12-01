@@ -25,8 +25,14 @@ function invalidateTaskRelatedQueries(
 
 export const useInfiniteTasksQuery = (filters?: TaskListParams, pageSize: number = 20) => {
   const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   return useInfiniteQuery({
-    queryKey: queryKeys.taskList(organisationId, { ...filters, paginated: true, pageSize }),
+    queryKey: [
+      ...queryKeys.taskList(organisationId, { ...filters, paginated: true, pageSize }),
+      accountId,
+      `perm:${permissionGeneration}`,
+    ],
     queryFn: ({ pageParam }) =>
       taskRepository.getTasksPage({
         ...filters,
@@ -38,18 +44,46 @@ export const useInfiniteTasksQuery = (filters?: TaskListParams, pageSize: number
   });
 };
 
+export const useTaskSummaryQuery = (filters?: TaskListParams) => {
+  const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
+  return useQuery({
+    queryKey: [
+      ...queryKeys.tasks(organisationId),
+      'summary',
+      filters || {},
+      accountId,
+      `perm:${permissionGeneration}`,
+    ],
+    queryFn: () => taskRepository.getTaskSummary(filters),
+  });
+};
+
 export const useTasksQuery = (filters?: TaskListParams) => {
   const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   return useQuery({
-    queryKey: queryKeys.taskList(organisationId, filters),
+    queryKey: [
+      ...queryKeys.taskList(organisationId, filters),
+      accountId,
+      `perm:${permissionGeneration}`,
+    ],
     queryFn: () => taskRepository.getTasks(filters),
   });
 };
 
 export const useTaskDetailQuery = (taskId: string) => {
   const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   return useQuery({
-    queryKey: queryKeys.taskDetail(organisationId, taskId),
+    queryKey: [
+      ...queryKeys.taskDetail(organisationId, taskId),
+      accountId,
+      `perm:${permissionGeneration}`,
+    ],
     queryFn: () => taskRepository.getTaskById(taskId),
     enabled: !!taskId,
   });

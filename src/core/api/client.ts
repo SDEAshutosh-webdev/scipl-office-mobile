@@ -266,7 +266,7 @@ class ApiClient {
     }
 
     if (url === '/tasks') {
-      const filtered = mockTransport.listTasks(config?.params);
+      const filtered = mockTransport.listTasks(config?.params, this.authContext);
       return mockTransport.paginate(
         filtered,
         config?.params?.cursor,
@@ -274,10 +274,14 @@ class ApiClient {
       ) as unknown as T;
     }
 
+    if (url === '/tasks/summary') {
+      return mockTransport.getTaskSummary(config?.params, this.authContext) as unknown as T;
+    }
+
     if (url.startsWith('/tasks/') && url.endsWith('/timeline')) {
       const parts = url.split('/');
       return mockTransport.paginate(
-        mockTransport.getTimeline(parts[2]),
+        mockTransport.getTimeline(parts[2], this.authContext),
         config?.params?.cursor,
         config?.params?.pageSize ?? config?.params?.limit
       ) as unknown as T;
@@ -286,7 +290,7 @@ class ApiClient {
     if (url.startsWith('/tasks/') && url.endsWith('/comments')) {
       const parts = url.split('/');
       return mockTransport.paginate(
-        mockTransport.getComments(parts[2]),
+        mockTransport.getComments(parts[2], this.authContext),
         config?.params?.cursor,
         config?.params?.pageSize ?? config?.params?.limit
       ) as unknown as T;
@@ -294,7 +298,7 @@ class ApiClient {
 
     if (url.startsWith('/tasks/')) {
       const parts = url.split('/');
-      const task = mockTransport.getTask(parts[2]);
+      const task = mockTransport.getTask(parts[2], this.authContext);
       if (!task) {
         throw new AppError({
           title: 'Not Found',
@@ -562,15 +566,15 @@ class ApiClient {
     }
 
     if (url === '/tasks') {
-      return mockTransport.createTask(data) as unknown as T;
+      return mockTransport.createTask(data, this.authContext) as unknown as T;
     }
 
     if (url === '/tasks/bulk') {
-      return mockTransport.bulkCreateTasks(data) as unknown as T;
+      return mockTransport.bulkCreateTasks(data, this.authContext) as unknown as T;
     }
 
     if (url === '/tasks/recurring') {
-      return mockTransport.createRecurringTasks(data) as unknown as T;
+      return mockTransport.createRecurringTasks(data, this.authContext) as unknown as T;
     }
 
     if (url === '/notifications/read-all') {
@@ -599,15 +603,20 @@ class ApiClient {
         });
       }
       const idempotencyKey = headers?.['Idempotency-Key'] ?? headers?.['idempotency-key'];
-      return mockTransport.executeTaskAction(parts[2], data, {
-        ifMatch: String(ifMatch).trim(),
-        idempotencyKey,
-      }) as unknown as T;
+      return mockTransport.executeTaskAction(
+        parts[2],
+        data,
+        {
+          ifMatch: String(ifMatch).trim(),
+          idempotencyKey,
+        },
+        this.authContext
+      ) as unknown as T;
     }
 
     if (url.startsWith('/tasks/') && url.endsWith('/comments')) {
       const parts = url.split('/');
-      return mockTransport.addComment(parts[2], data.content) as unknown as T;
+      return mockTransport.addComment(parts[2], data.content, this.authContext) as unknown as T;
     }
 
     throw new AppError({

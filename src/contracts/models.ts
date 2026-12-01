@@ -66,6 +66,12 @@ export interface TaskKpis {
   completionPercentage: number;
 }
 
+export interface TaskSummaryResponse extends TaskKpis {
+  dueToday: number;
+  overdue: number;
+  asOfUtc: string;
+}
+
 export interface AttendanceKpis {
   totalRecords: number;
   uniqueEmployeeCount: number;

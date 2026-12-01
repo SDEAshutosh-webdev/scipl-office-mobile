@@ -10,7 +10,7 @@ import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
 import { ListLayout } from '@/design-system/layouts/ListLayout';
 import { TaskCard } from '../components/TaskCard';
-import { useInfiniteTasksQuery } from '../hooks/useTasks';
+import { useInfiniteTasksQuery, useTaskSummaryQuery } from '../hooks/useTasks';
 import { useDashboardHomeQuery } from '@/features/dashboard/hooks/useDashboard';
 import { useSessionStore } from '@/engines/session/session.service';
 import { TaskItem, TaskPriority, TaskStatus } from '@/contracts/models';
@@ -181,6 +181,24 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
   const statusFilter =
     activeStatus === 'all' || activeStatus === 'open' ? undefined : activeStatus;
 
+  const taskQueryFilters = useMemo(
+    () => ({
+      query: searchQuery || undefined,
+      status: statusFilter,
+      divisionId: divisionId || undefined,
+      period,
+      assignedById: activeTab === 'assignedByMe' ? userId : undefined,
+      assignedToId: activeTab === 'assignedToMe' ? userId : undefined,
+    }),
+    [activeTab, divisionId, period, searchQuery, statusFilter, userId]
+  );
+
+  const {
+    data: summaryData,
+    isLoading: isSummaryLoading,
+    isError: isSummaryError,
+  } = useTaskSummaryQuery(taskQueryFilters);
+
   const {
     data,
     isLoading,
@@ -190,14 +208,7 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
-  } = useInfiniteTasksQuery({
-    query: searchQuery || undefined,
-    status: statusFilter,
-    divisionId: divisionId || undefined,
-    period,
-    assignedById: activeTab === 'assignedByMe' ? userId : undefined,
-    assignedToId: activeTab === 'assignedToMe' ? userId : undefined,
-  });
+  } = useInfiniteTasksQuery(taskQueryFilters);
 
   const tasks: TaskItem[] = useMemo(
     () => data?.pages.flatMap((p) => p.items) ?? [],
@@ -212,7 +223,6 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
     return sortTasks(base, sortBy);
   }, [activeStatus, sortBy, tasks]);
 
-  const overview = useMemo(() => computeTaskOverview(tasks), [tasks]);
   const rows = useMemo(() => groupTasksToRows(filteredTasks, groupBy), [filteredTasks, groupBy]);
 
   return (
@@ -232,7 +242,7 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
             )}
           </View>
 
-          {/* Completion Overview & Due/Overdue Summary (No double-counting) */}
+          {/* Authoritative Task Summary (GET /tasks/summary — never displays misleading zeros when unavailable) */}
           <View
             style={[
               styles.overviewCard,
@@ -243,23 +253,35 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
               },
             ]}
           >
-            <View style={styles.overviewTop}>
-              <AppText variant="captionMedium" weight="700">
-                Total {overview.total} · Open {overview.open} · Closed {overview.closed} · Hold {overview.hold} · Reopen {overview.reopened}
+            {isSummaryLoading && !summaryData ? (
+              <AppText variant="caption" tone="muted">
+                Loading task summary...
               </AppText>
-              <AppText variant="captionMedium" color={theme.accent} weight="800">
-                {overview.completionPercentage}%
+            ) : isSummaryError || !summaryData ? (
+              <AppText variant="caption" color={theme.warning} weight="600">
+                Task summary unavailable — pull to refresh.
               </AppText>
-            </View>
-            <ProgressBar progress={overview.completionPercentage} height={4} color={theme.accent} />
-            <View style={styles.dueBadgeRow}>
-              <AppText variant="caption" color={overview.dueToday > 0 ? theme.warning : theme.textMuted} weight="600">
-                Due today: {overview.dueToday}
-              </AppText>
-              <AppText variant="caption" color={overview.overdue > 0 ? theme.danger : theme.textMuted} weight="700">
-                Overdue: {overview.overdue}
-              </AppText>
-            </View>
+            ) : (
+              <>
+                <View style={styles.overviewTop}>
+                  <AppText variant="captionMedium" weight="700">
+                    Total {summaryData.total} · Open {summaryData.open} · Closed {summaryData.closed} · Hold {summaryData.hold} · Reopen {summaryData.reopened}
+                  </AppText>
+                  <AppText variant="captionMedium" color={theme.accent} weight="800">
+                    {summaryData.completionPercentage}%
+                  </AppText>
+                </View>
+                <ProgressBar progress={summaryData.completionPercentage} height={4} color={theme.accent} />
+                <View style={styles.dueBadgeRow}>
+                  <AppText variant="caption" color={summaryData.dueToday > 0 ? theme.warning : theme.textMuted} weight="600">
+                    Due today: {summaryData.dueToday}
+                  </AppText>
+                  <AppText variant="caption" color={summaryData.overdue > 0 ? theme.danger : theme.textMuted} weight="700">
+                    Overdue: {summaryData.overdue}
+                  </AppText>
+                </View>
+              </>
+            )}
           </View>
 
           <SearchBar
