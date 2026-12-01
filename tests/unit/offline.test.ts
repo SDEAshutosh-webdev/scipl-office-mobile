@@ -185,10 +185,10 @@ describe('Phase 4 Checkpoint 3: Offline SQLite Engine', () => {
 
   it('runs versioned migrations idempotently and rejects storing auth tokens in SQLite', async () => {
     const versions = await offlineService.getAppliedMigrationVersions();
-    expect(versions).toEqual([1, 2, 3, 4]);
+    expect(versions).toEqual([1, 2, 3, 4, 5]);
     // Re-initialize does not duplicate migrations
     offlineService.resetInitializationForTesting();
-    expect(await offlineService.getAppliedMigrationVersions()).toEqual([1, 2, 3, 4]);
+    expect(await offlineService.getAppliedMigrationVersions()).toEqual([1, 2, 3, 4, 5]);
 
     await expect(
       offlineService.saveDraft({

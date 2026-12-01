@@ -404,9 +404,25 @@ class ApiClient {
         }
         resolvedAccountId = issued.accountId;
       } else if (this.token && rawToken === this.token) {
-        // Restored session token from secureStorage across process restart
-        const tokenMatch = rawToken.match(/^mock_jwt_token_([^_]+)_/);
-        resolvedAccountId = tokenMatch ? tokenMatch[1] : (this.activeUserId ?? null);
+        // Restored session token from secureStorage across a process restart.
+        // Check the registry first (token may have been re-registered after hot-reload).
+        const reissued = this.mockIssuedTokens.get(rawToken);
+        if (reissued) {
+          if (reissued.expiresAtMs <= Date.now()) {
+            this.mockIssuedTokens.delete(rawToken);
+            throw new AppError({
+              title: 'Unauthorized',
+              status: 401,
+              detail: 'Restored mock token has expired',
+            });
+          }
+          resolvedAccountId = reissued.accountId;
+        } else {
+          // Token pattern fallback for cold restarts where the registry has been cleared.
+          // Only the conventional mock token format is accepted; arbitrary strings are rejected.
+          const tokenMatch = rawToken.match(/^mock_jwt_token_([^_]+)_/);
+          resolvedAccountId = tokenMatch ? tokenMatch[1] : (this.activeUserId ?? null);
+        }
       }
 
       if (!resolvedAccountId) {

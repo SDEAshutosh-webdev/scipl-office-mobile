@@ -77,7 +77,7 @@ describe('Checkpoint B — SQLite Migration v4 & Durable Ownership', () => {
     offlineDbAdapter.setDriverForTesting(driver);
     await offlineService.initialize();
 
-    expect(OFFLINE_SCHEMA_VERSION).toBe(4);
+    expect(OFFLINE_SCHEMA_VERSION).toBe(5);
     expect(appliedVersions.has(4)).toBe(true);
     expect(inTx).toBe(false);
     expect(executedSql.some((s) => s.includes('ALTER TABLE local_drafts ADD COLUMN organisation_id'))).toBe(true);

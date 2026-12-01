@@ -84,3 +84,21 @@
   - `npx jest tests/unit/phase6-unified-workspace.test.ts tests/unit/admin.test.ts tests/unit/appLock.test.ts tests/unit/voice.test.ts tests/unit/engines.test.ts --no-coverage`: PASS
   - `npx react-native bundle --platform android --dev false --entry-file index.js --bundle-output diagnostics/phase6-closure-release.bundle`: PASS (exit 0)
   - Legacy test suites still migrating from `setUserSession` to `activateSession` (tracked in `REMEDIATION-QUEUE.md`).
+
+## Phase 6 Final Ownership and Lifecycle Closure (Gates 1–3 — 2026-12-01)
+- **Status:** COMPLETE (Pending Technical Lead Review of `PHASE-06-OWNERSHIP-FINAL.zip`)
+- **Gate 1 (Offline Ownership Migration):**
+  - `src/engines/offline/offline.migrations.ts`: bumped `OFFLINE_SCHEMA_VERSION = 5`, added `is_legacy INTEGER NOT NULL DEFAULT 1` to `local_drafts` and `outbox_operations` plus `(account_id, organisation_id, is_legacy)` indexes.
+  - `src/engines/offline/offline.service.ts`: added `isLegacy` to `OfflineDraftRecord` and `PersistedOutboxRecord`; `saveDraft` and `persistOutboxItem` enforce `organisationId` for new records (`is_legacy = 0`), serialize all in-memory file ref mutations inside `withFileLifecycleLock`, and removed `x-workspace-id` from `ALLOWLISTED_PERSISTED_HEADERS`; added `listDraftsByOrganisation`; updated `recoverScopeAfterRestart` to query `WHERE account_id = ? AND organisation_id = ? AND is_legacy = 0` (quarantining legacy workspace-scoped records) and map `organisation_id`, `scope_type`, `scope_id`, `is_legacy` back to records.
+  - `src/engines/sync/sync.service.ts`: `enqueueMutation` passes `organisationId`, `scopeType: 'organisation'`, `scopeId`, `isLegacy: false` to `persistOutboxItem`; `restoreFromOfflineDb` queries by `organisationId`; removed `x-workspace-id` from outbox replay headers; `pendingCount` counts `Pending` plus `Failed` items with `attempts < maxRetryAttempts`.
+- **Gate 2 (Lifecycle Safeguards):**
+  - `src/engines/session/session.service.ts`: real-mode `restoreSession` verifies returned `GET /me` `accountId`, `employeeId`, and `organisationId` against stored session identity and fails closed on mismatch; `replaceProfile` calls `queryClient.removeQueries()` when any capability is revoked.
+  - `src/core/api/client.ts`: mock `GET /me` checks `mockIssuedTokens` expiry on restored tokens as well as newly issued tokens.
+- **Gate 3 (Verification):**
+  - `npx tsc --noEmit`: **PASS** (exit code `0`, `diagnostics/phase6-ownership-typecheck.log`)
+  - `npm run lint`: **PASS** (exit code `0`, `diagnostics/phase6-ownership-lint.log`)
+  - `npm test -- --no-coverage`: **PASS** (exit code `0`, **33/33 suites, 214/214 tests**, `diagnostics/phase6-ownership-jest.log`)
+  - `npx react-native bundle --platform android --dev false --entry-file index.js --bundle-output diagnostics/phase6-ownership-release.bundle`: **PASS** (exit code `0`, `diagnostics/phase6-ownership-metro.log`)
+  - `cd android; .\gradlew.bat assembleDebug assembleRelease`: **PASS** (exit code `0`, `BUILD SUCCESSFUL in 1m 22s`, `diagnostics/phase6-ownership-gradle.log`)
+  - Physical Android device (`HA2392P0`): **BLOCKED** (device not attached via ADB at verification time)
+  - iOS build / device verification: **BLOCKED** (Windows host)

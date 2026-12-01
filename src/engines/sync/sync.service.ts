@@ -9,6 +9,7 @@ import { computeBackoffDelayMs, offlineService } from '../offline/offline.servic
 
 interface SessionScopeSnapshot {
   accountId: string;
+  organisationId: string;
   workspaceId: string;
   sessionGen: number;
   workspaceGen: number;
@@ -22,6 +23,7 @@ function getAuthenticatedScope(): SessionScopeSnapshot | null {
   }
   return {
     accountId: s.user.accountId,
+    organisationId: s.organisationId,
     workspaceId: s.organisationId,
     sessionGen: sessionService.getSessionGeneration(),
     workspaceGen: sessionService.getPermissionGeneration(),
@@ -118,17 +120,18 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     }
   },
 
-  restoreFromOfflineDb: async (accountId: string, workspaceId: string) => {
+  restoreFromOfflineDb: async (accountId: string, organisationId: string) => {
     const scope = getAuthenticatedScope();
-    if (!scope || scope.accountId !== accountId || scope.workspaceId !== workspaceId) {
+    if (!scope || scope.accountId !== accountId || scope.organisationId !== organisationId) {
       throw new Error('Authenticated, unlocked matching scope required for offline recovery.');
     }
 
-    const recovered = await offlineService.recoverScopeAfterRestart(accountId, workspaceId);
+    const recovered = await offlineService.recoverScopeAfterRestart(accountId, organisationId);
     if (!isSameScope(scope)) {
       return;
     }
 
+    const maxAttempts = offlineService.getMaxRetryAttempts();
     const items: OutboxItem[] = recovered.map((r) => ({
       id: r.id,
       idempotencyKey: r.idempotencyKey,
@@ -146,7 +149,10 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     }));
     set({
       outbox: items,
-      pendingCount: items.filter((i) => i.status === 'Pending' || i.status === 'Failed').length,
+      // Count Pending AND Failed items that still have eligible retries
+      pendingCount: items.filter(
+        (i) => i.status === 'Pending' || (i.status === 'Failed' && i.attempts < maxAttempts)
+      ).length,
     });
     scheduleNextRetry(scope, items, get().isOnline, get().isSyncing, () => {
       if (isSameScope(scope) && get().isOnline && !get().isSyncing) {
@@ -194,6 +200,10 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       idempotencyKey,
       accountId: scope.accountId,
       workspaceId: scope.workspaceId,
+      organisationId: scope.organisationId,
+      scopeType: 'organisation',
+      scopeId: scope.organisationId,
+      isLegacy: false,
       endpoint,
       payload: (payload ?? {}) as Record<string, unknown>,
       headers,
@@ -209,10 +219,14 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       throw new Error('Offline enqueue cancelled due to session or workspace change.');
     }
 
+    const maxAttempts = offlineService.getMaxRetryAttempts();
     const updated = [...get().outbox, newItem];
     set({
       outbox: updated,
-      pendingCount: updated.filter((i) => i.status === 'Pending').length,
+      // Count Pending AND Failed items with eligible retries
+      pendingCount: updated.filter(
+        (i) => i.status === 'Pending' || (i.status === 'Failed' && i.attempts < maxAttempts)
+      ).length,
     });
 
     if (get().isOnline && !get().isSyncing) {
@@ -299,7 +313,6 @@ export const useSyncStore = create<SyncState>((set, get) => ({
               headers: {
                 ...(item.headers || {}),
                 'Idempotency-Key': item.idempotencyKey,
-                'x-workspace-id': item.workspaceId,
               },
             });
 

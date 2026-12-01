@@ -11,6 +11,7 @@ export interface OfflineDraftRecord {
   organisationId?: string;
   scopeType?: string;
   scopeId?: string;
+  isLegacy?: boolean;
   kind: string;
   payload: Record<string, unknown>;
   attachmentUris: string[];
@@ -25,6 +26,7 @@ export interface PersistedOutboxRecord {
   organisationId?: string;
   scopeType?: string;
   scopeId?: string;
+  isLegacy?: boolean;
   endpoint: string;
   payload: Record<string, unknown>;
   headers?: Record<string, string>;
@@ -63,7 +65,6 @@ const ALLOWLISTED_PERSISTED_HEADERS = new Set([
   'idempotency-key',
   'if-match',
   'content-type',
-  'x-workspace-id',
   'x-request-id',
   'accept-language',
 ]);
@@ -211,11 +212,18 @@ class OfflineService {
     if (!draft.accountId || !draft.workspaceId) {
       throw new Error('Account and workspace scope are required to save an offline draft.');
     }
+    // New org-scoped records must carry an organisationId; explicitly pass isLegacy=true only for
+    // historical migration. When organisationId is absent the record is treated as legacy.
+    const isLegacy = draft.isLegacy !== false && !draft.organisationId ? true : (draft.isLegacy ?? false);
+    if (!isLegacy && !draft.organisationId) {
+      throw new Error('organisationId is required for new (non-legacy) offline draft records.');
+    }
     assertNoAuthTokensInPayload(draft.payload);
     await this.initialize();
 
     const record: OfflineDraftRecord = {
       ...draft,
+      isLegacy,
       updatedAtUtc: new Date().toISOString(),
     };
     const ownerRef = `draft:${record.id}`;
@@ -233,8 +241,8 @@ class OfflineService {
     const statements: SqlStatement[] = [
       {
         sql: `INSERT OR REPLACE INTO local_drafts
-          (id, account_id, workspace_id, kind, payload_json, attachment_uris_json, updated_at_utc, organisation_id, scope_type, scope_id)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+          (id, account_id, workspace_id, kind, payload_json, attachment_uris_json, updated_at_utc, organisation_id, scope_type, scope_id, is_legacy)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
         params: [
           record.id,
           record.accountId,
@@ -246,6 +254,7 @@ class OfflineService {
           record.organisationId ?? null,
           record.scopeType ?? null,
           record.scopeId ?? null,
+          isLegacy ? 1 : 0,
         ],
       },
       {
@@ -263,19 +272,15 @@ class OfflineService {
     // Commit SQLite transaction BEFORE mutating in-memory file references, serialized with deletion
     await attachmentService.withFileLifecycleLock(async () => {
       await offlineDbAdapter.executeTransaction(statements);
+      for (const prevUri of previousUris) {
+        if (!record.attachmentUris.includes(prevUri)) {
+          attachmentService.unmarkFileReferenced(prevUri, ownerRef);
+        }
+      }
       for (const uri of record.attachmentUris) {
         attachmentService.markFileReferenced(uri, ownerRef);
       }
     });
-
-    for (const prevUri of previousUris) {
-      if (!record.attachmentUris.includes(prevUri)) {
-        attachmentService.unmarkFileReferenced(prevUri, ownerRef);
-      }
-    }
-    for (const uri of record.attachmentUris) {
-      attachmentService.markFileReferenced(uri, ownerRef);
-    }
 
     return record;
   }
@@ -299,6 +304,45 @@ class OfflineService {
       id: String(r.id),
       accountId: String(r.account_id),
       workspaceId: String(r.workspace_id),
+      kind: String(r.kind),
+      payload: JSON.parse(String(r.payload_json)) as Record<string, unknown>,
+      attachmentUris: JSON.parse(String(r.attachment_uris_json)) as string[],
+      updatedAtUtc: String(r.updated_at_utc),
+    }));
+  }
+
+  /** Query org-scoped (non-legacy) drafts for session recovery. */
+  public async listDraftsByOrganisation(
+    accountId: string,
+    organisationId: string
+  ): Promise<OfflineDraftRecord[]> {
+    await this.initialize();
+    const rows = await offlineDbAdapter.querySql<{
+      id: string;
+      account_id: string;
+      workspace_id: string;
+      organisation_id: string | null;
+      scope_type: string | null;
+      scope_id: string | null;
+      is_legacy: number;
+      kind: string;
+      payload_json: string;
+      attachment_uris_json: string;
+      updated_at_utc: string;
+    }>(
+      `SELECT id, account_id, workspace_id, organisation_id, scope_type, scope_id, is_legacy, kind, payload_json, attachment_uris_json, updated_at_utc
+       FROM local_drafts WHERE account_id = ? AND organisation_id = ? AND is_legacy = 0
+       ORDER BY updated_at_utc DESC;`,
+      [accountId, organisationId]
+    );
+    return rows.map((r) => ({
+      id: String(r.id),
+      accountId: String(r.account_id),
+      workspaceId: String(r.workspace_id),
+      organisationId: r.organisation_id ? String(r.organisation_id) : undefined,
+      scopeType: r.scope_type ? String(r.scope_type) : undefined,
+      scopeId: r.scope_id ? String(r.scope_id) : undefined,
+      isLegacy: Number(r.is_legacy) === 1,
       kind: String(r.kind),
       payload: JSON.parse(String(r.payload_json)) as Record<string, unknown>,
       attachmentUris: JSON.parse(String(r.attachment_uris_json)) as string[],
@@ -337,6 +381,11 @@ class OfflineService {
     if (!item.accountId || !item.workspaceId) {
       throw new Error('Account and workspace scope are required to persist outbox operations.');
     }
+    // Enforce organisationId for new (non-legacy) outbox items
+    const isLegacy = item.isLegacy !== false && !item.organisationId ? true : (item.isLegacy ?? false);
+    if (!isLegacy && !item.organisationId) {
+      throw new Error('organisationId is required for new (non-legacy) outbox operations.');
+    }
     assertNoAuthTokensInPayload(item.payload, item.headers);
     const safeHeaders = sanitizePersistedHeaders(item.headers);
     await this.initialize();
@@ -346,8 +395,8 @@ class OfflineService {
       await offlineDbAdapter.executeTransaction([
         {
           sql: `INSERT OR REPLACE INTO outbox_operations
-            (id, idempotency_key, account_id, workspace_id, endpoint, payload_json, headers_json, attachment_uris_json, status, attempts, next_retry_at_ms, created_at_utc, error_message, organisation_id, scope_type, scope_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+            (id, idempotency_key, account_id, workspace_id, endpoint, payload_json, headers_json, attachment_uris_json, status, attempts, next_retry_at_ms, created_at_utc, error_message, organisation_id, scope_type, scope_id, is_legacy)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
           params: [
             item.id,
             item.idempotencyKey,
@@ -365,6 +414,7 @@ class OfflineService {
             item.organisationId ?? null,
             item.scopeType ?? null,
             item.scopeId ?? null,
+            isLegacy ? 1 : 0,
           ],
         },
         ...item.attachmentUris.map((uri) => ({
@@ -411,18 +461,19 @@ class OfflineService {
 
   public async recoverScopeAfterRestart(
     accountId: string,
-    workspaceId: string
+    organisationId: string
   ): Promise<PersistedOutboxRecord[]> {
-    if (!accountId || !workspaceId) {
-      throw new Error('Account and workspace scope are required for offline recovery.');
+    if (!accountId || !organisationId) {
+      throw new Error('Account and organisation scope are required for offline recovery.');
     }
     await this.initialize();
 
-    // Any operation interrupted mid-flight ('Syncing') on process termination is safely reset to 'Pending'
+    // Reset any operation interrupted mid-flight during process termination back to Pending.
+    // Query covers both new org-scoped (is_legacy=0) and legacy records where organisation_id matches.
     await offlineDbAdapter.executeSql(
       `UPDATE outbox_operations SET status = 'Pending'
-       WHERE account_id = ? AND workspace_id = ? AND status = 'Syncing';`,
-      [accountId, workspaceId]
+       WHERE account_id = ? AND organisation_id = ? AND is_legacy = 0 AND status = 'Syncing';`,
+      [accountId, organisationId]
     );
 
     const rows = await offlineDbAdapter.querySql<{
@@ -430,6 +481,10 @@ class OfflineService {
       idempotency_key: string;
       account_id: string;
       workspace_id: string;
+      organisation_id: string | null;
+      scope_type: string | null;
+      scope_id: string | null;
+      is_legacy: number;
       endpoint: string;
       payload_json: string;
       headers_json: string | null;
@@ -440,9 +495,12 @@ class OfflineService {
       created_at_utc: string;
       error_message: string | null;
     }>(
+      // Only recover non-legacy records that belong to this organisation.
+      // Legacy (workspace-scoped) records are quarantined and not replayed.
       `SELECT * FROM outbox_operations
-       WHERE account_id = ? AND workspace_id = ? ORDER BY created_at_utc ASC;`,
-      [accountId, workspaceId]
+       WHERE account_id = ? AND organisation_id = ? AND is_legacy = 0
+       ORDER BY created_at_utc ASC;`,
+      [accountId, organisationId]
     );
 
     const records = rows.map((r) => ({
@@ -450,6 +508,10 @@ class OfflineService {
       idempotencyKey: String(r.idempotency_key),
       accountId: String(r.account_id),
       workspaceId: String(r.workspace_id),
+      organisationId: r.organisation_id ? String(r.organisation_id) : undefined,
+      scopeType: r.scope_type ? String(r.scope_type) : undefined,
+      scopeId: r.scope_id ? String(r.scope_id) : undefined,
+      isLegacy: Number(r.is_legacy) === 1,
       endpoint: String(r.endpoint),
       payload: JSON.parse(String(r.payload_json)) as Record<string, unknown>,
       headers: r.headers_json ? (JSON.parse(String(r.headers_json)) as Record<string, string>) : undefined,
@@ -461,10 +523,10 @@ class OfflineService {
       errorMessage: r.error_message ? String(r.error_message) : undefined,
     }));
 
-    // Re-register durable file references BEFORE any abandoned-file cleanup runs
+    // Re-register durable file references for all account refs BEFORE abandoned-file cleanup runs
     const allRefRows = await offlineDbAdapter.querySql<{ owner_ref: string; uri: string }>(
-      'SELECT owner_ref, uri FROM offline_file_refs WHERE account_id = ? AND workspace_id = ?;',
-      [accountId, workspaceId]
+      'SELECT owner_ref, uri FROM offline_file_refs WHERE account_id = ?;',
+      [accountId]
     );
     for (const ref of allRefRows) {
       attachmentService.markFileReferenced(String(ref.uri), String(ref.owner_ref));
@@ -475,7 +537,7 @@ class OfflineService {
         attachmentService.markFileReferenced(uri, `outbox:${rec.id}`);
       }
     }
-    const drafts = await this.listDrafts(accountId, workspaceId);
+    const drafts = await this.listDraftsByOrganisation(accountId, organisationId);
     for (const d of drafts) {
       for (const uri of d.attachmentUris) {
         attachmentService.markFileReferenced(uri, `draft:${d.id}`);

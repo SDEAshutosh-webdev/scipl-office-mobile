@@ -403,6 +403,17 @@ export const useSessionStore = create<SessionState>((set, get) => {
                 return false;
               }
               const profile = validateUnifiedUserProfile(rawProfile);
+
+              // G2.1 — Identity check: server profile must match the stored credentials.
+              // A mismatch (e.g. token replayed for a different account) is a security violation.
+              if (
+                profile.accountId !== data.accountId ||
+                profile.employeeId !== data.employeeId ||
+                profile.organisationId !== data.organisationId
+              ) {
+                return await failClosed(false, true);
+              }
+
               apiClient.setActiveUserId(profile.accountId);
               apiClient.setOrganisation(profile.organisationId);
 
@@ -662,9 +673,12 @@ export const useSessionStore = create<SessionState>((set, get) => {
         throw new Error('Cannot replace profile for an unauthenticated or mismatched identity.');
       }
 
+      const prevCapabilities = state.capabilities;
       const nextCapabilities = Array.isArray(validated.effectiveCapabilities)
         ? [...validated.effectiveCapabilities]
         : [];
+      const nextCapSet = new Set(nextCapabilities);
+      const hadRevocation = prevCapabilities.some((cap) => !nextCapSet.has(cap));
 
       set((s) => ({
         organisationId: validated.organisationId,
@@ -684,7 +698,11 @@ export const useSessionStore = create<SessionState>((set, get) => {
       }));
 
       await queryClient.cancelQueries();
-      await queryClient.invalidateQueries();
+      if (hadRevocation) {
+        queryClient.removeQueries();
+      } else {
+        await queryClient.invalidateQueries();
+      }
 
       const gen = sessionGeneration;
       await enqueuePersistence(async () => {

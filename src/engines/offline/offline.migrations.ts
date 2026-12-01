@@ -6,7 +6,7 @@ export interface OfflineMigration {
   statements: SqlStatement[];
 }
 
-export const OFFLINE_SCHEMA_VERSION = 4;
+export const OFFLINE_SCHEMA_VERSION = 5;
 
 export const OFFLINE_MIGRATIONS: OfflineMigration[] = [
   {
@@ -118,6 +118,27 @@ export const OFFLINE_MIGRATIONS: OfflineMigration[] = [
       },
       {
         sql: `CREATE INDEX IF NOT EXISTS idx_outbox_account_org_status ON outbox_operations(account_id, organisation_id, status);`,
+      },
+    ],
+  },
+  {
+    version: 5,
+    name: 'add_is_legacy_ownership_flag',
+    statements: [
+      {
+        // is_legacy = 0: new org-scoped record; is_legacy = 1: historical workspace-scoped (DEFAULT for existing rows)
+        sql: `ALTER TABLE local_drafts ADD COLUMN is_legacy INTEGER NOT NULL DEFAULT 1;`,
+      },
+      {
+        sql: `ALTER TABLE outbox_operations ADD COLUMN is_legacy INTEGER NOT NULL DEFAULT 1;`,
+      },
+      {
+        sql: `CREATE INDEX IF NOT EXISTS idx_local_drafts_org_legacy
+          ON local_drafts (account_id, organisation_id, is_legacy);`,
+      },
+      {
+        sql: `CREATE INDEX IF NOT EXISTS idx_outbox_org_legacy_status
+          ON outbox_operations (account_id, organisation_id, is_legacy, status);`,
       },
     ],
   },

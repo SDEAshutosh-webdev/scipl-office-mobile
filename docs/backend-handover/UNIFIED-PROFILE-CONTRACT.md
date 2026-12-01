@@ -61,3 +61,9 @@
 - `hasAnyCapability(assignments, capability, organisationId)` controls UI feature visibility only.
 - `canAccessResource(assignments, capability, { activeOrganisationId, organisationId, scopeType, scopeId })` guards protected actions.
 - Backend remains authoritative and must return `401 Unauthorized` on expired/revoked tokens and `403 Forbidden` on insufficient scope/capability.
+
+## 4. Scope Headers & Offline Ownership
+
+- `organisationId` (`x-organisation-id`) is the authoritative tenant/organisation scope across API requests, offline SQLite drafts, and outbox replay.
+- Legacy `workspace_id` is retained in local SQLite schema (`is_legacy = 1`) solely as historical metadata; legacy workspace-scoped records are quarantined and never replayed.
+- `x-workspace-id` is no longer persisted in offline outbox headers or sent during outbox replay.

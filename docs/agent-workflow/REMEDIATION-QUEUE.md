@@ -43,6 +43,11 @@ Closed Phase 4 findings 1–11, restricted Android cleartext traffic to debug-on
 ## Phase 6 — Claude design and user flows
 Implement approved UI design and user-flow changes recorded in `docs/product/FINAL-DESIGN-AND-FLOW-BACKLOG.md`, preserving reusable primitives, shared components, layouts, forms, semantic tokens and navigation abstractions. Stop for review.
 
+### Phase 6 Engine Closure & Ownership Migration (Gates 1–3 — Complete, Pending TL Review)
+- F01–F06 (Shared file lifecycle lock, fail-closed durable URI lookup, central `safeDeleteFile`, unified retry scheduling, mock credential registry, independent `permissionGeneration` & persistence): **CLOSED**
+- Gate 1 (SQLite v5 `is_legacy` flag, org-scoped `recoverScopeAfterRestart` & `listDraftsByOrganisation`, `enqueueMutation` org ownership, `x-workspace-id` removal, `pendingCount` eligible-retry fix): **CLOSED**
+- Gate 2 (Real-mode `restoreSession` identity check, `replaceProfile` capability-revocation query removal, mock restored-token expiry check): **CLOSED**
+
 ## Phase 6A — Final API contracts
 Jointly finalize and approve the deferred Phase 3 OpenAPI contract decisions (Decisions #1–#6 in `docs/contracts/BACKEND-FRONTEND-DECISIONS.md` and `docs/audits/API-CONTRACT-GAP-MATRIX.md`) against the implemented Phase 6 design and user flows, and generate canonical OpenAPI DTOs + typed repository mappers. Stop for review.
 
