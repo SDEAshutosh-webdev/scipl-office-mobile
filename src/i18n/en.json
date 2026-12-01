@@ -51,6 +51,7 @@
     "people": "People",
     "attendance": "Attendance",
     "profile": "Profile",
+    "more": "More",
     "moduleUnavailable": "This executive analytics view is not enabled in the current build."
   },
   "kpi": {
