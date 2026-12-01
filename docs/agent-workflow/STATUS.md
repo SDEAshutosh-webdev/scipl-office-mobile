@@ -1,6 +1,6 @@
 # Agent handover status
 
-- Active phase: **Phase 6 — Visual Implementation Sprint 1 (Shared Design System & Executive Home)** — Latest Design Package (`docs/references/phase-06/latest-design-team/`) imported & verified (4 artboards + screenshots), Checkpoint A (Bounded Engineering Containment) & Checkpoints B–E (Design System Tokens + Executive Home + Business-Rule Boundaries) **COMPLETE** (`35/35` Jest suites, `225/225` tests, `typecheck` and `lint` PASS). Engine foundation conditionally accepted by Technical Lead for controlled UI development (baseline: 214 tests / 33 suites, SQLite schema v5, unified employee session with multiple scoped roles).
+- Active phase: **Phase 6 — UI Sprint 2 (Home Closure & Task Management)** — Gates A–F **COMPLETE** (Home scoped authorisation, floating React Navigation tab bar, typed KPI/Attendance routing, design parity + OFL font assets, global scoped employee search, multi-recipient task assignment, Tasks tab overview/sorting/grouping, TaskDetail lifecycle confirmations + progress sheet, and durable attachment existence verification across restarts). Gate G verification in progress.
 - Checkpoint: Branch `main` (`https://github.com/SDEAshutosh-webdev/scipl-office-mobile.git`, fast-forwarded from `chore/phase2a-rn-0.88.1-upgrade` with full history; CI/CD deferred per project owner).
 - Historical Approvals:
   - Phase 2A: **APPROVED**

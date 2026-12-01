@@ -1,0 +1,19 @@
+# Phase 6 UI Sprint 2 — Home Closure & Task Management Report
+
+## Home Finding Closure Matrix (Gate A)
+
+| Finding | Resolution | Evidence |
+|---|---|---|
+| **A1. Scoped authorisation** | Replaced `tasks.assign.bulk` / `roleAssignments.some` check with `canAccess('dashboard.view' / 'divisions.view', 'organisation', ...)` in `HomeScreen.tsx`; scoped `mockTransport.getDashboardHome` via `authContext`; added `accountId`, `permissionGeneration`, and `{ period, divisionId }` to `queryKeys.home`; auto-cleared invalid/revoked `divisionId`. | `tests/unit/gate-a-home-closure.test.ts` (PASS) |
+| **A2. Proper navigation** | Moved floating executive bottom navigation out of `HomeScreen` into `MainTabNavigator.tsx` with `useSafeAreaInsets()` (`Home`, `Compare`, `Trends`, `Alerts`, `Tasks`); `Compare` & `Trends` show honest unavailable state without fake data or internal sprint codes; non-executive capability tabs & Profile/Attendance preserved. | `src/navigation/MainTabNavigator.tsx`, `src/navigation/navigation.types.ts` |
+| **A3. Task KPI & Attendance routing** | Passed typed `statusFilter` (`all`, `open`, `Closed`, `Hold`, `Reopened`), `divisionId`, and `period` from Home KPIs to `TaskListScreen`; passed `statusFilter` (`Present`, `Late`, `Absent`, `Leave`), `divisionId`, and `period` to `AttendanceScreen`. | `HomeScreen.tsx`, `HomeNavigator.tsx`, `TaskListScreen.tsx`, `AttendanceScreen.tsx` |
+| **A4. Home design parity & boundaries** | Removed unapproved 60%/70% thresholds and client-side division percentage averaging / staff summing; replaced employee-slice performer fallback with typed provisional `PerformerCategoryItem[]`; added Site Department entry, expandable Daily Pulse, and global directory link; excluded salary/finance/budget/cost. | `DivisionCard.tsx`, `OperationalOverviewSection.tsx`, `DailySummaryRow.tsx`, `QuickActionCard.tsx` |
+| **A5. Localisation, fonts & tests** | Added EN/MR translations for all new keys and localized dates; bundled OFL `PlusJakartaSans-Regular.ttf` & `PlayfairDisplay-SemiBold.ttf` in `assets/fonts/`, `android/app/src/main/assets/fonts/`, `react-native.config.js`, and `ios/SCIPLOffice/Info.plist`; added Gate A–F unit/integration tests. | `tests/unit/gate-a-home-closure.test.ts`, `tests/unit/phase6-home-dashboard.test.tsx` |
+
+## Gates B–F Implementation Summary
+
+- **Gate B (Global Employee Search & Workload):** `ScopedEmployeeSearchPicker.tsx` with debounced `useInfiniteEmployeesQuery`, name/initials/`employeeCode` search, workload summaries, multi-recipient selection without duplicates, and `EmployeeDirectoryScreen.tsx` integration.
+- **Gate C (Task Assignment):** `AssignTaskScreen.tsx` upgraded with `ScopedEmployeeSearchPicker`, Days Required deadline calculation, manual priority (with pending auto-rule notice), inline recurrence schedule + preview, native voice recording (no fake STT), verified `serverAttachmentId` enforcement, validated reference link, review summary, and duplicate-submission guard.
+- **Gate D (Tasks Tab):** `TaskListScreen.tsx` + `TaskCard.tsx` upgraded with non-overlapping completion overview (`Total`, `Open`, `Closed`, `Hold`, `Reopened`, `Due today`, `Overdue`, `Done %`), authorised division chips, status filters, sorting (`due`, `priority`, `newest`), grouping (`none`, `date`, `division`, `employee`), and flattened virtualized `FlatList`.
+- **Gate E (Task Details & Lifecycle):** `TaskSummaryCard.tsx` + `TaskDetailScreen.tsx` upgraded with `ConfirmationDialog` for consequential actions, `BottomSheet` progress selector (25/50/75/100%), recurrence & assigned-date display, and honest backend-pending notice for unsupported extended actions.
+- **Gate F (Safeguards):** Added `attachmentAdapter.privateFileExists` + `attachmentService.verifyAttachmentExists` so missing attachments are detected across process restarts even when `deletedUris` is empty.
