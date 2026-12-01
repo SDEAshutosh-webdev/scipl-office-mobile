@@ -6,16 +6,28 @@ import { EmployeeFilters } from '../types/employee.types';
 
 export const useEmployeesQuery = (filters?: EmployeeFilters) => {
   const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   return useQuery({
-    queryKey: queryKeys.employeeList(organisationId, filters),
+    queryKey: [
+      ...queryKeys.employeeList(organisationId, filters),
+      accountId,
+      `perm:${permissionGeneration}`,
+    ],
     queryFn: () => employeeRepository.getEmployees(filters),
   });
 };
 
 export const useInfiniteEmployeesQuery = (filters?: EmployeeFilters, pageSize: number = 20) => {
   const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   return useInfiniteQuery({
-    queryKey: queryKeys.employeeList(organisationId, { ...filters, paginated: true, pageSize }),
+    queryKey: [
+      ...queryKeys.employeeList(organisationId, { ...filters, paginated: true, pageSize }),
+      accountId,
+      `perm:${permissionGeneration}`,
+    ],
     queryFn: ({ pageParam }) =>
       employeeRepository.getEmployeesPage({
         ...filters,

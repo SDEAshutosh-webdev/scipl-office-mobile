@@ -686,13 +686,59 @@ class MockTransportService {
     return list;
   }
 
-  public listEmployees(filters?: {
-    divisionId?: string;
-    teamId?: string;
-    status?: string;
-    query?: string;
-  }): EmployeeItem[] {
+  public listEmployees(
+    filters?: {
+      divisionId?: string;
+      teamId?: string;
+      status?: string;
+      query?: string;
+    },
+    authContext?: MockAuthContext | null
+  ): EmployeeItem[] {
     let list = [...mockEmployees];
+    if (authContext) {
+      const orgId = authContext.organisationId ?? null;
+      const hasOrgEmployees =
+        canAccessResource(authContext.roleAssignments, 'employees.read', {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'organisation',
+        }) ||
+        canAccessResource(authContext.roleAssignments, 'dashboard.view', {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'organisation',
+        });
+
+      if (!hasOrgEmployees) {
+        const permittedDivisionIds = new Set(
+          mockDivisions
+            .filter(
+              (d) =>
+                canAccessResource(authContext.roleAssignments, 'employees.read', {
+                  organisationId: orgId,
+                  activeOrganisationId: orgId,
+                  scopeType: 'division',
+                  scopeId: d.id,
+                }) ||
+                canAccessResource(authContext.roleAssignments, 'divisions.view', {
+                  organisationId: orgId,
+                  activeOrganisationId: orgId,
+                  scopeType: 'division',
+                  scopeId: d.id,
+                }) ||
+                Boolean(authContext.memberships?.divisionIds?.includes(d.id))
+            )
+            .map((d) => d.id)
+        );
+        list = list.filter(
+          (e) =>
+            permittedDivisionIds.has(e.divisionId) ||
+            e.id === authContext.employeeId ||
+            e.id === authContext.userId
+        );
+      }
+    }
     if (filters?.divisionId) {
       list = list.filter((e) => e.divisionId === filters.divisionId);
     }
@@ -703,14 +749,22 @@ class MockTransportService {
       list = list.filter((e) => e.todayAttendance.toLowerCase() === filters.status?.toLowerCase());
     }
     if (filters?.query) {
-      const q = filters.query.toLowerCase();
-      list = list.filter(
-        (e) =>
+      const q = filters.query.trim().toLowerCase();
+      list = list.filter((e) => {
+        const initials = e.name
+          .split(' ')
+          .map((part) => part[0] ?? '')
+          .join('')
+          .toLowerCase();
+        return (
           e.name.toLowerCase().includes(q) ||
+          initials.includes(q) ||
           e.employeeCode.toLowerCase().includes(q) ||
           e.designation.toLowerCase().includes(q) ||
-          e.divisionName.toLowerCase().includes(q)
-      );
+          e.divisionName.toLowerCase().includes(q) ||
+          (e.teamName ? e.teamName.toLowerCase().includes(q) : false)
+        );
+      });
     }
     return list;
   }

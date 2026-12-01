@@ -354,7 +354,7 @@ class ApiClient {
     }
 
     if (url === '/employees') {
-      const filtered = mockTransport.listEmployees(config?.params);
+      const filtered = mockTransport.listEmployees(config?.params, this.authContext);
       return mockTransport.paginate(
         filtered,
         config?.params?.cursor,
