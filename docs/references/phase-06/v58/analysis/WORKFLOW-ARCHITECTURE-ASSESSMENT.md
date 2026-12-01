@@ -89,14 +89,28 @@ Each task stores `workflowTemplateCode` (`general | office | it | qa | survey | 
 
 ## 9. Multi-Assignee Execution Alternatives (`PDR-09`)
 
-Three candidate models require Product Owner selection before Sprint 3B:
-- **Option A (Fan-out / Independent Tasks):** Bulk assignment creates N independent `TaskItem`s (current behaviour).
+Three candidate models require Product Owner / Technical Lead selection before Sprint 3B:
+- **Option A (Recommended — Independent Tasks Grouped by `assignmentBatchId`):** Bulk assignment creates N independent `TaskItem`s sharing a server-generated `assignmentBatchId` (and optional batch metadata summary), preserving independent assignee ownership, SLAs, stage gates, and `rowVersion` concurrency while enabling batch tracking.
 - **Option B (Parent + Child Subtasks):** One parent coordination task with N child assignee subtasks; parent closes when all subtasks close.
 - **Option C (Shared Task / Single Completion):** One task with multiple assignees where any/all must complete.
+
+> **Recommendation Status:** Option A (`assignmentBatchId`) is proposed as the preferred architecture for `PDR-09`, pending explicit Technical Lead / Product Owner approval.
 
 ## 10. Existing Task Migration & Preservation Strategy
 
 Existing tasks (`Assigned`, `InProgress`, `Hold`, `InReview`, `QA`, `QAPassed`, `Closed`, `Reopened`) map cleanly to `workflowTemplateCode = 'general'` (or `'it'` if `InReview`/`QA`), `workflowVersion = 1`, and preserve existing `rowVersion` and timeline/comments.
+
+## 11. Gate 9 Specification Corrections (Applied)
+
+1. **25-Action Canonical Registry:** `comment` and `attach` are formally included alongside the 23 lifecycle/request/schedule actions.
+2. **Backend Authoritativeness:** Client UI never computes or overrides `allowedActions`; server returns `allowedActions` per actor, task stage, pending requests, and separation-of-duties.
+3. **Actor Provenance:** `assignedBy`, `actor`, and `author` are derived exclusively from the authenticated session token/context, never from client request bodies.
+4. **Recipient & Scope Validation:** All single/bulk/recurring assignments and `reassign` actions validate recipient existence, active status, and `organisationId` ownership before creation or mutation.
+5. **Authorisation Before Idempotency Replay:** Resource authorisation and scope checks execute *before* reading or storing scoped idempotency cache entries (`${orgId}:${accountId}:${taskId}:${code}:${idempotencyKey}`).
+6. **Hold/Extension Concurrency:** `approveHold`, `denyHold`, `approveExtension`, `denyExtension` require `If-Match: <rowVersion>` and return `409 Conflict` on stale versions.
+7. **Stage/Lifecycle Invariants:** `progress === 100` iff `currentStageCode === 'closed'`; `pendingRequests.holdRequest` cannot coexist with `OnHold`.
+8. **Notification Action Parity:** Actionable notification quick-actions route through the exact same `authorizeTaskAction` and state-transition guardrails as direct task actions.
+9. **Sprint 3B Gating:** Workflow engine expansion remains strictly gated on Technical Lead sign-off of `PDR-01`–`PDR-09`.
 
 ## 11. Dependency and Parent-Child Cycle Validation
 

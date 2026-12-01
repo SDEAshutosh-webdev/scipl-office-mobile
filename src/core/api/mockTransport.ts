@@ -586,7 +586,28 @@ class MockTransportService {
     },
     authContext?: MockAuthContext | null
   ): TaskSummaryResponse {
-    const authorized = this.listTasks(params, authContext);
+    const ctx = this.requireAuthContext(authContext);
+    if (params?.divisionId) {
+      const orgId = ctx.organisationId!;
+      const canScopeDivision = this.canAccessAny(
+        ctx.roleAssignments,
+        ['tasks.view', 'tasks.read'],
+        {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'division',
+          scopeId: params.divisionId,
+        }
+      );
+      if (!canScopeDivision) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: `Division ${params.divisionId} summary is outside your authorised scope.`,
+        });
+      }
+    }
+    const authorized = this.listTasks(params, ctx);
     const total = authorized.length;
     const closed = authorized.filter((t) => t.status === 'Closed').length;
     const open = total - closed;
