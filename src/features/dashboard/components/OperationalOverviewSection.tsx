@@ -5,31 +5,114 @@ import { AppText } from '@/design-system/primitives/AppText';
 import { ProgressBar } from '@/design-system/primitives/ProgressBar';
 import { SectionHeader } from '@/design-system/components/SectionHeader';
 import { HorizontalCardList } from '@/design-system/components/HorizontalCardList';
-import { DivisionItem, ProjectItem, TeamItem } from '@/contracts/models';
+import { DivisionItem, EmployeeItem, ProjectItem, TeamItem } from '@/contracts/models';
 
 export interface OperationalOverviewSectionProps {
   projects: ProjectItem[];
   teams: TeamItem[];
   divisions: DivisionItem[];
+  employees?: EmployeeItem[];
+  overallCompletionPct?: number;
   projectsTitle: string;
   teamsTitle: string;
   trendTitle: string;
   onSelectDivision?: (divisionId: string) => void;
+  onSelectEmployee?: (employeeId: string) => void;
 }
 
 export const OperationalOverviewSection: React.FC<OperationalOverviewSectionProps> = ({
   projects,
   teams,
   divisions,
+  employees = [],
+  overallCompletionPct,
   projectsTitle,
   teamsTitle,
   trendTitle,
   onSelectDivision,
+  onSelectEmployee,
 }) => {
   const { theme, radius, elevation } = useAppTheme();
 
+  const totalStaff = divisions.reduce((sum, d) => sum + d.peopleCount, 0);
+  const totalOpen = divisions.reduce((sum, d) => sum + d.taskKpis.open, 0);
+  const avgCompletion =
+    overallCompletionPct ??
+    (divisions.length > 0
+      ? Math.round(
+          divisions.reduce((sum, d) => sum + d.taskKpis.completionPercentage, 0) /
+            divisions.length
+        )
+      : 0);
+
   return (
     <View style={styles.container}>
+      {/* Org-wide Operational Summary Card + Site Department Line (D5) */}
+      {divisions.length > 0 ? (
+        <View
+          style={[
+            styles.orgSummaryCard,
+            elevation.card,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+              borderRadius: radius.card,
+            },
+          ]}
+        >
+          <View style={styles.rowBetween}>
+            <View style={{ flex: 1 }}>
+              <AppText variant="captionMedium" color={theme.accent} weight="700">
+                Maharashtra · Operational Overview
+              </AppText>
+              <AppText variant="caption" tone="muted" numberOfLines={1}>
+                {divisions.length} divisions · {totalStaff} staff · {totalOpen} open
+              </AppText>
+            </View>
+            <AppText variant="metric" color={theme.accent} weight="800">
+              {avgCompletion}%
+            </AppText>
+          </View>
+          <ProgressBar progress={avgCompletion} height={6} color={theme.accent} />
+          <AppText variant="caption" tone="muted">
+            Provisional operational summary · Backend-authoritative KPIs
+          </AppText>
+        </View>
+      ) : null}
+
+      {/* Performer / Operational Focus Tiles (D5 — non-ranking provisional preview) */}
+      {employees.length > 0 ? (
+        <View style={styles.focusTileRow}>
+          {employees.slice(0, 3).map((emp) => (
+            <Pressable
+              key={emp.id}
+              style={({ pressed }) => [
+                styles.focusTile,
+                elevation.card,
+                {
+                  backgroundColor: theme.surface,
+                  borderColor: theme.border,
+                  borderRadius: radius.card,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+              onPress={() => onSelectEmployee?.(emp.id)}
+              accessibilityRole="button"
+              accessibilityLabel={`${emp.name}, ${emp.designation}`}
+            >
+              <AppText variant="captionMedium" weight="700" numberOfLines={1}>
+                {emp.name}
+              </AppText>
+              <AppText variant="caption" tone="muted" numberOfLines={1}>
+                {emp.designation}
+              </AppText>
+              <AppText variant="captionMedium" color={theme.accent} weight="700">
+                {emp.divisionName || 'Operations'}
+              </AppText>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       {projects.length > 0 ? (
         <View>
           <SectionHeader title={projectsTitle} count={projects.length} />
@@ -205,7 +288,22 @@ export const OperationalOverviewSection: React.FC<OperationalOverviewSectionProp
 
 const styles = StyleSheet.create({
   container: {
-    gap: 4,
+    gap: 8,
+  },
+  orgSummaryCard: {
+    padding: 14,
+    borderWidth: 1,
+    gap: 8,
+  },
+  focusTileRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  focusTile: {
+    flex: 1,
+    padding: 10,
+    borderWidth: 1,
+    gap: 3,
   },
   compactCard: {
     width: 184,

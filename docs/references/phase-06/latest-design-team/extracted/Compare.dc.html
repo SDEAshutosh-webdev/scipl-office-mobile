@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Division comparison</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#2350D8}a:hover{color:#1A3DA8}
+</style>
+</helmet>
+<div style="width: 100%; max-width: 520px; margin: 0 auto; min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; background: #F4F5F7; color: #14181F; font-family: 'IBM Plex Sans', system-ui, sans-serif">
+  <header style="display: flex; align-items: center; gap: 6px; padding: 16px 12px 6px 6px">
+    <a href="Main.dc.html" aria-label="Back to dashboard" style="width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; color: #14181F">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+    </a>
+    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+      <h1 style="margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.01em">Compare divisions</h1>
+      <span style="font-size: 12px; color: #5B6270">All departments · every parameter</span>
+    </div>
+    <div style="display: flex; align-items: center; background: #FFFFFF; border: 1px solid #D5D9E0; border-radius: 22px; flex: none">
+      <button onClick="{{prevMonth}}" disabled="{{prevOff}}" aria-label="Previous month" style="width: 36px; height: 44px; border: 0; background: transparent; color: {{prevColor}}; display: flex; align-items: center; justify-content: center; cursor: pointer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+      </button>
+      <span style="font-size: 12px; font-weight: 700; min-width: 58px; text-align: center">{{monthLabel}}</span>
+      <button onClick="{{nextMonth}}" disabled="{{nextOff}}" aria-label="Next month" style="width: 36px; height: 44px; border: 0; background: transparent; color: {{nextColor}}; display: flex; align-items: center; justify-content: center; cursor: pointer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+      </button>
+    </div>
+  </header>
+
+  <div style="display: flex; gap: 12px; padding: 4px 16px 10px 16px; font-size: 12px; color: #3A404C">
+    <span style="display: flex; align-items: center; gap: 5px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #E6ECFC; border: 1px solid #2350D8"></span>On target</span>
+    <span style="display: flex; align-items: center; gap: 5px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #FCEBDD; border: 1px solid #E8833A"></span>Watch</span>
+    <span style="display: flex; align-items: center; gap: 5px"><span style="width: 12px; height: 12px; border-radius: 3px; background: #F8E1DF; border: 1px solid #B42318"></span>Off target</span>
+  </div>
+
+  <main style="flex: 1; overflow-x: auto; padding: 0 12px 20px 12px">
+    <div role="table" aria-label="Parameters by division" style="background: #FFFFFF; border-radius: 16px; padding: 8px; display: flex; flex-direction: column; gap: 3px">
+      <div role="row" style="display: grid; grid-template-columns: 108px repeat(5, minmax(0, 1fr)); gap: 3px; align-items: end; padding-bottom: 4px">
+        <span role="columnheader" style="font-size: 11px; color: #5B6270; padding-left: 4px">Parameter</span>
+        <sc-for list="{{heads}}" as="h" hint-placeholder-count="5">
+          <span role="columnheader" title="{{h.name}}" style="font-size: 11px; font-weight: 700; text-align: center">{{h.abbr}}</span>
+        </sc-for>
+      </div>
+      <sc-for list="{{rows}}" as="row" hint-placeholder-count="16">
+        <div role="row" style="display: grid; grid-template-columns: 108px repeat(5, minmax(0, 1fr)); gap: 3px; align-items: stretch">
+          <span role="rowheader" style="font-size: 11px; line-height: 1.2; font-weight: {{row.weight}}; padding: 4px; display: flex; align-items: center">{{row.label}}</span>
+          <sc-for list="{{row.cells}}" as="cell" hint-placeholder-count="5">
+            <span role="cell" style="height: 38px; border-radius: 7px; background: {{cell.bg}}; color: {{cell.fg}}; font: 600 12px 'IBM Plex Mono', monospace; display: flex; align-items: center; justify-content: center">{{cell.value}}</span>
+          </sc-for>
+        </div>
+      </sc-for>
+    </div>
+    <p style="margin: 12px 4px 0 4px; font-size: 12px; line-height: 1.45; color: #5B6270">PUN Pune · KON Konkan · AMR Amravati · CSN Chhatrapati Sambhaji Nagar · NAG Nagpur. Average is out of 10.</p>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { mi: 2 };
+  }
+  renderVals() {
+    var self = this, st = this.state;
+    var DIVS = [
+      { name: 'Pune', abbr: 'PUN' },
+      { name: 'Konkan', abbr: 'KON' },
+      { name: 'Amravati', abbr: 'AMR' },
+      { name: 'Chh. Sambhaji Nagar', abbr: 'CSN' },
+      { name: 'Nagpur', abbr: 'NAG' }
+    ];
+    var DEPTS = ['All departments', 'Survey', 'IT', 'QC', 'HR', 'Accounts'];
+    var SHARE = [1, 0.35, 0.15, 0.2, 0.1, 0.2];
+    var SKEW = [0, 0.02, 0.03, -0.02, 0.01, -0.03];
+    var MONTHS = ['Jul 2026', 'Aug 2026', 'Sep 2026'];
+    var GROUPS = ['People', 'Finance', 'Pendency & compliance', 'Projects & technology'];
+    var P = [
+      { k: 'att', label: 'Attendance', group: 0, dir: 1, t: 95, kind: 'pct', base: [96, 93, 91, 94, 89] },
+      { k: 'leave', label: 'Leave days / person', group: 0, dir: -1, t: 1.5, kind: 'dec', base: [1.2, 1.6, 2.1, 1.4, 2.4] },
+      { k: 'res', label: 'Resignations', group: 0, dir: -1, t: 2, kind: 'count', base: [1, 3, 2, 2, 5] },
+      { k: 'rec', label: 'Recruitment (filled / open)', group: 0, dir: 1, t: 80, kind: 'pair', base: [[14, 16], [9, 12], [6, 10], [10, 12], [5, 11]] },
+      { k: 'rcv', label: 'Recovery', group: 1, dir: 1, t: 90, kind: 'pct', base: [87, 88, 79, 91, 74] },
+      { k: 'bud', label: 'Budget used', group: 1, dir: -1, t: 100, kind: 'pct', base: [97, 104, 99, 108, 116] },
+      { k: 'stf', label: 'Staff cost share', group: 1, dir: -1, t: 35, kind: 'pct', base: [37, 34, 38, 33, 41] },
+      { k: 'let', label: 'Letter pendency', group: 2, dir: -1, t: 10, kind: 'count', base: [12, 12, 9, 15, 22] },
+      { k: 'leg', label: 'Legal compliance', group: 2, dir: 1, t: 100, kind: 'pct', base: [100, 96, 98, 92, 88] },
+      { k: 'grv', label: 'AMC grievance pending', group: 2, dir: -1, t: 5, kind: 'count', base: [2, 6, 4, 5, 11] },
+      { k: 'spt', label: 'AMC spot pending', group: 2, dir: -1, t: 5, kind: 'count', base: [3, 4, 7, 2, 9] },
+      { k: 'chq', label: 'Cheque / MIS pending', group: 2, dir: -1, t: 3, kind: 'count', base: [1, 2, 4, 3, 6] },
+      { k: 'vis', label: 'Project visits (done / plan)', group: 3, dir: 1, t: 90, kind: 'pair', base: [[48, 50], [41, 50], [37, 45], [44, 48], [30, 45]] },
+      { k: 'rat', label: 'Project rating / 10', group: 3, dir: 1, t: 8, kind: 'rating', base: [8.7, 8.1, 7.6, 8.3, 7.1] },
+      { k: 'ai', label: 'AI technology acceptance', group: 3, dir: 1, t: 60, kind: 'pct', base: [68, 55, 41, 62, 33] }
+    ];
+    var COLOR = { on: '#2350D8', risk: '#E8833A', off: '#B42318' };
+    var TINT = { on: '#E6ECFC', risk: '#FCEBDD', off: '#F8E1DF' };
+    var INK = { on: '#1A3DA8', risk: '#9A3412', off: '#B42318' };
+    var STXT = { on: 'on target', risk: 'watch', off: 'off target' };
+    function raw(p, di, mi, d) {
+      var lag = 2 - mi;
+      if (di < 0) {
+        var arr = [0, 1, 2, 3, 4].map(function (i) { return raw(p, i, mi, d); });
+        if (p.kind === 'count') return { v: arr.reduce(function (a, b) { return a + b.v; }, 0) };
+        if (p.kind === 'pair') {
+          var n = 0, tt = 0;
+          arr.forEach(function (x) { n += x.n; tt += x.tot; });
+          return { n: n, tot: tt, v: n / tt * 100 };
+        }
+        return { v: arr.reduce(function (a, b) { return a + b.v; }, 0) / arr.length };
+      }
+      var b = p.base[di], sh = SHARE[d], sk = SKEW[d];
+      if (p.kind === 'count') return { v: Math.max(0, Math.round(b * (1 + 0.3 * lag) * sh)) };
+      if (p.kind === 'pair') {
+        var tot = Math.max(1, Math.round(b[1] * sh));
+        var got = Math.min(tot, Math.max(0, Math.round(b[0] * (1 - 0.04 * lag) * sh * (1 + sk))));
+        return { n: got, tot: tot, v: got / tot * 100 };
+      }
+      var v = p.dir > 0 ? b * (1 - 0.015 * lag) * (1 + sk) : b * (1 + 0.04 * lag) * (1 - sk);
+      if (p.kind === 'pct' && p.dir > 0) v = Math.min(100, v);
+      if (p.kind === 'rating') v = Math.min(10, v);
+      return { v: v };
+    }
+    function target(p, di, d) {
+      if (p.kind === 'count') return p.t * SHARE[d] * (di < 0 ? 5 : 1);
+      return p.t;
+    }
+    function score(p, v, t) {
+      var s;
+      if (p.kind === 'count' || p.kind === 'dec') s = v <= t ? 10 : 10 * t / v;
+      else if (p.dir > 0) s = v >= t ? 10 : 10 - (t - v) / t * 25;
+      else s = v <= t ? 10 : 10 - (v - t) / t * 25;
+      return Math.max(0, Math.min(10, s));
+    }
+    function status(s) { return s >= 9 ? 'on' : (s >= 7 ? 'risk' : 'off'); }
+    function fmt(p, r) {
+      if (p.kind === 'pair') return r.n + '/' + r.tot;
+      if (p.kind === 'pct') return Math.round(r.v) + '%';
+      if (p.kind === 'rating' || p.kind === 'dec') return r.v.toFixed(1);
+      return String(Math.round(r.v));
+    }
+    function evalAll(mi, di, d) {
+      return P.map(function (p) {
+        var r = raw(p, di, mi, d);
+        return { p: p, r: r, s: score(p, r.v, target(p, di, d)) };
+      });
+    }
+    function mean(list) { return list.reduce(function (a, b) { return a + b.s; }, 0) / list.length; }
+    var per = DIVS.map(function (d, di) { return evalAll(st.mi, di, 0); });
+    function cell(s, value) { var x = status(s); return { value: value, bg: TINT[x], fg: INK[x] }; }
+    var rows = [{ label: 'Average score', weight: 700, cells: per.map(function (list) { var m = mean(list); return cell(m, m.toFixed(1)); }) }];
+    P.forEach(function (p, pi) {
+      rows.push({ label: p.label, weight: 500, cells: per.map(function (list) { var c = list[pi]; return cell(c.s, fmt(p, c.r)); }) });
+    });
+    return {
+      monthLabel: MONTHS[st.mi],
+      prevOff: st.mi === 0, nextOff: st.mi === MONTHS.length - 1,
+      prevColor: st.mi === 0 ? '#B8BFCC' : '#14181F', nextColor: st.mi === MONTHS.length - 1 ? '#B8BFCC' : '#14181F',
+      prevMonth: function () { if (st.mi > 0) self.setState({ mi: st.mi - 1 }); },
+      nextMonth: function () { if (st.mi < MONTHS.length - 1) self.setState({ mi: st.mi + 1 }); },
+      heads: DIVS, rows: rows
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -17,6 +17,7 @@ The backend is currently unavailable. Explicit development mocks are permitted; 
   - docs/agent-workflow/TECHNICAL-LEAD-HANDOVER.md
   - docs/agent-workflow/STATUS.md
   - docs/agent-workflow/REMEDIATION-QUEUE.md
+  - docs/references/phase-06/latest-design-team/README.md (active Phase 6 design reference package, manifest, traceability, and business-rule boundaries)
 - Follow .agents/rules/project-continuity.md.
 - Read the original architecture package, applicable API specification and relevant audit reports when required.
 - Verify documented findings against current source code before implementing corrections.

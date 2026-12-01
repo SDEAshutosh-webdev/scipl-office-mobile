@@ -420,10 +420,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 />
                 {visibleDivisions.length > 0 ? (
                   <View style={styles.divisionGrid}>
-                    {visibleDivisions.map((div) => (
+                    {visibleDivisions.map((div, index) => (
                       <View key={div.id} style={styles.divisionGridItem}>
                         <DivisionCard
                           division={div}
+                          tintIndex={index}
                           onPress={() => onSelectDivision(div.id)}
                         />
                       </View>
@@ -486,17 +487,74 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         projects={projects}
         teams={teams}
         divisions={visibleDivisions}
+        employees={recentEmployees}
+        overallCompletionPct={kpis.completionPercentage}
         projectsTitle={i18n.t('home.projectsOverview')}
         teamsTitle={i18n.t('home.teamHighlights')}
         trendTitle={i18n.t('home.trendPreview')}
         onSelectDivision={canViewDivisions ? onSelectDivision : undefined}
+        onSelectEmployee={onSelectEmployee}
       />
 
-      {/* D6. Simulated AI Insights (Development Mock Boundary Only) */}
+      {/* D6. Simulated AI Insights (Alerts / Development Mock Boundary Only) */}
       <AIInsightsCard
         title={i18n.t('home.aiInsights')}
         insights={insightsData}
       />
+
+      {/* D6. Executive Navigation Strip (Connected routes + Sprint 2+ deferred markers) */}
+      <View
+        style={[
+          styles.execNavStrip,
+          elevation.card,
+          {
+            backgroundColor: theme.surface,
+            borderColor: theme.border,
+            borderRadius: radius.card,
+          },
+        ]}
+      >
+        <Pressable
+          style={[styles.execNavItem, { backgroundColor: theme.accentLight, borderRadius: radius.md }]}
+          accessibilityRole="button"
+          accessibilityLabel="Home"
+        >
+          <AppText variant="captionMedium" color={theme.accent} weight="700">
+            Home
+          </AppText>
+        </Pressable>
+        <Pressable
+          style={styles.execNavItem}
+          onPress={() => onNavigateTasks('all')}
+          accessibilityRole="button"
+          accessibilityLabel="Tasks"
+        >
+          <AppText variant="captionMedium" tone="muted" weight="600">
+            Tasks
+          </AppText>
+        </Pressable>
+        <Pressable
+          style={styles.execNavItem}
+          onPress={onNavigateNotifications}
+          disabled={!onNavigateNotifications}
+          accessibilityRole="button"
+          accessibilityLabel="Alerts"
+        >
+          <AppText variant="captionMedium" tone="muted" weight="600">
+            Alerts{unreadCount > 0 ? ` (${unreadCount})` : ''}
+          </AppText>
+        </Pressable>
+        <View style={styles.execNavItem} accessibilityLabel="Compare coming in Sprint 2">
+          <AppText variant="caption" tone="muted">
+            Compare · S2
+          </AppText>
+        </View>
+        <View style={styles.execNavItem} accessibilityLabel="Trends coming in Sprint 2">
+          <AppText variant="caption" tone="muted">
+            Trends · S2
+          </AppText>
+        </View>
+      </View>
     </DashboardLayout>
   );
 };
@@ -583,5 +641,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     gap: 4,
+  },
+  execNavStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 6,
+    borderWidth: 1,
+    marginTop: 12,
+    marginBottom: 8,
+    gap: 4,
+  },
+  execNavItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 4,
   },
 });

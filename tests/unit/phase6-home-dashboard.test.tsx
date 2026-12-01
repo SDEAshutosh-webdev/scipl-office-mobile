@@ -536,12 +536,19 @@ describe('Phase 6 Checkpoint C & D — Shared Design System & Executive Home Das
         projects: MOCK_DASHBOARD.projects,
         teams: MOCK_DASHBOARD.teams,
         divisions: MOCK_DASHBOARD.divisions,
+        employees: MOCK_DASHBOARD.people,
+        overallCompletionPct: 67,
         projectsTitle: 'Projects & Sites',
         teamsTitle: 'Team Highlights',
         trendTitle: 'Performance & Division Preview',
       })
     );
-    expect(collectText(overviewTree).join(' ')).toContain('GIS Property Tax');
+    const overviewText = collectText(overviewTree).join(' ');
+    expect(overviewText).toContain('GIS Property Tax');
+    expect(overviewText).toContain('Maharashtra · Operational Overview');
+    expect(overviewText).toContain('Provisional operational summary');
+    expect(overviewText).toContain('Rohan Kulkarni');
+    expect(overviewText.toLowerCase()).not.toMatch(/salary|payroll|staff cost share/);
 
     appConfig.useMockApi = false;
     const res = await devMockAIInsightsProvider.getInsights({

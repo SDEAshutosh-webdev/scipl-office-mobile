@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Director dashboard, standard layout</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F3F4F6}
+a{color:#1F4E9E}a:hover{color:#163A77}
+</style>
+</helmet>
+<div style="position: relative; width: 100%; max-width: 520px; margin: 0 auto; height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; background: #F3F4F6; color: #111827; font-family: 'IBM Plex Sans', system-ui, sans-serif; overflow: hidden">
+
+  <header style="flex: none; display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 4px; background: #1F4E9E; color: #FFFFFF">
+    <button aria-label="Menu" style="width: 44px; height: 44px; border: 0; background: transparent; color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+    </button>
+    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+      <h1 style="margin: 0; font-size: 17px; font-weight: 600; line-height: 1.2">Director Dashboard</h1>
+      <span style="font-size: 11px; color: #C9D6EE">Performance Monitoring · Maharashtra</span>
+    </div>
+    <button aria-label="Notifications, 3 new" style="position: relative; width: 44px; height: 44px; border: 0; background: transparent; color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+      <span style="position: absolute; top: 8px; right: 8px; min-width: 16px; height: 16px; border-radius: 8px; background: #DC2626; color: #FFFFFF; font: 700 10px 'IBM Plex Sans', sans-serif; display: flex; align-items: center; justify-content: center">3</span>
+    </button>
+  </header>
+
+  <div style="flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px 12px; background: #FFFFFF; border-bottom: 1px solid #E5E7EB">
+    <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 600; color: #4B5563; min-width: 0">Month
+      <select value="{{monthVal}}" onChange="{{setMonth}}" style="height: 40px; padding: 0 6px; border: 1px solid #D1D5DB; border-radius: 8px; background: #FFFFFF; color: #111827; font: 500 13px 'IBM Plex Sans', system-ui, sans-serif; min-width: 0">
+        <sc-for list="{{monthOpts}}" as="o" hint-placeholder-count="3"><option value="{{o.value}}">{{o.label}}</option></sc-for>
+      </select>
+    </label>
+    <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 600; color: #4B5563; min-width: 0">Division
+      <select value="{{divVal}}" onChange="{{setDiv}}" style="height: 40px; padding: 0 6px; border: 1px solid #D1D5DB; border-radius: 8px; background: #FFFFFF; color: #111827; font: 500 13px 'IBM Plex Sans', system-ui, sans-serif; min-width: 0">
+        <sc-for list="{{divOpts}}" as="o" hint-placeholder-count="6"><option value="{{o.value}}">{{o.label}}</option></sc-for>
+      </select>
+    </label>
+    <label style="display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 600; color: #4B5563; min-width: 0">Department
+      <select value="{{deptVal}}" onChange="{{setDept}}" style="height: 40px; padding: 0 6px; border: 1px solid #D1D5DB; border-radius: 8px; background: #FFFFFF; color: #111827; font: 500 13px 'IBM Plex Sans', system-ui, sans-serif; min-width: 0">
+        <sc-for list="{{deptOpts}}" as="o" hint-placeholder-count="6"><option value="{{o.value}}">{{o.label}}</option></sc-for>
+      </select>
+    </label>
+  </div>
+
+  <main style="flex: 1; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px">
+
+    <section aria-label="Summary" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; flex: none">
+      <div style="background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 10px; padding: 10px 8px; display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 11px; color: #4B5563; font-weight: 600">Avg score</span>
+        <span style="font: 600 20px/1 'IBM Plex Mono', monospace; color: #1F4E9E">{{avgText}}</span>
+        <span style="font-size: 11px; font-weight: 600; color: {{avgDeltaColor}}">{{avgDeltaShort}}</span>
+      </div>
+      <div style="background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 10px; padding: 10px 8px; display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 11px; color: #4B5563; font-weight: 600">Good</span>
+        <span style="font: 600 20px/1 'IBM Plex Mono', monospace; color: #15803D">{{onN}}</span>
+        <span style="font-size: 11px; color: #6B7280">of 15 params</span>
+      </div>
+      <div style="background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 10px; padding: 10px 8px; display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 11px; color: #4B5563; font-weight: 600">Watch</span>
+        <span style="font: 600 20px/1 'IBM Plex Mono', monospace; color: #B45309">{{riskN}}</span>
+        <span style="font-size: 11px; color: #6B7280">of 15 params</span>
+      </div>
+      <div style="background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 10px; padding: 10px 8px; display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 11px; color: #4B5563; font-weight: 600">Poor</span>
+        <span style="font: 600 20px/1 'IBM Plex Mono', monospace; color: #B91C1C">{{offN}}</span>
+        <span style="font-size: 11px; color: #6B7280">of 15 params</span>
+      </div>
+    </section>
+
+
+    <section aria-label="Division performance" style="background: #FFFFFF; border: 1px solid #E5E7EB; border-radius: 12px; flex: none; overflow: hidden">
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid #E5E7EB">
+        <h2 style="margin: 0; font-size: 14px; font-weight: 700">Division performance</h2>
+        <a href="Compare.dc.html" style="font-size: 12px; font-weight: 600; text-decoration: none; padding: 4px 0">View all parameters</a>
+      </div>
+      <div role="table" aria-label="Division performance" style="display: flex; flex-direction: column">
+        <div role="row" style="display: grid; grid-template-columns: 28px minmax(0, 1fr) 52px 56px 56px; gap: 6px; align-items: center; padding: 7px 12px; background: #F9FAFB; font-size: 11px; font-weight: 700; color: #4B5563; text-transform: uppercase; letter-spacing: 0.03em">
+          <span role="columnheader">#</span><span role="columnheader">Division</span><span role="columnheader" style="text-align: right">Score</span><span role="columnheader" style="text-align: center">Status</span><span role="columnheader" style="text-align: right">Change</span>
+        </div>
+        <sc-for list="{{table}}" as="r" hint-placeholder-count="5">
+          <button role="row" onClick="{{r.pick}}" aria-pressed="{{r.pressed}}" style="display: grid; grid-template-columns: 28px minmax(0, 1fr) 52px 56px 56px; gap: 6px; align-items: center; width: 100%; min-height: 42px; padding: 0 12px; border: 0; border-top: 1px solid #F3F4F6; background: {{r.bg}}; color: #111827; text-align: left; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 13px; cursor: pointer">
+            <span role="cell" style="font: 600 12px 'IBM Plex Mono', monospace; color: #6B7280">{{r.rank}}</span>
+            <span role="cell" style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.name}}</span>
+            <span role="cell" style="text-align: right; font: 600 13px 'IBM Plex Mono', monospace">{{r.score}}</span>
+            <span role="cell" style="text-align: center; font-size: 11px; font-weight: 700; color: {{r.color}}; background: {{r.tint}}; border-radius: 6px; padding: 2px 0">{{r.statusText}}</span>
+            <span role="cell" style="text-align: right; font-size: 12px; font-weight: 600; color: {{r.dColor}}">{{r.dText}}</span>
+          </button>
+        </sc-for>
+      </div>
+    </section>
+  </main>
+
+  <nav aria-label="Main" style="flex: none; display: flex; justify-content: space-around; align-items: center; height: 62px; background: #FFFFFF; border-top: 1px solid #E5E7EB">
+    <a href="#" aria-current="page" style="width: 64px; height: 50px; color: #1F4E9E; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 700">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg>
+      Dashboard
+    </a>
+    <a href="Compare.dc.html" style="width: 64px; height: 50px; color: #6B7280; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V9l6-4 6 4v12M15 21V12l6-3v12M3 21h18"></path></svg>
+      Divisions
+    </a>
+    <a href="#" style="width: 64px; height: 50px; color: #6B7280; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"></path><path d="M14 2v6h6M8 13h8M8 17h5"></path></svg>
+      Reports
+    </a>
+    <a href="#" style="width: 64px; height: 50px; color: #6B7280; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"></path><path d="M12 9v4M12 17h.01"></path></svg>
+      Alerts
+    </a>
+    <a href="Main.dc.html" style="width: 64px; height: 50px; color: #6B7280; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; font-weight: 500">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><circle cx="19" cy="12" r="1.5"></circle></svg>
+      More
+    </a>
+  </nav>
+
+  <sc-if value="{{sheetOpen}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 5; background: rgba(17, 24, 39, 0.45); display: flex; flex-direction: column; justify-content: flex-end">
+      <button onClick="{{closeSheet}}" aria-label="Close details" style="flex: 1; min-height: 60px; border: 0; background: transparent; cursor: pointer"></button>
+      <section role="dialog" aria-label="{{sheetTitle}} details" style="max-height: 80%; overflow-y: auto; background: #FFFFFF; border-radius: 16px 16px 0 0">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-bottom: 1px solid #E5E7EB">
+          <div style="display: flex; flex-direction: column; min-width: 0">
+            <h2 style="margin: 0; font-size: 16px; font-weight: 700">{{sheetTitle}}</h2>
+            <span style="font-size: 12px; color: #6B7280">{{scopeLabel}} · {{monthLabel}}</span>
+          </div>
+          <button onClick="{{closeSheet}}" aria-label="Close" style="width: 44px; height: 44px; flex: none; border: 0; background: transparent; color: #111827; display: flex; align-items: center; justify-content: center; cursor: pointer">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+          </button>
+        </div>
+        <div role="table" aria-label="{{sheetTitle}} parameters" style="display: flex; flex-direction: column; padding-bottom: 16px">
+          <div role="row" style="display: grid; grid-template-columns: minmax(0, 1fr) 64px 56px 64px; gap: 6px; padding: 7px 16px; background: #F9FAFB; font-size: 11px; font-weight: 700; color: #4B5563; text-transform: uppercase; letter-spacing: 0.03em">
+            <span role="columnheader">Parameter</span><span role="columnheader" style="text-align: right">Value</span><span role="columnheader" style="text-align: center">Status</span><span role="columnheader" style="text-align: right">Change</span>
+          </div>
+          <sc-for list="{{sheetRows}}" as="t" hint-placeholder-count="4">
+            <div role="row" style="display: grid; grid-template-columns: minmax(0, 1fr) 64px 56px 64px; gap: 6px; align-items: center; min-height: 44px; padding: 0 16px; border-top: 1px solid #F3F4F6; font-size: 13px">
+              <span role="cell" style="font-weight: 500">{{t.label}}</span>
+              <span role="cell" style="text-align: right; font: 600 13px 'IBM Plex Mono', monospace">{{t.value}}</span>
+              <span role="cell" style="text-align: center; font-size: 11px; font-weight: 700; color: {{t.color}}; background: {{t.tint}}; border-radius: 6px; padding: 2px 0">{{t.statusText}}</span>
+              <span role="cell" style="text-align: right; font-size: 12px; font-weight: 600; color: {{t.dColor}}">{{t.dText}}</span>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { mi: 2, div: -1, dept: 0, sheet: -1 };
+  }
+  renderVals() {
+    var self = this, st = this.state;
+    var DIVS = [
+      { name: 'Pune', abbr: 'PUN' },
+      { name: 'Konkan', abbr: 'KON' },
+      { name: 'Amravati', abbr: 'AMR' },
+      { name: 'Chh. Sambhaji Nagar', abbr: 'CSN' },
+      { name: 'Nagpur', abbr: 'NAG' }
+    ];
+    var DEPTS = ['All departments', 'Survey', 'IT', 'QC', 'HR', 'Accounts'];
+    var SHARE = [1, 0.35, 0.15, 0.2, 0.1, 0.2];
+    var SKEW = [0, 0.02, 0.03, -0.02, 0.01, -0.03];
+    var MONTHS = ['Jul 2026', 'Aug 2026', 'Sep 2026'];
+    var GROUPS = ['People', 'Finance', 'Pendency & compliance', 'Projects & technology'];
+    var P = [
+      { k: 'att', label: 'Attendance', group: 0, dir: 1, t: 95, kind: 'pct', base: [96, 93, 91, 94, 89] },
+      { k: 'leave', label: 'Leave days / person', group: 0, dir: -1, t: 1.5, kind: 'dec', base: [1.2, 1.6, 2.1, 1.4, 2.4] },
+      { k: 'res', label: 'Resignations', group: 0, dir: -1, t: 2, kind: 'count', base: [1, 3, 2, 2, 5] },
+      { k: 'rec', label: 'Recruitment (filled / open)', group: 0, dir: 1, t: 80, kind: 'pair', base: [[14, 16], [9, 12], [6, 10], [10, 12], [5, 11]] },
+      { k: 'rcv', label: 'Recovery', group: 1, dir: 1, t: 90, kind: 'pct', base: [87, 88, 79, 91, 74] },
+      { k: 'bud', label: 'Budget used', group: 1, dir: -1, t: 100, kind: 'pct', base: [97, 104, 99, 108, 116] },
+      { k: 'stf', label: 'Staff cost share', group: 1, dir: -1, t: 35, kind: 'pct', base: [37, 34, 38, 33, 41] },
+      { k: 'let', label: 'Letter pendency', group: 2, dir: -1, t: 10, kind: 'count', base: [12, 12, 9, 15, 22] },
+      { k: 'leg', label: 'Legal compliance', group: 2, dir: 1, t: 100, kind: 'pct', base: [100, 96, 98, 92, 88] },
+      { k: 'grv', label: 'AMC grievance pending', group: 2, dir: -1, t: 5, kind: 'count', base: [2, 6, 4, 5, 11] },
+      { k: 'spt', label: 'AMC spot pending', group: 2, dir: -1, t: 5, kind: 'count', base: [3, 4, 7, 2, 9] },
+      { k: 'chq', label: 'Cheque / MIS pending', group: 2, dir: -1, t: 3, kind: 'count', base: [1, 2, 4, 3, 6] },
+      { k: 'vis', label: 'Project visits (done / plan)', group: 3, dir: 1, t: 90, kind: 'pair', base: [[48, 50], [41, 50], [37, 45], [44, 48], [30, 45]] },
+      { k: 'rat', label: 'Project rating / 10', group: 3, dir: 1, t: 8, kind: 'rating', base: [8.7, 8.1, 7.6, 8.3, 7.1] },
+      { k: 'ai', label: 'AI technology acceptance', group: 3, dir: 1, t: 60, kind: 'pct', base: [68, 55, 41, 62, 33] }
+    ];
+    var COLOR = { on: '#2350D8', risk: '#E8833A', off: '#B42318' };
+    var TINT = { on: '#E6ECFC', risk: '#FCEBDD', off: '#F8E1DF' };
+    var INK = { on: '#1A3DA8', risk: '#9A3412', off: '#B42318' };
+    var STXT = { on: 'on target', risk: 'watch', off: 'off target' };
+    function raw(p, di, mi, d) {
+      var lag = 2 - mi;
+      if (di < 0) {
+        var arr = [0, 1, 2, 3, 4].map(function (i) { return raw(p, i, mi, d); });
+        if (p.kind === 'count') return { v: arr.reduce(function (a, b) { return a + b.v; }, 0) };
+        if (p.kind === 'pair') {
+          var n = 0, tt = 0;
+          arr.forEach(function (x) { n += x.n; tt += x.tot; });
+          return { n: n, tot: tt, v: n / tt * 100 };
+        }
+        return { v: arr.reduce(function (a, b) { return a + b.v; }, 0) / arr.length };
+      }
+      var b = p.base[di], sh = SHARE[d], sk = SKEW[d];
+      if (p.kind === 'count') return { v: Math.max(0, Math.round(b * (1 + 0.3 * lag) * sh)) };
+      if (p.kind === 'pair') {
+        var tot = Math.max(1, Math.round(b[1] * sh));
+        var got = Math.min(tot, Math.max(0, Math.round(b[0] * (1 - 0.04 * lag) * sh * (1 + sk))));
+        return { n: got, tot: tot, v: got / tot * 100 };
+      }
+      var v = p.dir > 0 ? b * (1 - 0.015 * lag) * (1 + sk) : b * (1 + 0.04 * lag) * (1 - sk);
+      if (p.kind === 'pct' && p.dir > 0) v = Math.min(100, v);
+      if (p.kind === 'rating') v = Math.min(10, v);
+      return { v: v };
+    }
+    function target(p, di, d) {
+      if (p.kind === 'count') return p.t * SHARE[d] * (di < 0 ? 5 : 1);
+      return p.t;
+    }
+    function score(p, v, t) {
+      var s;
+      if (p.kind === 'count' || p.kind === 'dec') s = v <= t ? 10 : 10 * t / v;
+      else if (p.dir > 0) s = v >= t ? 10 : 10 - (t - v) / t * 25;
+      else s = v <= t ? 10 : 10 - (v - t) / t * 25;
+      return Math.max(0, Math.min(10, s));
+    }
+    function status(s) { return s >= 9 ? 'on' : (s >= 7 ? 'risk' : 'off'); }
+    function fmt(p, r) {
+      if (p.kind === 'pair') return r.n + '/' + r.tot;
+      if (p.kind === 'pct') return Math.round(r.v) + '%';
+      if (p.kind === 'rating' || p.kind === 'dec') return r.v.toFixed(1);
+      return String(Math.round(r.v));
+    }
+    function evalAll(mi, di, d) {
+      return P.map(function (p) {
+        var r = raw(p, di, mi, d);
+        return { p: p, r: r, s: score(p, r.v, target(p, di, d)) };
+      });
+    }
+    function mean(list) { return list.reduce(function (a, b) { return a + b.s; }, 0) / list.length; }
+    var RAG = { on: { c: '#15803D', t: '#DCFCE7', x: 'Good' }, risk: { c: '#B45309', t: '#FEF3C7', x: 'Watch' }, off: { c: '#B91C1C', t: '#FEE2E2', x: 'Poor' } };
+    function delta(p, a, b) {
+      var dlt = a.v - b.v;
+      var dec = (p.kind === 'dec' || p.kind === 'rating');
+      var mag = dec ? Math.abs(dlt).toFixed(1) : String(Math.round(Math.abs(dlt)));
+      if (Number(mag) === 0) return { text: '—', color: '#6B7280' };
+      var good = (dlt > 0) === (p.dir > 0);
+      return { text: (dlt > 0 ? '▲ ' : '▼ ') + mag, color: good ? '#15803D' : '#B91C1C' };
+    }
+    var cur = evalAll(st.mi, st.div, st.dept);
+    var prev = evalAll(st.mi - 1, st.div, st.dept);
+    var avg = mean(cur), ad = avg - mean(prev);
+    var counts = { on: 0, risk: 0, off: 0 };
+    cur.forEach(function (c) { counts[status(c.s)] += 1; });
+    var cats = GROUPS.map(function (g, gi) {
+      var m = mean(cur.filter(function (c) { return c.p.group === gi; })), r = RAG[status(m)];
+      return { name: g, score: m.toFixed(1), bar: Math.round(m * 10), color: r.c, tint: r.t, statusText: r.x,
+        pick: function () { self.setState({ sheet: gi }); } };
+    });
+    var table = DIVS.map(function (dv, di) {
+      var s = mean(evalAll(st.mi, di, st.dept)), sp = mean(evalAll(st.mi - 1, di, st.dept)), d = s - sp, r = RAG[status(s)], sel = st.div === di;
+      return { name: dv.name, s: s, score: s.toFixed(1), color: r.c, tint: r.t, statusText: r.x,
+        dText: Math.abs(d) < 0.05 ? '—' : (d > 0 ? '▲ ' : '▼ ') + Math.abs(d).toFixed(1), dColor: d >= 0.05 ? '#15803D' : (d <= -0.05 ? '#B91C1C' : '#6B7280'),
+        bg: sel ? '#EAF0FB' : '#FFFFFF', pressed: sel ? 'true' : 'false',
+        pick: function () { self.setState({ div: sel ? -1 : di }); } };
+    }).sort(function (a, b) { return b.s - a.s; });
+    table.forEach(function (r, i) { r.rank = i + 1; });
+    var sheetRows = [];
+    if (st.sheet >= 0) cur.forEach(function (c, i) {
+      if (c.p.group !== st.sheet) return;
+      var r = RAG[status(c.s)], dl = delta(c.p, c.r, prev[i].r);
+      sheetRows.push({ label: c.p.label, value: fmt(c.p, c.r), color: r.c, tint: r.t, statusText: r.x, dText: dl.text, dColor: dl.color });
+    });
+    return {
+      monthVal: String(st.mi), divVal: String(st.div), deptVal: String(st.dept),
+      monthOpts: MONTHS.map(function (m, i) { return { value: String(i), label: m.replace(' 2026', ' 26') }; }),
+      divOpts: [{ value: '-1', label: 'All' }].concat(DIVS.map(function (d, i) { return { value: String(i), label: d.name }; })),
+      deptOpts: DEPTS.map(function (d, i) { return { value: String(i), label: i === 0 ? 'All' : d }; }),
+      setMonth: function (e) { self.setState({ mi: Number(e.target.value) }); },
+      setDiv: function (e) { self.setState({ div: Number(e.target.value) }); },
+      setDept: function (e) { self.setState({ dept: Number(e.target.value) }); },
+      avgText: avg.toFixed(1),
+      avgDeltaShort: Math.abs(ad) < 0.05 ? 'No change' : (ad > 0 ? '▲ ' : '▼ ') + Math.abs(ad).toFixed(1),
+      avgDeltaColor: ad >= 0 ? '#15803D' : '#B91C1C',
+      onN: counts.on, riskN: counts.risk, offN: counts.off,
+      scopeLabel: (st.div < 0 ? 'All Maharashtra' : DIVS[st.div].name) + ' · ' + (st.dept === 0 ? 'All depts' : DEPTS[st.dept]),
+      monthLabel: MONTHS[st.mi],
+      cats: cats, table: table,
+      sheetOpen: st.sheet >= 0, sheetTitle: st.sheet >= 0 ? GROUPS[st.sheet] : '', sheetRows: sheetRows,
+      closeSheet: function () { self.setState({ sheet: -1 }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

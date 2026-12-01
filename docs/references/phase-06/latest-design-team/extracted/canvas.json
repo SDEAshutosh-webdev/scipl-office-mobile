@@ -1,0 +1,61 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 402,
+      "h": 874,
+      "title": "Home — iPhone 16 Pro / iPhone 17 (402×874)",
+      "is_interactive": true,
+      "radius": 36
+    },
+    {
+      "file": "Standard.dc.html",
+      "x": 482,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Home — standard version",
+      "expand": "fill",
+      "is_interactive": true,
+      "radius": 36
+    },
+    {
+      "file": "Compare.dc.html",
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 900,
+      "title": "Division × parameter comparison",
+      "expand": "fill",
+      "is_interactive": true,
+      "radius": 36
+    },
+    {
+      "file": "Employee.dc.html",
+      "x": 1410,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Employee drill-down (earlier concept)",
+      "is_interactive": true,
+      "radius": 36
+    }
+  ],
+  "annotations": [
+    {
+      "id": "apptitle",
+      "x": 0,
+      "y": -260,
+      "w": 240,
+      "maxW": 1800,
+      "text": "Director Performance App",
+      "kind": "title1"
+    }
+  ],
+  "launch": {
+    "view": "focused",
+    "file": "Main.dc.html"
+  }
+}

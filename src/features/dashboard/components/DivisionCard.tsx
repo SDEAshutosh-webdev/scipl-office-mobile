@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
+import { claudePalette } from '@/design-system/tokens/colors';
 import { AppText } from '@/design-system/primitives/AppText';
 import { ProgressBar } from '@/design-system/primitives/ProgressBar';
 import { DivisionItem } from '@/contracts/models';
@@ -9,14 +10,23 @@ export interface DivisionCardProps {
   division: DivisionItem;
   onPress: () => void;
   width?: number | `${number}%`;
+  tintIndex?: number;
 }
+
+const SOFT_DIVISION_TINTS = [
+  claudePalette.divisionIndigoTint,
+  claudePalette.divisionEmeraldTint,
+  claudePalette.divisionAmberTint,
+  claudePalette.divisionSlateTint,
+] as const;
 
 export const DivisionCard: React.FC<DivisionCardProps> = ({
   division,
   onPress,
   width,
+  tintIndex = 0,
 }) => {
-  const { theme, radius, elevation } = useAppTheme();
+  const { theme, isDark, radius, elevation } = useAppTheme();
 
   const completion = division.taskKpis.completionPercentage;
   const attentionCount = division.taskKpis.hold + division.taskKpis.reopened;
@@ -24,6 +34,9 @@ export const DivisionCard: React.FC<DivisionCardProps> = ({
     attentionCount > 0 || completion < 60
       ? { label: attentionCount > 0 ? `${attentionCount} attention` : 'Watch', bg: theme.warningLight, fg: theme.warning }
       : { label: 'On track', bg: theme.successLight, fg: theme.success };
+  const bannerBg = isDark
+    ? theme.surfaceElevated
+    : SOFT_DIVISION_TINTS[tintIndex % SOFT_DIVISION_TINTS.length];
 
   return (
     <Pressable
@@ -42,10 +55,10 @@ export const DivisionCard: React.FC<DivisionCardProps> = ({
       accessibilityRole="button"
       accessibilityLabel={`Division ${division.name}, led by ${division.leader.name}, ${completion}% complete, ${division.peopleCount} staff`}
     >
-      {/* Scenic / Accent top band inspired by Claude prototype */}
-      <View style={[styles.banner, { backgroundColor: theme.navy }]}>
-        <View style={[styles.codeBadge, { backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: radius.sm }]}>
-          <AppText variant="captionMedium" color={theme.onNavy} weight="800">
+      {/* Soft pastel top band inspired by latest Main.dc.html */}
+      <View style={[styles.banner, { backgroundColor: bannerBg }]}>
+        <View style={[styles.codeBadge, { backgroundColor: theme.surface, borderRadius: radius.sm }]}>
+          <AppText variant="captionMedium" color={theme.text} weight="800">
             {division.code}
           </AppText>
         </View>

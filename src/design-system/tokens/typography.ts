@@ -10,6 +10,11 @@ export const fontFamilies = {
     android: 'PlusJakartaSans-Regular',
     default: 'System',
   }),
+  display: Platform.select({
+    ios: 'Playfair Display',
+    android: 'PlayfairDisplay-SemiBold',
+    default: 'serif',
+  }),
   marathiFallback: Platform.select({
     ios: 'Kohinoor Devanagari',
     android: 'NotoSansDevanagari-Regular',
@@ -18,12 +23,20 @@ export const fontFamilies = {
 };
 
 const fontFamily = fontFamilies.sans;
+const displayFontFamily = fontFamilies.display;
 
 export const tabularNums: TextStyle = {
   fontVariant: ['tabular-nums'],
 };
 
 export const typography: Record<string, TextStyle> = {
+  displayTitle: {
+    fontFamily: displayFontFamily,
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+  },
   h1: {
     fontFamily,
     fontSize: 28,

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Employee detail</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#2350D8}a:hover{color:#1A3DA8}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; background: #F4F5F7; color: #14181F; font-family: 'IBM Plex Sans', system-ui, sans-serif; overflow: hidden">
+
+  <header style="display: flex; align-items: center; gap: 8px; padding: 16px 12px 8px 8px">
+    <a href="Main.dc.html" aria-label="Back to overview" style="width: 44px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; color: #14181F">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+    </a>
+    <span style="flex: 1; font-size: 13px; color: #5B6270">Sales  ›  North Zone</span>
+    <span style="font-size: 12px; font-weight: 600; color: #1A3DA8; background: #E6ECFC; border-radius: 10px; padding: 4px 10px">This quarter</span>
+  </header>
+
+  <main style="flex: 1; overflow-y: auto; padding: 0 16px 16px 16px; display: flex; flex-direction: column; gap: 12px">
+
+    <section aria-label="Profile and score" style="background: #FFFFFF; border-radius: 18px; padding: 16px; display: flex; align-items: center; gap: 14px">
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+        <div style="display: flex; align-items: center; gap: 10px">
+          <span style="width: 48px; height: 48px; flex: none; border-radius: 24px; background: #14181F; color: #FFFFFF; font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: center">PN</span>
+          <div style="display: flex; flex-direction: column; gap: 1px; min-width: 0">
+            <h1 style="margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em">Priya Nair</h1>
+            <span style="font-size: 13px; color: #5B6270">Team Lead · North Zone</span>
+          </div>
+        </div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap">
+          <span style="font-size: 12px; font-weight: 600; color: #1A3DA8; background: #E6ECFC; border-radius: 8px; padding: 3px 8px">On track</span>
+          <span style="font-size: 12px; font-weight: 600; color: #3A404C; background: #EDEFF2; border-radius: 8px; padding: 3px 8px">Rank 1 of 14 in team</span>
+        </div>
+      </div>
+      <svg width="88" height="88" viewBox="0 0 88 88" role="img" aria-label="Score 91 out of 100">
+        <circle cx="44" cy="44" r="34" fill="none" stroke="#E4E7EC" stroke-width="9"></circle>
+        <circle cx="44" cy="44" r="34" fill="none" stroke="#2350D8" stroke-width="9" stroke-linecap="round" stroke-dasharray="194 214" transform="rotate(-90 44 44)"></circle>
+        <text x="44" y="50" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="22" font-weight="600" fill="#14181F">91</text>
+      </svg>
+    </section>
+
+    <section aria-label="Key metrics" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+      <div style="background: #FFFFFF; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 12px; color: #5B6270">Target achieved</span>
+        <span style="font: 600 22px 'IBM Plex Mono', monospace">112%</span>
+        <span style="font-size: 12px; color: #1A3DA8; font-weight: 600">▲ 5 pts</span>
+      </div>
+      <div style="background: #FFFFFF; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 12px; color: #5B6270">Tasks on time</span>
+        <span style="font: 600 22px 'IBM Plex Mono', monospace">46/50</span>
+        <span style="font-size: 12px; color: #1A3DA8; font-weight: 600">92%</span>
+      </div>
+      <div style="background: #FFFFFF; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 12px; color: #5B6270">Attendance</span>
+        <span style="font: 600 22px 'IBM Plex Mono', monospace">97%</span>
+        <span style="font-size: 12px; color: #5B6270">2 days leave</span>
+      </div>
+      <div style="background: #FFFFFF; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 12px; color: #5B6270">Customer rating</span>
+        <span style="font: 600 22px 'IBM Plex Mono', monospace">4.6</span>
+        <span style="font-size: 12px; color: #5B6270">of 5 · 38 reviews</span>
+      </div>
+    </section>
+
+    <section aria-label="Score trend" style="background: #FFFFFF; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; justify-content: space-between; align-items: baseline">
+        <h2 style="margin: 0; font-size: 14px; font-weight: 600">6-month score trend</h2>
+        <span style="font-size: 12px; color: #5B6270">Apr – Sep</span>
+      </div>
+      <svg width="326" height="104" viewBox="0 0 326 104" role="img" aria-label="Score rose each month from 78 in April to 91 in September">
+        <line x1="0" y1="82" x2="326" y2="82" stroke="#E4E7EC" stroke-width="1"></line>
+        <rect x="10" y="37" width="34" height="45" rx="5" fill="#C9D5F7"></rect>
+        <rect x="64" y="32" width="34" height="50" rx="5" fill="#C9D5F7"></rect>
+        <rect x="118" y="24" width="34" height="58" rx="5" fill="#C9D5F7"></rect>
+        <rect x="172" y="19" width="34" height="63" rx="5" fill="#C9D5F7"></rect>
+        <rect x="226" y="12" width="34" height="70" rx="5" fill="#C9D5F7"></rect>
+        <rect x="280" y="4" width="34" height="78" rx="5" fill="#2350D8"></rect>
+        <g font-family="IBM Plex Sans, sans-serif" font-size="11" fill="#5B6270" text-anchor="middle">
+          <text x="27" y="98">Apr</text><text x="81" y="98">May</text><text x="135" y="98">Jun</text>
+          <text x="189" y="98">Jul</text><text x="243" y="98">Aug</text><text x="297" y="98">Sep</text>
+        </g>
+      </svg>
+    </section>
+
+    <section aria-label="Goals" style="background: #FFFFFF; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 12px">
+      <h2 style="margin: 0; font-size: 14px; font-weight: 600">Quarter goals</h2>
+      <div style="display: flex; flex-direction: column; gap: 5px">
+        <div style="display: flex; justify-content: space-between; font-size: 13px"><span>Revenue vs target</span><span style="font-family: 'IBM Plex Mono', monospace; font-weight: 600">112%</span></div>
+        <div style="height: 6px; border-radius: 3px; background: #E4E7EC; overflow: hidden"><div style="height: 6px; width: 100%; background: #2350D8"></div></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 5px">
+        <div style="display: flex; justify-content: space-between; font-size: 13px"><span>New accounts opened</span><span style="font-family: 'IBM Plex Mono', monospace; font-weight: 600">8 / 10</span></div>
+        <div style="height: 6px; border-radius: 3px; background: #E4E7EC; overflow: hidden"><div style="height: 6px; width: 80%; background: #2350D8"></div></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 5px">
+        <div style="display: flex; justify-content: space-between; font-size: 13px"><span>Training hours</span><span style="font-family: 'IBM Plex Mono', monospace; font-weight: 600">9 / 16 h</span></div>
+        <div style="height: 6px; border-radius: 3px; background: #E4E7EC; overflow: hidden"><div style="height: 6px; width: 56%; background: #E8833A"></div></div>
+      </div>
+    </section>
+
+    <div style="display: flex; gap: 8px">
+      <button style="flex: 1; height: 48px; border: 1px solid #D5D9E0; border-radius: 12px; background: #FFFFFF; color: #14181F; font: 600 14px 'IBM Plex Sans', system-ui, sans-serif; cursor: pointer">Send appreciation</button>
+      <button style="flex: 1; height: 48px; border: 0; border-radius: 12px; background: #2350D8; color: #FFFFFF; font: 600 14px 'IBM Plex Sans', system-ui, sans-serif; cursor: pointer">Schedule 1:1</button>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
