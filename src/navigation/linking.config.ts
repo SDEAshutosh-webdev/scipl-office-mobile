@@ -8,7 +8,6 @@ export const linkingConfig: LinkingOptions<RootStackParamList> = {
       Auth: {
         screens: {
           Login: 'login',
-          WorkspaceSelect: 'workspace-select',
         },
       },
       AppLock: 'locked',

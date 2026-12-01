@@ -11,13 +11,11 @@ import { usePreferencesStore } from '@/engines/preferences/preferences.service';
 import { SECTION_LABELS } from '@/engines/preferences/preferences.types';
 
 export interface ProfileSettingsScreenProps {
-  onSwitchWorkspace?: () => void;
   onOpenPlayground?: () => void;
   onOpenAdmin?: () => void;
 }
 
 export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
-  onSwitchWorkspace,
   onOpenPlayground,
   onOpenAdmin,
 }) => {
@@ -69,13 +67,6 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
         <AppText variant="caption" tone="secondary">
           {user?.phone} · SCIPL Head Office
         </AppText>
-        <AppButton
-          label="Switch Operational Workspace"
-          variant="secondary"
-          size="sm"
-          onPress={onSwitchWorkspace}
-          style={styles.switchBtn}
-        />
       </View>
 
       {/* 2. Theme & Appearance */}
@@ -228,9 +219,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginBottom: 12,
     gap: 8,
-  },
-  switchBtn: {
-    marginTop: 8,
   },
   testBtn: {
     marginTop: 6,

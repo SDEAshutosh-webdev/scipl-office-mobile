@@ -9,7 +9,6 @@ export type RootStackParamList = {
 
 export type AuthStackParamList = {
   Login: undefined;
-  WorkspaceSelect: undefined;
 };
 
 export type HomeStackParamList = {
@@ -58,7 +57,6 @@ export type AttendanceStackParamList = {
 
 export type ProfileStackParamList = {
   ProfileSettings: undefined;
-  WorkspaceSelect: undefined;
   ComponentPlayground: undefined;
   AdminMatrix: undefined;
   AuditLog: undefined;
