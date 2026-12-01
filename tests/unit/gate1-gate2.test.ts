@@ -167,7 +167,7 @@ describe('Gate 1 — Offline Ownership Migration', () => {
     expect(useSyncStore.getState().pendingCount).toBe(2);
   });
 
-  it('G1e: saveDraft with organisationId persists is_legacy=0; without organisationId uses is_legacy=1', async () => {
+  it('G1e: saveDraft requires organisationId for ordinary drafts and only sets is_legacy=1 when isLegacy=true', async () => {
     const executed: Array<{ sql: string; params: unknown[] }> = [];
     const driver: IOfflineDbDriver = {
       executeSql: async (sql: string, params: unknown[] = []) => { executed.push({ sql, params }); },
@@ -200,11 +200,24 @@ describe('Gate 1 — Offline Ownership Migration', () => {
 
     executed.length = 0;
 
-    // Legacy draft (no organisationId)
+    // Ordinary draft without organisationId must fail closed
+    await expect(
+      offlineService.saveDraft({
+        id: 'draft_unmapped',
+        accountId: 'acc-md-01',
+        workspaceId: 'ws1',
+        kind: 'task',
+        payload: { title: 'Unmapped' },
+        attachmentUris: [],
+      })
+    ).rejects.toThrow('organisationId is required');
+
+    // Explicit legacy draft (isLegacy: true)
     await offlineService.saveDraft({
       id: 'draft_legacy',
       accountId: 'acc-md-01',
       workspaceId: 'ws1',
+      isLegacy: true,
       kind: 'task',
       payload: { title: 'Legacy' },
       attachmentUris: [],

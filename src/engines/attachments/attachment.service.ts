@@ -54,6 +54,7 @@ class AttachmentService {
   private uploadSessions: Map<string, UploadSession> = new Map();
   private activeReferences: Map<string, Set<string>> = new Map(); // uri -> Set<ownerRef>
   private pendingFailedDeletions: Set<string> = new Set();
+  private deletedUris: Set<string> = new Set();
   private operationGeneration = 0;
 
   public sanitizeFilename(rawName: string): string {
@@ -199,8 +200,14 @@ class AttachmentService {
       }
       await attachmentAdapter.deletePrivateFile(uri);
       this.pendingFailedDeletions.delete(uri);
+      this.deletedUris.add(uri);
       return true;
     });
+  }
+
+  /** Returns true if a file has already been deleted or is queued for deletion. */
+  public isFileDeletedOrPendingDeletion(uri: string): boolean {
+    return this.deletedUris.has(uri) || this.pendingFailedDeletions.has(uri);
   }
 
   private async retryPendingDeletions(): Promise<void> {
@@ -572,6 +579,7 @@ class AttachmentService {
     }
     this.cache.clear();
     this.uploadSessions.clear();
+    this.deletedUris.clear();
     if (!options?.skipCleanup) {
       void this.cleanupAbandonedFiles().catch(() => undefined);
     }

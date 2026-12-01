@@ -126,6 +126,7 @@ describe('Phase 5 Final Targeted Closure', () => {
       id: 'draft_ws_a',
       accountId: useSessionStore.getState().accountId,
       workspaceId: useSessionStore.getState().organisationId,
+      organisationId: useSessionStore.getState().organisationId,
       kind: 'task',
       payload: { title: 'Draft in WS A' },
       attachmentUris: [wsADraftUri],

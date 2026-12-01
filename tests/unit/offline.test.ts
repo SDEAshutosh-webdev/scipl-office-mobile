@@ -34,6 +34,10 @@ class InMemoryOfflineDbDriver implements IOfflineDbDriver {
         payload_json: params[4],
         attachment_uris_json: params[5],
         updated_at_utc: params[6],
+        organisation_id: params[7],
+        scope_type: params[8],
+        scope_id: params[9],
+        is_legacy: params[10],
       });
       return;
     }
@@ -133,9 +137,13 @@ class InMemoryOfflineDbDriver implements IOfflineDbDriver {
     if (s.includes('FROM schema_migrations')) {
       return this.migrations.map((m) => ({ version: m.version }) as unknown as T);
     }
-    if (s.includes('FROM local_drafts WHERE account_id =')) {
+    if (s.includes('FROM local_drafts') && s.includes('WHERE account_id =')) {
       return Array.from(this.drafts.values()).filter(
-        (d) => d.account_id === params[0] && d.workspace_id === params[1]
+        (d) =>
+          d.account_id === params[0] &&
+          d.workspace_id === params[1] &&
+          d.organisation_id != null &&
+          Number(d.is_legacy) === 0
       ) as T[];
     }
     if (s.includes('FROM local_drafts WHERE id =')) {
@@ -195,6 +203,7 @@ describe('Phase 4 Checkpoint 3: Offline SQLite Engine', () => {
         id: 'bad_draft',
         accountId: 'emp_off_1',
         workspaceId: '1',
+        organisationId: 'org-scipl',
         kind: 'task',
         payload: { accessToken: 'secret_jwt' },
         attachmentUris: [],
@@ -208,6 +217,7 @@ describe('Phase 4 Checkpoint 3: Offline SQLite Engine', () => {
       id: 'draft_1',
       accountId: useSessionStore.getState().accountId,
       workspaceId: useSessionStore.getState().organisationId,
+      organisationId: useSessionStore.getState().organisationId,
       kind: 'task',
       payload: { title: 'Site Draft' },
       attachmentUris: [fileUri],
@@ -289,6 +299,7 @@ describe('Phase 4 Checkpoint 3: Offline SQLite Engine', () => {
         id: 'draft_nested_otp',
         accountId: 'emp_off_1',
         workspaceId: '1',
+        organisationId: 'org-scipl',
         kind: 'task',
         payload: { nested: { user_otp: '123456' } },
         attachmentUris: [],
@@ -302,6 +313,7 @@ describe('Phase 4 Checkpoint 3: Offline SQLite Engine', () => {
         id: 'draft_no_db',
         accountId: 'emp_off_1',
         workspaceId: '1',
+        organisationId: 'org-scipl',
         kind: 'task',
         payload: { title: 'Should Fail Closed' },
         attachmentUris: [],

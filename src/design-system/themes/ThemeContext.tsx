@@ -5,6 +5,7 @@ import { spacing } from '../tokens/spacing';
 import { typography } from '../tokens/typography';
 import { radius } from '../tokens/radius';
 import { motion, hitTargets } from '../tokens/motion';
+import { elevation } from '../tokens/elevation';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
@@ -18,6 +19,7 @@ export interface ThemeContextValue {
   radius: typeof radius;
   motion: typeof motion;
   hitTargets: typeof hitTargets;
+  elevation: typeof elevation;
 }
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
@@ -43,6 +45,7 @@ export const ThemeProvider: React.FC<{ children: ReactNode; initialMode?: ThemeM
       radius,
       motion,
       hitTargets,
+      elevation,
     }),
     [theme, mode, isDark]
   );

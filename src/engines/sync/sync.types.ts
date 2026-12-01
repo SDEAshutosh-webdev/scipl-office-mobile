@@ -1,4 +1,4 @@
-export type OutboxStatus = 'Pending' | 'Syncing' | 'Failed' | 'Conflict' | 'DeadLetter';
+export type OutboxStatus = 'Pending' | 'Syncing' | 'Failed' | 'Conflict' | 'DeadLetter' | 'Quarantined';
 
 export interface OutboxItem {
   id: string;

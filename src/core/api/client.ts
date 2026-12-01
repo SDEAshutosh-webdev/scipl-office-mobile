@@ -253,7 +253,7 @@ class ApiClient {
       const period =
         config?.params?.period ||
         derivePeriodPresetFromRange(config?.params?.from, config?.params?.to);
-      return mockTransport.getDashboardHome(period) as unknown as T;
+      return mockTransport.getDashboardHome(period, config?.params?.divisionId) as unknown as T;
     }
 
     if (url === '/tasks') {
@@ -418,8 +418,19 @@ class ApiClient {
           }
           resolvedAccountId = reissued.accountId;
         } else {
-          // Token pattern fallback for cold restarts where the registry has been cleared.
-          // Only the conventional mock token format is accepted; arbitrary strings are rejected.
+          // Cold-start / registry-loss fallback: validate embedded expiry timestamp if present,
+          // and only accept the conventional mock token format.
+          const expMatch = rawToken.match(/_exp_(\d+)(?:_|$)/);
+          if (expMatch) {
+            const expiresAtMs = Number(expMatch[1]);
+            if (Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now()) {
+              throw new AppError({
+                title: 'Unauthorized',
+                status: 401,
+                detail: 'Restored mock token has expired',
+              });
+            }
+          }
           const tokenMatch = rawToken.match(/^mock_jwt_token_([^_]+)_/);
           resolvedAccountId = tokenMatch ? tokenMatch[1] : (this.activeUserId ?? null);
         }
@@ -514,11 +525,14 @@ class ApiClient {
         });
       }
 
-      const accessToken = `mock_jwt_token_${profile.accountId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const refreshToken = `mock_refresh_token_${profile.accountId}_${Date.now()}`;
+      const issuedAtMs = Date.now();
+      const expiresInSeconds = 3600;
+      const expiresAtMs = issuedAtMs + expiresInSeconds * 1000;
+      const accessToken = `mock_jwt_token_${profile.accountId}_${issuedAtMs}_exp_${expiresAtMs}_${Math.random().toString(36).slice(2, 6)}`;
+      const refreshToken = `mock_refresh_token_${profile.accountId}_${issuedAtMs}`;
       this.mockIssuedTokens.set(accessToken, {
         accountId: profile.accountId,
-        expiresAtMs: Date.now() + 3600 * 1000,
+        expiresAtMs,
       });
 
       return {

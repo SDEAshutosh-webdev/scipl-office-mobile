@@ -2,7 +2,7 @@ import { offlineDbAdapter, SqlStatement } from '@/native/adapters/offlineDb.adap
 import { OFFLINE_MIGRATIONS } from './offline.migrations';
 import { attachmentService } from '@/engines/attachments/attachment.service';
 
-export type OfflineOutboxStatus = 'Pending' | 'Syncing' | 'Failed' | 'Conflict' | 'DeadLetter';
+export type OfflineOutboxStatus = 'Pending' | 'Syncing' | 'Failed' | 'Conflict' | 'DeadLetter' | 'Quarantined';
 
 export interface OfflineDraftRecord {
   id: string;
@@ -212,9 +212,8 @@ class OfflineService {
     if (!draft.accountId || !draft.workspaceId) {
       throw new Error('Account and workspace scope are required to save an offline draft.');
     }
-    // New org-scoped records must carry an organisationId; explicitly pass isLegacy=true only for
-    // historical migration. When organisationId is absent the record is treated as legacy.
-    const isLegacy = draft.isLegacy !== false && !draft.organisationId ? true : (draft.isLegacy ?? false);
+    // New ordinary drafts must carry an explicit organisationId; legacy drafts must opt in with isLegacy=true.
+    const isLegacy = draft.isLegacy === true;
     if (!isLegacy && !draft.organisationId) {
       throw new Error('organisationId is required for new (non-legacy) offline draft records.');
     }
@@ -271,6 +270,11 @@ class OfflineService {
 
     // Commit SQLite transaction BEFORE mutating in-memory file references, serialized with deletion
     await attachmentService.withFileLifecycleLock(async () => {
+      for (const uri of record.attachmentUris) {
+        if (attachmentService.isFileDeletedOrPendingDeletion(uri)) {
+          throw new Error(`Cannot persist draft reference to deleted attachment: ${uri}`);
+        }
+      }
       await offlineDbAdapter.executeTransaction(statements);
       for (const prevUri of previousUris) {
         if (!record.attachmentUris.includes(prevUri)) {
@@ -285,25 +289,39 @@ class OfflineService {
     return record;
   }
 
+  /**
+   * @deprecated Legacy workspace-scoped draft query; excludes unmapped/legacy records.
+   * Use listDraftsByOrganisation for organisation-owned runtime flows.
+   */
   public async listDrafts(accountId: string, workspaceId: string): Promise<OfflineDraftRecord[]> {
     await this.initialize();
     const rows = await offlineDbAdapter.querySql<{
       id: string;
       account_id: string;
       workspace_id: string;
+      organisation_id: string | null;
+      scope_type: string | null;
+      scope_id: string | null;
+      is_legacy: number;
       kind: string;
       payload_json: string;
       attachment_uris_json: string;
       updated_at_utc: string;
     }>(
-      `SELECT id, account_id, workspace_id, kind, payload_json, attachment_uris_json, updated_at_utc
-       FROM local_drafts WHERE account_id = ? AND workspace_id = ? ORDER BY updated_at_utc DESC;`,
+      `SELECT id, account_id, workspace_id, organisation_id, scope_type, scope_id, is_legacy, kind, payload_json, attachment_uris_json, updated_at_utc
+       FROM local_drafts
+       WHERE account_id = ? AND workspace_id = ? AND organisation_id IS NOT NULL AND is_legacy = 0
+       ORDER BY updated_at_utc DESC;`,
       [accountId, workspaceId]
     );
     return rows.map((r) => ({
       id: String(r.id),
       accountId: String(r.account_id),
       workspaceId: String(r.workspace_id),
+      organisationId: r.organisation_id ? String(r.organisation_id) : undefined,
+      scopeType: r.scope_type ? String(r.scope_type) : undefined,
+      scopeId: r.scope_id ? String(r.scope_id) : undefined,
+      isLegacy: Number(r.is_legacy) === 1,
       kind: String(r.kind),
       payload: JSON.parse(String(r.payload_json)) as Record<string, unknown>,
       attachmentUris: JSON.parse(String(r.attachment_uris_json)) as string[],
@@ -392,6 +410,11 @@ class OfflineService {
 
     const ownerRef = `outbox:${item.id}`;
     await attachmentService.withFileLifecycleLock(async () => {
+      for (const uri of item.attachmentUris) {
+        if (attachmentService.isFileDeletedOrPendingDeletion(uri)) {
+          throw new Error(`Cannot persist outbox reference to deleted attachment: ${uri}`);
+        }
+      }
       await offlineDbAdapter.executeTransaction([
         {
           sql: `INSERT OR REPLACE INTO outbox_operations

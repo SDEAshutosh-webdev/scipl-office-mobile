@@ -5,6 +5,9 @@ export const radius = {
   md: 11,
   lg: 13,
   xl: 17,
+  card: 18,
+  hero: 22,
+  sheet: 24,
   full: 9999,
 } as const;
 

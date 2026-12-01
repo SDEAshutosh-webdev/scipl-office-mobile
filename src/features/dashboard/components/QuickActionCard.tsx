@@ -1,45 +1,223 @@
-import React from 'react';
-import { View, StyleSheet } from 'react-native';
-import { SearchBar } from '@/design-system/components/SearchBar';
+import React, { useMemo } from 'react';
+import { View, StyleSheet, Pressable } from 'react-native';
+import { useAppTheme } from '@/design-system/themes/ThemeContext';
+import { AppText } from '@/design-system/primitives/AppText';
 import { AppButton } from '@/design-system/primitives/AppButton';
+import { SearchBar } from '@/design-system/components/SearchBar';
+import { Avatar } from '@/design-system/components/Avatar';
+import { EmployeeItem } from '@/contracts/models';
 
 export interface QuickActionCardProps {
   searchQuery: string;
   onSearchChange: (text: string) => void;
   onMicPress: () => void;
-  onAssignPress: () => void;
+  isRecording?: boolean;
+  voiceFeedback?: string | null;
+  onAssignPress: (recipientId?: string) => void;
   onMyTasksPress: () => void;
+  onSelectEmployee?: (employeeId: string) => void;
+  employees?: EmployeeItem[];
+  canAssign?: boolean;
+  assignLabel?: string;
   myTasksLabel?: string;
   myTasksCount?: number;
+  searchPlaceholder?: string;
 }
 
 export const QuickActionCard: React.FC<QuickActionCardProps> = ({
   searchQuery,
   onSearchChange,
   onMicPress,
+  isRecording = false,
+  voiceFeedback,
   onAssignPress,
   onMyTasksPress,
+  onSelectEmployee,
+  employees = [],
+  canAssign = true,
+  assignLabel = 'Assign task',
   myTasksLabel = 'My tasks',
-  myTasksCount = 4,
+  myTasksCount = 0,
+  searchPlaceholder = 'Type a name or initials...',
 }) => {
+  const { theme, radius, elevation } = useAppTheme();
+
+  const matchedEmployees = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return employees
+      .filter((emp) => {
+        const initials = emp.name
+          .split(' ')
+          .map((part) => part[0] ?? '')
+          .join('')
+          .toLowerCase();
+        return (
+          emp.name.toLowerCase().includes(q) ||
+          initials.includes(q) ||
+          emp.designation.toLowerCase().includes(q) ||
+          emp.divisionName.toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 4);
+  }, [employees, searchQuery]);
+
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        styles.card,
+        elevation.hero,
+        {
+          backgroundColor: theme.surface,
+          borderColor: theme.accentBorder,
+          borderRadius: radius.hero,
+        },
+      ]}
+      accessibilityLabel="Quick task assignment"
+    >
+      <View style={styles.headerRow}>
+        <AppText variant="title" weight="700">
+          {assignLabel}
+        </AppText>
+        <Pressable
+          onPress={onMyTasksPress}
+          style={({ pressed }) => [
+            styles.myTasksPill,
+            {
+              backgroundColor: theme.accentLight,
+              borderRadius: radius.full,
+              opacity: pressed ? 0.78 : 1,
+            },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={`${myTasksLabel} (${myTasksCount})`}
+        >
+          <AppText variant="label" color={theme.accentDark} weight="700">
+            {myTasksLabel}
+          </AppText>
+          <View
+            style={[
+              styles.countBadge,
+              { backgroundColor: theme.badgeSuccess, borderRadius: radius.full },
+            ]}
+          >
+            <AppText variant="captionMedium" color={theme.onPrimary} weight="800">
+              {myTasksCount}
+            </AppText>
+          </View>
+        </Pressable>
+      </View>
+
       <SearchBar
         value={searchQuery}
         onChangeText={onSearchChange}
         onMicPress={onMicPress}
-        placeholder="Search tasks, staff, teams..."
+        isRecording={isRecording}
+        variant="hero"
+        placeholder={searchPlaceholder}
       />
+
+      {voiceFeedback ? (
+        <View
+          style={[
+            styles.feedbackBox,
+            { backgroundColor: theme.warningLight, borderRadius: radius.sm },
+          ]}
+        >
+          <AppText variant="captionMedium" color={theme.warning}>
+            {voiceFeedback}
+          </AppText>
+        </View>
+      ) : null}
+
+      {searchQuery.trim().length > 0 && (
+        <View style={[styles.suggestionsList, { borderTopColor: theme.borderSubtle }]}>
+          {matchedEmployees.length > 0 ? (
+            matchedEmployees.map((emp) => (
+              <View
+                key={emp.id}
+                style={[styles.suggestionRow, { borderBottomColor: theme.borderSubtle }]}
+              >
+                <Pressable
+                  style={styles.suggestionInfo}
+                  onPress={() =>
+                    onSelectEmployee ? onSelectEmployee(emp.id) : onAssignPress(emp.id)
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`${emp.name}, ${emp.designation}`}
+                >
+                  <Avatar name={emp.name} size={34} />
+                  <View style={styles.suggestionText}>
+                    <AppText variant="bodyMedium" weight="700" numberOfLines={1}>
+                      {emp.name}
+                    </AppText>
+                    <AppText variant="caption" tone="muted" numberOfLines={1}>
+                      {emp.divisionName} · {emp.openTasksCount} open
+                    </AppText>
+                  </View>
+                </Pressable>
+                <View style={styles.suggestionActions}>
+                  {onSelectEmployee ? (
+                    <Pressable
+                      onPress={() => onSelectEmployee(emp.id)}
+                      style={[
+                        styles.miniBtn,
+                        {
+                          borderColor: theme.accentBorder,
+                          backgroundColor: theme.surface,
+                          borderRadius: radius.full,
+                        },
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View tasks of ${emp.name}`}
+                    >
+                      <AppText variant="captionMedium" color={theme.accentDark} weight="700">
+                        Tasks
+                      </AppText>
+                    </Pressable>
+                  ) : null}
+                  {canAssign ? (
+                    <Pressable
+                      onPress={() => onAssignPress(emp.id)}
+                      style={[
+                        styles.miniBtn,
+                        {
+                          borderColor: theme.navy,
+                          backgroundColor: theme.navy,
+                          borderRadius: radius.full,
+                        },
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Assign task to ${emp.name}`}
+                    >
+                      <AppText variant="captionMedium" color={theme.onNavy} weight="700">
+                        Assign
+                      </AppText>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </View>
+            ))
+          ) : (
+            <AppText variant="caption" tone="muted" style={styles.noMatchText}>
+              No matching employee for "{searchQuery.trim()}".
+            </AppText>
+          )}
+        </View>
+      )}
+
       <View style={styles.buttonRow}>
-        <AppButton
-          label="Assign task"
-          variant="primary"
-          onPress={onAssignPress}
-          style={styles.btn}
-        />
+        {canAssign ? (
+          <AppButton
+            label={assignLabel}
+            variant="primary"
+            onPress={() => onAssignPress()}
+            style={styles.btn}
+          />
+        ) : null}
         <AppButton
           label={`${myTasksLabel} (${myTasksCount})`}
-          variant="secondary"
+          variant={canAssign ? 'secondary' : 'primary'}
           onPress={onMyTasksPress}
           style={styles.btn}
         />
@@ -49,9 +227,73 @@ export const QuickActionCard: React.FC<QuickActionCardProps> = ({
 };
 
 const styles = StyleSheet.create({
-  container: {
+  card: {
+    borderWidth: 2,
+    padding: 12,
     gap: 10,
-    marginTop: 8,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  myTasksPill: {
+    minHeight: 32,
+    paddingLeft: 12,
+    paddingRight: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  countBadge: {
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  feedbackBox: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  suggestionsList: {
+    borderTopWidth: 1,
+    paddingTop: 4,
+  },
+  suggestionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+  },
+  suggestionInfo: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minWidth: 0,
+  },
+  suggestionText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  suggestionActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  miniBtn: {
+    minHeight: 30,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  noMatchText: {
+    paddingVertical: 8,
   },
   buttonRow: {
     flexDirection: 'row',

@@ -427,18 +427,31 @@ class MockTransportService {
     };
   }
 
-  public getDashboardHome(period: 'today' | 'week' | 'month' | 'custom' = 'today'): DashboardResponse {
+  public getDashboardHome(
+    period: 'today' | 'week' | 'month' | 'custom' = 'today',
+    divisionId?: string
+  ): DashboardResponse {
+    const divisions = this.listDivisions();
+    const selectedDivision = divisionId
+      ? divisions.find((d) => d.id === divisionId)
+      : undefined;
+
     return {
       period,
       asOfUtc: new Date().toISOString(),
-      taskSummary: this.getTaskKpis(),
-      attendanceSummary: this.getAttendanceKpis(),
+      taskSummary: selectedDivision ? selectedDivision.taskKpis : this.getTaskKpis(),
+      attendanceSummary: selectedDivision
+        ? selectedDivision.attendanceKpis
+        : this.getAttendanceKpis(),
       dailySummary: this.getDailySummary(),
-      divisions: this.listDivisions(),
-      teams: this.listTeams(),
-      projects: this.listProjects(),
-      people: this.listEmployees().slice(0, 5),
-      needsAttention: this.listTasks({ priority: 'Urgent' }).slice(0, 3),
+      divisions,
+      teams: this.listTeams(divisionId ? { divisionId } : undefined),
+      projects: this.listProjects(divisionId ? { divisionId } : undefined),
+      people: this.listEmployees(divisionId ? { divisionId } : undefined).slice(0, 6),
+      needsAttention: this.listTasks({
+        priority: 'Urgent',
+        ...(selectedDivision ? { divisionName: selectedDivision.name } : {}),
+      }).slice(0, 3),
     };
   }
 

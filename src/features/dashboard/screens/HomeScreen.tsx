@@ -1,34 +1,42 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
+import { i18n } from '@/i18n';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { DashboardLayout } from '@/design-system/layouts/DashboardLayout';
 import { PeriodSelector, PeriodPreset } from '@/design-system/components/PeriodSelector';
+import { FilterChips, FilterChipOption } from '@/design-system/components/FilterChips';
 import { KpiStrip, KpiItem } from '@/design-system/components/KpiStrip';
 import { SectionHeader } from '@/design-system/components/SectionHeader';
 import { HorizontalCardList } from '@/design-system/components/HorizontalCardList';
 import { Avatar } from '@/design-system/components/Avatar';
+import { Skeleton } from '@/design-system/components/Skeleton';
+import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
 import { QuickActionCard } from '../components/QuickActionCard';
 import { DailySummaryRow } from '../components/DailySummaryRow';
 import { DivisionCard } from '../components/DivisionCard';
+import { OperationalOverviewSection } from '../components/OperationalOverviewSection';
+import { AIInsightsCard } from '../components/AIInsightsCard';
 import { TaskCard } from '@/features/tasks/components/TaskCard';
-import { useDashboardHomeQuery } from '../hooks/useDashboard';
+import { useDashboardHomeQuery, useDashboardInsightsQuery } from '../hooks/useDashboard';
 import { useDashboardFilterStore } from '../stores/dashboardFilter.store';
 import { useSessionStore } from '@/engines/session/session.service';
+import { useSyncStore } from '@/engines/sync/sync.service';
 import { TaskItem, DivisionItem, EmployeeItem } from '@/contracts/models';
 import { useNotificationStore } from '@/engines/notifications/notification.service';
 import { usePreferencesStore } from '@/engines/preferences/preferences.service';
 import { useVoiceRecording } from '@/engines/voice/useVoiceRecording';
 
 export interface HomeScreenProps {
-  onNavigateAssign: () => void;
+  onNavigateAssign: (recipientId?: string) => void;
   onNavigateTasks: (tab?: 'all' | 'assignedByMe' | 'assignedToMe') => void;
   onSelectTask: (taskId: string) => void;
   onSelectDivision: (divisionId: string) => void;
   onSelectEmployee?: (employeeId: string) => void;
   onNavigateAttendance: () => void;
   onNavigateNotifications?: () => void;
+  onNavigateProfile?: () => void;
   onOpenVoiceModal?: () => void;
 }
 
@@ -40,24 +48,83 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectEmployee,
   onNavigateAttendance,
   onNavigateNotifications,
+  onNavigateProfile,
   onOpenVoiceModal,
 }) => {
-  const { theme, radius } = useAppTheme();
-  const { user, capabilities } = useSessionStore();
+  const { theme, radius, elevation } = useAppTheme();
+  const { user, capabilities, roleAssignments, memberships } = useSessionStore();
   const { unreadCount } = useNotificationStore();
   const { homeSectionOrder } = usePreferencesStore();
-  const { toggleRecording } = useVoiceRecording();
-  const { period, setPeriod } = useDashboardFilterStore();
+  const { isOnline } = useSyncStore();
+  const { toggleRecording, recorder } = useVoiceRecording();
+  const voiceStatus = recorder.state;
+  const voiceError = recorder.error;
+  const { period, setPeriod, divisionId, setDivisionId } = useDashboardFilterStore();
   const [searchQuery, setSearchQuery] = useState('');
+  const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
 
-  const { data: homeData, isLoading, isError, error, refetch } = useDashboardHomeQuery(period as PeriodPreset);
+  const {
+    data: homeData,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useDashboardHomeQuery(period as PeriodPreset, divisionId);
+
+  const { data: insightsData } = useDashboardInsightsQuery(
+    period as PeriodPreset,
+    divisionId,
+    Boolean(homeData)
+  );
+
+  const isExecutive =
+    capabilities.includes('tasks.assign.bulk') ||
+    capabilities.includes('tasks.assign_bulk') ||
+    roleAssignments.some((r) => r.scopeType === 'organisation');
+  const canAssign = capabilities.includes('tasks.assign');
+  const canViewDivisions = capabilities.includes('divisions.view');
+
+  const todayFormatted = useMemo(() => {
+    try {
+      return new Date().toLocaleDateString('en-IN', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      });
+    } catch {
+      return 'Today';
+    }
+  }, []);
+
+  const handleMicPress = async () => {
+    if (onOpenVoiceModal) {
+      onOpenVoiceModal();
+      return;
+    }
+    const result = await toggleRecording();
+    if (!result) {
+      setVoiceFeedback(
+        voiceError ||
+          'Voice transcription is unavailable on this device. Please type a name or initials manually.'
+      );
+      return;
+    }
+    if (voiceStatus === 'recording') {
+      setVoiceFeedback('Audio recorded. Speech-to-text is not configured; please type a name manually.');
+    } else {
+      setVoiceFeedback(null);
+    }
+  };
 
   if (!homeData && isLoading) {
     return (
       <DashboardLayout>
-        <AppText variant="body" tone="muted">
-          Loading workspace...
-        </AppText>
+        <View style={styles.skeletonGroup}>
+          <Skeleton height={56} radius="md" />
+          <Skeleton height={150} radius="hero" />
+          <Skeleton height={116} radius="card" />
+          <Skeleton height={140} radius="card" />
+        </View>
       </DashboardLayout>
     );
   }
@@ -91,35 +158,69 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     off: 0,
   };
 
-  // Exact single-row sequence: Total | Open | Closed | Hold | Reopen | Done %
+  // Exact approved 6-KPI sequence: Total | Open | Closed | Hold | Reopen | Done %
   const taskKpiItems: KpiItem[] = [
-    { key: 'total', label: 'Total', value: kpis.total, onPress: onNavigateTasks },
-    { key: 'open', label: 'Open', value: kpis.open, tone: 'info', onPress: onNavigateTasks },
-    { key: 'closed', label: 'Closed', value: kpis.closed, tone: 'success', onPress: onNavigateTasks },
-    { key: 'hold', label: 'Hold', value: kpis.hold, tone: 'danger', onPress: onNavigateTasks },
-    { key: 'reopen', label: 'Reopen', value: kpis.reopened, tone: 'warning', onPress: onNavigateTasks },
-    { key: 'done', label: 'Done %', value: `${kpis.completionPercentage}%`, tone: 'success' },
+    { key: 'total', label: i18n.t('kpi.total'), value: kpis.total, onPress: () => onNavigateTasks('all') },
+    { key: 'open', label: i18n.t('kpi.open'), value: kpis.open, tone: 'info', onPress: () => onNavigateTasks('all') },
+    { key: 'closed', label: i18n.t('kpi.closed'), value: kpis.closed, tone: 'success', onPress: () => onNavigateTasks('all') },
+    { key: 'hold', label: i18n.t('kpi.hold'), value: kpis.hold, tone: 'danger', onPress: () => onNavigateTasks('all') },
+    { key: 'reopen', label: i18n.t('kpi.reopen'), value: kpis.reopened, tone: 'warning', onPress: () => onNavigateTasks('all') },
+    { key: 'done', label: i18n.t('kpi.donePct'), value: `${kpis.completionPercentage}%`, tone: 'accent' },
   ];
 
-  const divisions: DivisionItem[] = homeData?.divisions || [];
+  const allDivisions: DivisionItem[] = homeData?.divisions || [];
+  const scopedDivisions = isExecutive
+    ? allDivisions
+    : allDivisions.filter((d) => memberships?.divisionIds?.includes(d.id));
+  const visibleDivisions = divisionId
+    ? scopedDivisions.filter((d) => d.id === divisionId)
+    : scopedDivisions;
+
+  const divisionFilterOptions: FilterChipOption[] = [
+    { key: 'all', label: i18n.t('home.allDivisions'), count: scopedDivisions.length },
+    ...scopedDivisions.map((d) => ({
+      key: d.id,
+      label: d.code || d.name,
+      count: d.taskKpis.open,
+    })),
+  ];
+
   const priorityTasks: TaskItem[] = homeData?.needsAttention || [];
   const recentEmployees: EmployeeItem[] = homeData?.people || [];
-  const isExecutiveAssigner = capabilities.includes('tasks.assign_bulk');
+  const projects = homeData?.projects || [];
+  const teams = homeData?.teams || [];
 
   return (
     <DashboardLayout refreshing={isLoading} onRefresh={refetch}>
-      {/* 1. Header greeting & active user role */}
-      <View style={styles.header}>
-        <View>
-          <AppText variant="captionMedium" tone="muted">
-            SCIPL OFFICE · EXECUTIVE WORKSPACE
+      {/* Offline banner */}
+      {!isOnline ? (
+        <View
+          style={[
+            styles.offlineBanner,
+            { backgroundColor: theme.warningLight, borderRadius: radius.sm },
+          ]}
+          accessibilityRole="alert"
+        >
+          <AppText variant="captionMedium" color={theme.warning} weight="700">
+            {i18n.t('home.offlineBanner')}
           </AppText>
-          <AppText variant="h1" weight="700">
-            {user?.name || 'Managing Director'}
+        </View>
+      ) : null}
+
+      {/* D1. Executive Header */}
+      <View style={styles.header}>
+        <View style={styles.headerLeft}>
+          <AppText variant="captionMedium" tone="muted">
+            {todayFormatted} · {user?.name || i18n.t('home.greeting')}
+          </AppText>
+          <AppText variant="h1" weight="700" numberOfLines={1}>
+            {isExecutive
+              ? i18n.t('home.directorsView')
+              : i18n.t('home.myWorkspace')}
           </AppText>
         </View>
         <View style={styles.headerRight}>
-          {onNavigateNotifications && (
+          {onNavigateNotifications ? (
             <Pressable
               onPress={onNavigateNotifications}
               style={[
@@ -127,50 +228,91 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 { backgroundColor: theme.surface, borderColor: theme.border },
               ]}
               hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Notifications, ${unreadCount} unread`}
             >
               <AppText variant="h3">🔔</AppText>
-              {unreadCount > 0 && (
+              {unreadCount > 0 ? (
                 <View style={[styles.bellBadge, { backgroundColor: theme.danger }]}>
                   <AppText variant="caption" weight="700" style={{ color: '#FFFFFF', fontSize: 10 }}>
                     {unreadCount}
                   </AppText>
                 </View>
-              )}
+              ) : null}
             </Pressable>
-          )}
-          <View style={[styles.avatarBadge, { backgroundColor: theme.primaryLight }]}>
-            <AppText variant="h3">🏢</AppText>
-          </View>
+          ) : null}
+          <Pressable
+            onPress={onNavigateProfile}
+            disabled={!onNavigateProfile}
+            accessibilityRole={onNavigateProfile ? 'button' : 'image'}
+            accessibilityLabel={user?.name ? `${user.name} profile` : 'Employee profile'}
+          >
+            <Avatar name={user?.name || 'MD'} size={44} />
+          </Pressable>
         </View>
       </View>
 
-      {/* 2. Unified Quick-action card (Search with mic + Assign & My tasks buttons) */}
+      {!isExecutive ? (
+        <View
+          style={[
+            styles.scopeNote,
+            { backgroundColor: theme.infoLight, borderRadius: radius.sm },
+          ]}
+        >
+          <AppText variant="captionMedium" color={theme.info} weight="600">
+            {i18n.t('home.restrictedScope')}
+          </AppText>
+        </View>
+      ) : null}
+
+      {/* D2. Unified Task Assignment Card */}
       <QuickActionCard
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        onMicPress={onOpenVoiceModal ? onOpenVoiceModal : () => { void toggleRecording(); }}
-        onAssignPress={onNavigateAssign}
+        onMicPress={() => {
+          void handleMicPress();
+        }}
+        isRecording={voiceStatus === 'recording'}
+        voiceFeedback={voiceFeedback || voiceError}
+        onAssignPress={(recipientId) => onNavigateAssign(recipientId)}
         onMyTasksPress={() =>
-          onNavigateTasks(isExecutiveAssigner ? 'assignedByMe' : 'assignedToMe')
+          onNavigateTasks(isExecutive ? 'assignedByMe' : 'assignedToMe')
         }
-        myTasksLabel={isExecutiveAssigner ? 'Assigned by me' : 'Assigned to me'}
+        onSelectEmployee={onSelectEmployee}
+        employees={recentEmployees}
+        canAssign={canAssign}
+        assignLabel={i18n.t('home.assignTask')}
+        myTasksLabel={
+          isExecutive
+            ? i18n.t('home.assignedByMe')
+            : i18n.t('home.assignedToMe')
+        }
         myTasksCount={homeData?.dailySummary?.myActions ?? 0}
+        searchPlaceholder={i18n.t('home.searchEmployeePlaceholder')}
       />
 
-      {/* 3. Compact Period Selector */}
-      <View style={styles.periodRow}>
+      {/* D1. Period & Division Presentation Filters */}
+      <View style={styles.filterSection}>
         <PeriodSelector selected={period as PeriodPreset} onSelect={setPeriod} />
+        {canViewDivisions && scopedDivisions.length > 0 ? (
+          <FilterChips
+            options={divisionFilterOptions}
+            selectedKey={divisionId ?? 'all'}
+            onSelect={(key) => setDivisionId(key === 'all' ? null : key)}
+            accessibilityLabel="Division filter"
+          />
+        ) : null}
       </View>
 
-      {/* 4. Clearly labelled Tasks section header + Single-row 6 KPI sequence */}
+      {/* D3. Operational KPI Section (Exact 6-KPI order) */}
       <SectionHeader
-        title="Tasks Overview"
-        actionLabel="View all"
-        onAction={onNavigateTasks}
+        title={i18n.t('home.tasksOverview')}
+        actionLabel={i18n.t('common.viewAll')}
+        onAction={() => onNavigateTasks('all')}
       />
-      <KpiStrip items={taskKpiItems} />
+      <KpiStrip items={taskKpiItems} variant="grid" />
 
-      {/* 5. Dynamically ordered secondary sections according to user preferences */}
+      {/* D4 & D5. Secondary Operational Sections */}
       {homeSectionOrder.map((sectionKey) => {
         switch (sectionKey) {
           case 'dailySummary':
@@ -178,7 +320,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <DailySummaryRow
                 key="dailySummary"
                 summary={homeData.dailySummary}
-                onActionPress={() => onNavigateTasks()}
+                onActionPress={() => onNavigateTasks('all')}
               />
             ) : null;
 
@@ -186,46 +328,57 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             return (
               <React.Fragment key="attendance">
                 <SectionHeader
-                  title="Today's Attendance"
-                  actionLabel="Details"
+                  title={i18n.t('home.todayAttendance')}
+                  actionLabel={i18n.t('common.details')}
                   onAction={onNavigateAttendance}
                 />
                 <Pressable
                   style={({ pressed }) => [
                     styles.attendanceCard,
+                    elevation.card,
                     {
                       backgroundColor: theme.surface,
                       borderColor: theme.border,
-                      borderRadius: radius.md,
+                      borderRadius: radius.card,
                       opacity: pressed ? 0.8 : 1,
                     },
                   ]}
                   onPress={onNavigateAttendance}
+                  accessibilityRole="button"
+                  accessibilityLabel="View attendance details"
                 >
                   <View style={styles.attRow}>
                     <View style={styles.attCol}>
                       <AppText variant="metricSmall" color={theme.success} weight="700">
                         {attKpis.present}
                       </AppText>
-                      <AppText variant="caption" tone="muted">Present</AppText>
+                      <AppText variant="caption" tone="muted">
+                        {i18n.t('attendance.present')}
+                      </AppText>
                     </View>
                     <View style={styles.attCol}>
                       <AppText variant="metricSmall" color={theme.warning} weight="700">
                         {attKpis.late}
                       </AppText>
-                      <AppText variant="caption" tone="muted">Late</AppText>
+                      <AppText variant="caption" tone="muted">
+                        {i18n.t('attendance.late')}
+                      </AppText>
                     </View>
                     <View style={styles.attCol}>
                       <AppText variant="metricSmall" color={theme.danger} weight="700">
                         {attKpis.absent}
                       </AppText>
-                      <AppText variant="caption" tone="muted">Absent</AppText>
+                      <AppText variant="caption" tone="muted">
+                        {i18n.t('attendance.absent')}
+                      </AppText>
                     </View>
                     <View style={styles.attCol}>
                       <AppText variant="metricSmall" color={theme.info} weight="700">
                         {attKpis.leave}
                       </AppText>
-                      <AppText variant="caption" tone="muted">On Leave</AppText>
+                      <AppText variant="caption" tone="muted">
+                        {i18n.t('attendance.onLeave')}
+                      </AppText>
                     </View>
                   </View>
                 </Pressable>
@@ -233,43 +386,65 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             );
 
           case 'needsAttention':
-            return priorityTasks.length > 0 ? (
+            return (
               <React.Fragment key="needsAttention">
                 <SectionHeader
-                  title="Needs Attention"
+                  title={i18n.t('home.needsAttention')}
                   count={priorityTasks.length}
-                  actionLabel="View all"
-                  onAction={() => onNavigateTasks()}
+                  actionLabel={i18n.t('common.viewAll')}
+                  onAction={() => onNavigateTasks('all')}
                 />
-                {priorityTasks.map((t) => (
-                  <TaskCard key={t.id} task={t} onPress={() => onSelectTask(t.id)} />
-                ))}
-              </React.Fragment>
-            ) : null;
-
-          case 'divisions':
-            return (
-              <React.Fragment key="divisions">
-                <SectionHeader
-                  title="Divisions"
-                  count={divisions.length}
-                  actionLabel="View all"
-                  onAction={() => divisions[0] && onSelectDivision(divisions[0].id)}
-                />
-                <HorizontalCardList
-                  data={divisions}
-                  keyExtractor={(item) => item.id}
-                  renderItem={(item) => (
-                    <DivisionCard division={item} onPress={() => onSelectDivision(item.id)} />
-                  )}
-                />
+                {priorityTasks.length > 0 ? (
+                  priorityTasks.map((task) => (
+                    <TaskCard key={task.id} task={task} onPress={() => onSelectTask(task.id)} />
+                  ))
+                ) : (
+                  <EmptyState
+                    title="All caught up"
+                    description="No urgent tasks require your attention right now."
+                  />
+                )}
               </React.Fragment>
             );
+
+          case 'divisions':
+            return canViewDivisions ? (
+              <React.Fragment key="divisions">
+                <SectionHeader
+                  title={i18n.t('home.divisions')}
+                  badgeCount={kpis.open}
+                  actionLabel={visibleDivisions[0] ? i18n.t('common.viewAll') : undefined}
+                  onAction={
+                    visibleDivisions[0] ? () => onSelectDivision(visibleDivisions[0].id) : undefined
+                  }
+                />
+                {visibleDivisions.length > 0 ? (
+                  <View style={styles.divisionGrid}>
+                    {visibleDivisions.map((div) => (
+                      <View key={div.id} style={styles.divisionGridItem}>
+                        <DivisionCard
+                          division={div}
+                          onPress={() => onSelectDivision(div.id)}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <EmptyState
+                    title="No divisions visible"
+                    description="No divisions match the active filter or role scope."
+                  />
+                )}
+              </React.Fragment>
+            ) : null;
 
           case 'peopleRail':
             return recentEmployees.length > 0 ? (
               <React.Fragment key="peopleRail">
-                <SectionHeader title="Key Personnel" count={recentEmployees.length} />
+                <SectionHeader
+                  title={i18n.t('home.keyPersonnel')}
+                  count={recentEmployees.length}
+                />
                 <HorizontalCardList
                   data={recentEmployees}
                   keyExtractor={(item) => item.id}
@@ -277,13 +452,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     <Pressable
                       style={[
                         styles.personCard,
+                        elevation.card,
                         {
                           backgroundColor: theme.surface,
                           borderColor: theme.border,
-                          borderRadius: radius.md,
+                          borderRadius: radius.card,
                         },
                       ]}
-                      onPress={() => onSelectEmployee && onSelectEmployee(item.id)}
+                      onPress={() => onSelectEmployee?.(item.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${item.name}, ${item.designation}`}
                     >
                       <Avatar name={item.name} size={42} />
                       <AppText variant="captionMedium" weight="700" numberOfLines={1}>
@@ -302,16 +480,52 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             return null;
         }
       })}
+
+      {/* D5. Projects, Team Highlights & Performance Comparison Preview */}
+      <OperationalOverviewSection
+        projects={projects}
+        teams={teams}
+        divisions={visibleDivisions}
+        projectsTitle={i18n.t('home.projectsOverview')}
+        teamsTitle={i18n.t('home.teamHighlights')}
+        trendTitle={i18n.t('home.trendPreview')}
+        onSelectDivision={canViewDivisions ? onSelectDivision : undefined}
+      />
+
+      {/* D6. Simulated AI Insights (Development Mock Boundary Only) */}
+      <AIInsightsCard
+        title={i18n.t('home.aiInsights')}
+        insights={insightsData}
+      />
     </DashboardLayout>
   );
 };
 
 const styles = StyleSheet.create({
+  skeletonGroup: {
+    gap: 12,
+    paddingTop: 8,
+  },
+  offlineBanner: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  scopeNote: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 8,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 8,
+    gap: 8,
+  },
+  headerLeft: {
+    flex: 1,
+    minWidth: 0,
   },
   headerRight: {
     flexDirection: 'row',
@@ -338,16 +552,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 4,
   },
-  avatarBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  periodRow: {
+  filterSection: {
     marginTop: 10,
-    marginBottom: 4,
+    gap: 6,
   },
   attendanceCard: {
     padding: 12,
@@ -360,8 +567,18 @@ const styles = StyleSheet.create({
   attCol: {
     alignItems: 'center',
   },
+  divisionGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginHorizontal: -5,
+  },
+  divisionGridItem: {
+    width: '50%',
+    paddingHorizontal: 5,
+    marginBottom: 10,
+  },
   personCard: {
-    width: 120,
+    width: 124,
     padding: 10,
     borderWidth: 1,
     alignItems: 'center',

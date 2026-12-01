@@ -5,9 +5,13 @@ import { DashboardResponse } from '@/contracts/models';
 export class DashboardRepository {
   public async getHomeDashboard(
     period: PeriodPreset = 'today',
-    customRange?: { from?: string; to?: string; timeZone?: string }
+    customRange?: { from?: string; to?: string; timeZone?: string },
+    divisionId?: string | null
   ): Promise<DashboardResponse> {
-    const params = resolvePeriodQueryParams(period, customRange);
+    const params = {
+      ...resolvePeriodQueryParams(period, customRange),
+      ...(divisionId ? { divisionId } : {}),
+    };
     return apiClient.get<DashboardResponse>('/dashboard/home', { params });
   }
 }

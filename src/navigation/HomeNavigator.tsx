@@ -31,7 +31,9 @@ export const HomeNavigator: React.FC = () => {
       <Stack.Screen name="Home">
         {(props) => (
           <HomeScreen
-            onNavigateAssign={() => props.navigation.navigate('AssignTask', {})}
+            onNavigateAssign={(recipientId) =>
+              props.navigation.navigate('AssignTask', recipientId ? { recipientId } : {})
+            }
             onNavigateTasks={(tab) => {
               const parent = props.navigation.getParent();
               if (parent) {
@@ -40,6 +42,7 @@ export const HomeNavigator: React.FC = () => {
             }}
             onSelectTask={(taskId) => props.navigation.navigate('TaskDetail', { taskId })}
             onSelectDivision={(divisionId) => props.navigation.navigate('DivisionDetail', { divisionId })}
+            onSelectEmployee={(employeeId) => props.navigation.navigate('EmployeeDetail', { employeeId })}
             onNavigateAttendance={() => {
               const parent = props.navigation.getParent();
               if (parent) {
@@ -47,6 +50,12 @@ export const HomeNavigator: React.FC = () => {
               }
             }}
             onNavigateNotifications={() => props.navigation.navigate('NotificationInbox')}
+            onNavigateProfile={() => {
+              const parent = props.navigation.getParent();
+              if (parent) {
+                parent.navigate('ProfileTab');
+              }
+            }}
           />
         )}
       </Stack.Screen>

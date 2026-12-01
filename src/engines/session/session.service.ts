@@ -333,21 +333,37 @@ export const useSessionStore = create<SessionState>((set, get) => {
               if (gen !== sessionGeneration) {
                 return false;
               }
-              const restoredProfile: UnifiedUserProfile = {
-                accountId: data.accountId,
-                employeeId: data.employeeId,
-                organisationId: data.organisationId,
-                displayName: data.displayName,
-                phone: data.phone,
-                designation: data.designation,
-                roleAssignments: data.roleAssignments,
-                memberships: data.memberships,
-                effectiveCapabilities: data.effectiveCapabilities,
-                permissionVersion: data.permissionVersion,
-              };
               apiClient.setToken(accessToken);
-              apiClient.setActiveUserId(restoredProfile.accountId);
-              apiClient.setOrganisation(restoredProfile.organisationId);
+              apiClient.setActiveUserId(data.accountId);
+              apiClient.setOrganisation(data.organisationId);
+
+              // Validate mock token (including expiry after cold-start registry loss) via /me
+              let serverProfile: UnifiedUserProfile;
+              try {
+                const rawProfile = await apiClient.get<UnifiedUserProfile>('/me');
+                serverProfile = validateUnifiedUserProfile(rawProfile);
+              } catch {
+                return await failClosed(false, true);
+              }
+
+              if (gen !== sessionGeneration) {
+                return false;
+              }
+              if (
+                serverProfile.accountId !== data.accountId ||
+                serverProfile.employeeId !== data.employeeId ||
+                serverProfile.organisationId !== data.organisationId
+              ) {
+                return await failClosed(false, true);
+              }
+
+              const restoredProfile: UnifiedUserProfile = {
+                ...serverProfile,
+                roleAssignments: data.roleAssignments ?? serverProfile.roleAssignments,
+                memberships: data.memberships ?? serverProfile.memberships,
+                effectiveCapabilities: data.effectiveCapabilities ?? serverProfile.effectiveCapabilities,
+                permissionVersion: data.permissionVersion ?? serverProfile.permissionVersion,
+              };
 
               set({
                 isAuthenticated: true,
@@ -678,7 +694,34 @@ export const useSessionStore = create<SessionState>((set, get) => {
         ? [...validated.effectiveCapabilities]
         : [];
       const nextCapSet = new Set(nextCapabilities);
-      const hadRevocation = prevCapabilities.some((cap) => !nextCapSet.has(cap));
+      const capabilityRevoked = prevCapabilities.some((cap) => !nextCapSet.has(cap));
+
+      const roleRevoked = state.roleAssignments.some((prevRole) => {
+        const matchingNext = validated.roleAssignments.find(
+          (nextRole) =>
+            nextRole.roleCode === prevRole.roleCode &&
+            nextRole.scopeType === prevRole.scopeType &&
+            nextRole.scopeId === prevRole.scopeId
+        );
+        if (!matchingNext) {
+          return true;
+        }
+        const nextRoleCaps = new Set(matchingNext.capabilities);
+        return prevRole.capabilities.some((cap) => !nextRoleCaps.has(cap));
+      });
+
+      const prevMemberships = state.memberships;
+      const nextMemberships = validated.memberships;
+      const membershipRevoked = Boolean(
+        prevMemberships &&
+          (!nextMemberships ||
+            prevMemberships.organisationId !== nextMemberships.organisationId ||
+            prevMemberships.divisionIds.some((id) => !nextMemberships.divisionIds.includes(id)) ||
+            prevMemberships.teamIds.some((id) => !nextMemberships.teamIds.includes(id)) ||
+            prevMemberships.projectIds.some((id) => !nextMemberships.projectIds.includes(id)))
+      );
+
+      const hadRevocation = capabilityRevoked || roleRevoked || membershipRevoked;
 
       set((s) => ({
         organisationId: validated.organisationId,

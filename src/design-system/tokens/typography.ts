@@ -1,10 +1,27 @@
 import { TextStyle, Platform } from 'react-native';
 
-const fontFamily = Platform.select({
-  ios: 'System',
-  android: 'Roboto',
-  default: 'System',
-});
+/**
+ * Primary font stack: Plus Jakarta Sans where installed/supported,
+ * with automatic Devanagari (Marathi) system fallback on iOS & Android.
+ */
+export const fontFamilies = {
+  sans: Platform.select({
+    ios: 'Plus Jakarta Sans',
+    android: 'PlusJakartaSans-Regular',
+    default: 'System',
+  }),
+  marathiFallback: Platform.select({
+    ios: 'Kohinoor Devanagari',
+    android: 'NotoSansDevanagari-Regular',
+    default: 'System',
+  }),
+};
+
+const fontFamily = fontFamilies.sans;
+
+export const tabularNums: TextStyle = {
+  fontVariant: ['tabular-nums'],
+};
 
 export const typography: Record<string, TextStyle> = {
   h1: {

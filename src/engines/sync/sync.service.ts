@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { OutboxItem, OutboxStatus, SyncState } from './sync.types';
 import { apiClient } from '@/core/api/client';
+import { canAccessResource, hasAnyCapability, ScopeType } from '@/core/auth/authorization';
 import { appConfig } from '@/core/config';
 import { queryClient } from '@/core/query/client';
 import { queryKeys } from '@/core/query/keys';
@@ -44,6 +45,99 @@ function isSameScope(expected: SessionScopeSnapshot): boolean {
 function isPermanentHttpError(err: unknown): boolean {
   const status = (err as { status?: number } | null)?.status;
   return status === 400 || status === 401 || status === 403 || status === 404 || status === 422;
+}
+
+function resolvePayloadScope(
+  payload: Record<string, unknown> | undefined,
+  organisationId: string
+): { scopeType: ScopeType; scopeId: string } {
+  if (payload?.projectId) {
+    return { scopeType: 'project', scopeId: String(payload.projectId) };
+  }
+  if (payload?.teamId) {
+    return { scopeType: 'team', scopeId: String(payload.teamId) };
+  }
+  if (payload?.divisionId) {
+    return { scopeType: 'division', scopeId: String(payload.divisionId) };
+  }
+  return { scopeType: 'organisation', scopeId: organisationId };
+}
+
+function validateOfflineMutationReplay(
+  item: OutboxItem,
+  scope: SessionScopeSnapshot
+): { allowed: true } | { allowed: false; reason: string } {
+  const { useSessionStore } = require('@/engines/session/session.service');
+  const sessionState = useSessionStore.getState();
+  const assignments = sessionState.roleAssignments ?? [];
+  const activeOrgId = sessionState.organisationId;
+  const payload = item.payload as Record<string, unknown> | undefined;
+
+  if (item.endpoint === '/tasks') {
+    const { scopeType, scopeId } = resolvePayloadScope(payload, scope.organisationId);
+    const permitted = canAccessResource(assignments, 'tasks.assign', {
+      organisationId: scope.organisationId,
+      activeOrganisationId: activeOrgId,
+      scopeType,
+      scopeId,
+    });
+    if (!permitted) {
+      return {
+        allowed: false,
+        reason: 'Offline task creation quarantined: missing verified resource permission.',
+      };
+    }
+    return { allowed: true };
+  }
+
+  if (/^\/tasks\/[^/]+\/comments$/.test(item.endpoint)) {
+    const hasPayloadScope = Boolean(payload?.projectId || payload?.teamId || payload?.divisionId);
+    const permitted = hasPayloadScope
+      ? canAccessResource(assignments, 'tasks.view', {
+          organisationId: scope.organisationId,
+          activeOrganisationId: activeOrgId,
+          ...resolvePayloadScope(payload, scope.organisationId),
+        })
+      : hasAnyCapability(assignments, 'tasks.view', scope.organisationId);
+    if (!permitted) {
+      return {
+        allowed: false,
+        reason: 'Offline comment quarantined: missing verified resource permission.',
+      };
+    }
+    return { allowed: true };
+  }
+
+  if (/^\/tasks\/[^/]+\/actions$/.test(item.endpoint)) {
+    const actionCode = typeof payload?.code === 'string' ? payload.code : '';
+    const allowedOfflineActions = new Set(['start', 'hold', 'progress']);
+    if (!allowedOfflineActions.has(actionCode)) {
+      return {
+        allowed: false,
+        reason: `Unsupported offline task action "${actionCode}" quarantined: requires online validation.`,
+      };
+    }
+    const hasPayloadScope = Boolean(payload?.projectId || payload?.teamId || payload?.divisionId);
+    const permitted = hasPayloadScope
+      ? canAccessResource(assignments, 'tasks.view', {
+          organisationId: scope.organisationId,
+          activeOrganisationId: activeOrgId,
+          ...resolvePayloadScope(payload, scope.organisationId),
+        })
+      : hasAnyCapability(assignments, 'tasks.view', scope.organisationId);
+    if (!permitted) {
+      return {
+        allowed: false,
+        reason: 'Offline task action quarantined: missing verified resource permission.',
+      };
+    }
+    return { allowed: true };
+  }
+
+  return {
+    allowed: false,
+    reason: 'Unsupported offline operation quarantined: requires online validation.',
+  };
 }
 
 let activeDrainPromise: Promise<{ succeeded: number; failed: number }> | null = null;
@@ -293,6 +387,33 @@ export const useSyncStore = create<SyncState>((set, get) => ({
           if (!isSameScope(scope)) {
             break;
           }
+
+          const replayCheck = validateOfflineMutationReplay(item, scope);
+          if (!replayCheck.allowed) {
+            failed++;
+            await offlineService
+              .updateOutboxStatus(item.id, 'Quarantined', item.attempts, 0, replayCheck.reason)
+              .catch(() => undefined);
+            if (isSameScope(scope)) {
+              set((state) => {
+                const updated = state.outbox.map((i) =>
+                  i.id === item.id
+                    ? { ...i, status: 'Quarantined' as const, errorMessage: replayCheck.reason }
+                    : i
+                );
+                return {
+                  outbox: updated,
+                  pendingCount: updated.filter(
+                    (i) =>
+                      i.status === 'Pending' ||
+                      (i.status === 'Failed' && i.attempts < offlineService.getMaxRetryAttempts())
+                  ).length,
+                };
+              });
+            }
+            continue;
+          }
+
           const nextAttempt = item.attempts + 1;
           try {
             set((state) => ({

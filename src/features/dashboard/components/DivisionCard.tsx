@@ -8,61 +8,83 @@ import { DivisionItem } from '@/contracts/models';
 export interface DivisionCardProps {
   division: DivisionItem;
   onPress: () => void;
-  width?: number;
+  width?: number | `${number}%`;
 }
 
 export const DivisionCard: React.FC<DivisionCardProps> = ({
   division,
   onPress,
-  width = 175,
+  width,
 }) => {
-  const { theme, radius } = useAppTheme();
+  const { theme, radius, elevation } = useAppTheme();
+
+  const completion = division.taskKpis.completionPercentage;
+  const attentionCount = division.taskKpis.hold + division.taskKpis.reopened;
+  const statusTone =
+    attentionCount > 0 || completion < 60
+      ? { label: attentionCount > 0 ? `${attentionCount} attention` : 'Watch', bg: theme.warningLight, fg: theme.warning }
+      : { label: 'On track', bg: theme.successLight, fg: theme.success };
 
   return (
     <Pressable
       style={({ pressed }) => [
         styles.card,
+        elevation.card,
         {
-          width,
+          width: width ?? '100%',
           backgroundColor: theme.surface,
           borderColor: theme.border,
-          borderRadius: radius.md,
-          opacity: pressed ? 0.8 : 1,
+          borderRadius: radius.card,
+          opacity: pressed ? 0.82 : 1,
         },
       ]}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Division ${division.name}, ${division.taskKpis.completionPercentage}% complete`}
+      accessibilityLabel={`Division ${division.name}, led by ${division.leader.name}, ${completion}% complete, ${division.peopleCount} staff`}
     >
-      <View style={styles.topRow}>
-        <View style={[styles.codeBadge, { backgroundColor: theme.primaryLight }]}>
-          <AppText variant="captionMedium" color={theme.primary}>
+      {/* Scenic / Accent top band inspired by Claude prototype */}
+      <View style={[styles.banner, { backgroundColor: theme.navy }]}>
+        <View style={[styles.codeBadge, { backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: radius.sm }]}>
+          <AppText variant="captionMedium" color={theme.onNavy} weight="800">
             {division.code}
           </AppText>
         </View>
-        <AppText variant="caption" tone="muted">
-          {division.peopleCount} Staff
-        </AppText>
-      </View>
-
-      <AppText variant="title" weight="700" numberOfLines={2} style={styles.title}>
-        {division.name}
-      </AppText>
-
-      <View style={styles.bottomSection}>
-        <View style={styles.rateRow}>
-          <AppText variant="metricSmall" color={theme.primary} weight="700">
-            {division.taskKpis.completionPercentage}%
-          </AppText>
-          <AppText variant="caption" tone="muted">
-            {division.taskKpis.open} open
+        <View style={[styles.statusPill, { backgroundColor: statusTone.bg, borderRadius: radius.full }]}>
+          <AppText variant="captionMedium" color={statusTone.fg} weight="700" numberOfLines={1}>
+            {statusTone.label}
           </AppText>
         </View>
-        <ProgressBar
-          progress={division.taskKpis.completionPercentage}
-          height={3}
-          color={theme.primary}
-        />
+      </View>
+
+      <View style={styles.body}>
+        <AppText variant="title" weight="700" numberOfLines={2} style={styles.title}>
+          {division.name}
+        </AppText>
+
+        <AppText variant="caption" tone="muted" numberOfLines={1}>
+          {division.leader.name} · {division.peopleCount} staff
+        </AppText>
+
+        <View style={styles.bottomSection}>
+          <View style={styles.rateRow}>
+            <AppText
+              variant="metricSmall"
+              color={theme.accent}
+              weight="700"
+              style={styles.tabular}
+            >
+              {completion}%
+            </AppText>
+            <AppText variant="captionMedium" tone="muted" style={styles.tabular}>
+              {division.taskKpis.open} open
+            </AppText>
+          </View>
+          <ProgressBar
+            progress={completion}
+            height={5}
+            color={attentionCount > 0 ? theme.warning : theme.success}
+          />
+        </View>
       </View>
     </Pressable>
   );
@@ -70,31 +92,45 @@ export const DivisionCard: React.FC<DivisionCardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    padding: 12,
     borderWidth: 1,
-    minHeight: 140,
-    justifyContent: 'space-between',
+    overflow: 'hidden',
+    minHeight: 152,
   },
-  topRow: {
+  banner: {
+    height: 40,
+    paddingHorizontal: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 6,
   },
   codeBadge: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 4,
+  },
+  statusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  body: {
+    flex: 1,
+    padding: 10,
+    justifyContent: 'space-between',
+    gap: 6,
   },
   title: {
     lineHeight: 18,
-    marginVertical: 4,
   },
   bottomSection: {
-    gap: 6,
+    gap: 5,
+    marginTop: 2,
   },
   rateRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
+  },
+  tabular: {
+    fontVariant: ['tabular-nums'],
   },
 });

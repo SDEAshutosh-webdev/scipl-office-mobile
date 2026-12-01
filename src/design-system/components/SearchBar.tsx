@@ -14,6 +14,8 @@ export interface SearchBarProps {
   onChangeText: (text: string) => void;
   placeholder?: string;
   onMicPress?: () => void;
+  isRecording?: boolean;
+  variant?: 'default' | 'hero';
   onClear?: () => void;
   style?: ViewStyle;
 }
@@ -23,19 +25,22 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   onChangeText,
   placeholder = 'Search tasks, employees, teams...',
   onMicPress,
+  isRecording = false,
+  variant = 'default',
   onClear,
   style,
 }) => {
   const { theme, radius } = useAppTheme();
+  const isHero = variant === 'hero';
 
   return (
     <View
       style={[
         styles.container,
         {
-          backgroundColor: theme.surface,
-          borderColor: theme.border,
-          borderRadius: radius.md,
+          backgroundColor: isHero ? theme.accentLight : theme.surface,
+          borderColor: isHero ? theme.accentBorder : theme.border,
+          borderRadius: isHero ? radius.xl : radius.md,
         },
         style,
       ]}
@@ -73,18 +78,26 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           style={({ pressed }) => [
             styles.micBtn,
             {
-              backgroundColor: theme.primaryLight,
-              borderRadius: radius.sm,
+              backgroundColor: isRecording
+                ? theme.danger
+                : isHero
+                  ? theme.accent
+                  : theme.primaryLight,
+              borderRadius: isHero ? radius.full : radius.sm,
               opacity: pressed ? 0.7 : 1,
             },
           ]}
           onPress={onMicPress}
           hitSlop={6}
           accessibilityRole="button"
-          accessibilityLabel="Voice search"
+          accessibilityState={{ selected: isRecording }}
+          accessibilityLabel={isRecording ? 'Stop voice recording' : 'Voice search'}
         >
-          <AppText variant="captionMedium" color={theme.primary}>
-            🎙
+          <AppText
+            variant="captionMedium"
+            color={isRecording || isHero ? theme.onPrimary : theme.primary}
+          >
+            {isRecording ? '■' : '🎙'}
           </AppText>
         </Pressable>
       )}
