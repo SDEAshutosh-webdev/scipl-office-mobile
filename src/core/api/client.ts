@@ -482,7 +482,7 @@ class ApiClient {
               detail: 'Restored mock token has expired or malformed expiry',
             });
           }
-          const tokenMatch = rawToken.match(/^mock_jwt_token_([^_]+)_/);
+          const tokenMatch = rawToken.match(/^mock_jwt_token_(.+)_\d+_exp_\d+(?:_|$)/);
           resolvedAccountId = tokenMatch ? tokenMatch[1] : null;
         }
       }

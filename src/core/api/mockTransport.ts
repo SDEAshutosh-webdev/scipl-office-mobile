@@ -421,6 +421,17 @@ class MockTransportService {
     };
   }
 
+  private nowMsProvider: () => number = () => Date.now();
+  private liveAuthorityManagedEmployees = new Set<string>();
+
+  public setClockProvider(provider: (() => number) | null): void {
+    this.nowMsProvider = provider ?? (() => Date.now());
+  }
+
+  public resetClockProvider(): void {
+    this.nowMsProvider = () => Date.now();
+  }
+
   private requireAuthContext(authContext?: MockAuthContext | null): MockAuthContext {
     if (
       !authContext ||
@@ -433,16 +444,38 @@ class MockTransportService {
         detail: 'Authenticated account and organisation context are required.',
       });
     }
+    const orgId = authContext.organisationId;
     const empId = authContext.employeeId || authContext.userId;
     if (empId) {
       const meta = this.employeeAdminMeta.get(empId);
-      if (meta && !meta.isActive) {
+      if (meta && (!meta.isActive || meta.accountStatus === 'Deactivated' || meta.accountStatus === 'None')) {
         throw new AppError({
           title: 'Unauthorized',
           status: 401,
-          detail: 'Employee account has been deactivated.',
+          detail: 'Employee account is deactivated or not provisioned.',
         });
       }
+      if (this.liveAuthorityManagedEmployees.has(empId)) {
+        const liveAssignments = this.getEffectiveRoleAssignmentsForEmployee(empId, orgId);
+        return {
+          ...authContext,
+          roleAssignments: liveAssignments,
+        };
+      }
+      // Even for non-admin-managed synthetic test contexts, exclude deactivated roles and merge active delegations
+      const activeTestRoles = authContext.roleAssignments.filter((a) => {
+        const roleDef = this.customRoles.find(
+          (r) => r.organisationId === orgId && (r.id === a.roleId || r.code === a.roleCode)
+        );
+        return roleDef ? roleDef.isActive : true;
+      });
+      const activeDelegations = this.getEffectiveRoleAssignmentsForEmployee(empId, orgId).filter((a) =>
+        a.roleCode.startsWith('DELEGATED_')
+      );
+      return {
+        ...authContext,
+        roleAssignments: [...activeTestRoles, ...activeDelegations],
+      };
     }
     return authContext;
   }
@@ -3231,7 +3264,7 @@ class MockTransportService {
         detail: 'Delegation read permission (delegations.read or delegations.manage) required.',
       });
     }
-    const nowMs = Date.now();
+    const nowMs = this.nowMsProvider();
     return this.delegations
       .filter((d) => d.organisationId === orgId)
       .map((d) => {
@@ -3336,6 +3369,8 @@ class MockTransportService {
       accountStatus: 'Active' | 'Deactivated' | 'None';
       verificationStatus: 'Pending' | 'Verified';
       reportingManagerId?: string;
+      divisionIds: string[];
+      teamIds: string[];
       projectIds: string[];
     }
   >();
@@ -3447,26 +3482,59 @@ class MockTransportService {
 
   private permissionGenerationCounter = 1;
 
-  private getEffectiveRoleAssignmentsForEmployee(
-    employeeId: string,
-    orgId: string
-  ): ScopedRoleAssignment[] {
+  private getActiveNonDelegatedRoles(employeeId: string, orgId: string): ScopedRoleAssignment[] {
     const base = this.employeeRoleAssignments.get(employeeId) ?? [];
-    const activeRoles = base.filter((a) => {
+    return base.filter((a) => {
       const roleDef = this.customRoles.find(
         (r) => r.organisationId === orgId && (r.id === a.roleId || r.code === a.roleCode)
       );
       return roleDef ? roleDef.isActive : true;
     });
+  }
 
-    const nowMs = Date.now();
+  private getEffectiveRoleAssignmentsForEmployee(
+    employeeId: string,
+    orgId: string
+  ): ScopedRoleAssignment[] {
+    const activeRoles = this.getActiveNonDelegatedRoles(employeeId, orgId);
+
+    const nowMs = this.nowMsProvider();
     const activeDelegations = this.delegations
       .filter((d) => {
         if (d.organisationId !== orgId || d.delegateeId !== employeeId) return false;
         if (!d.active || d.revokedAtUtc) return false;
         const startsMs = d.startsAtUtc ? Date.parse(d.startsAtUtc) : 0;
         const endsMs = Date.parse(d.validUntilUtc);
-        return (Number.isNaN(startsMs) || startsMs <= nowMs) && endsMs > nowMs;
+        if (!((Number.isNaN(startsMs) || startsMs <= nowMs) && endsMs > nowMs)) {
+          return false;
+        }
+        const delegatorMeta = this.employeeAdminMeta.get(d.delegatorId);
+        if (
+          delegatorMeta &&
+          (!delegatorMeta.isActive || delegatorMeta.accountStatus === 'Deactivated')
+        ) {
+          return false;
+        }
+        if (this.liveAuthorityManagedEmployees.has(d.delegatorId)) {
+          const delegatorRoles = this.getActiveNonDelegatedRoles(d.delegatorId, orgId);
+          const delegatorCtx: MockAuthContext = {
+            organisationId: orgId,
+            employeeId: d.delegatorId,
+            roleAssignments: delegatorRoles,
+            memberships: null,
+          };
+          const scopeType = d.scopeType ?? 'division';
+          const scopeId = d.scopeId ?? '1';
+          const caps = d.delegatedCapabilities ?? [];
+          if (
+            !caps.every((cap) =>
+              this.canActorGrantCapabilityAtScope(delegatorCtx, cap, scopeType, scopeId)
+            )
+          ) {
+            return false;
+          }
+        }
+        return true;
       })
       .map(
         (d): ScopedRoleAssignment => ({
@@ -3610,8 +3678,19 @@ class MockTransportService {
     return false;
   }
 
-  private actorHoldsCapabilityInAnyScope(ctx: MockAuthContext, capability: string): boolean {
-    return ctx.roleAssignments.some((r) => r.capabilities.includes(capability));
+  private requireScopedAdminCapability(
+    ctx: MockAuthContext,
+    capability: string,
+    targetScopeType: 'organisation' | 'division' | 'team' | 'project' | 'self',
+    targetScopeId: string
+  ): void {
+    if (!this.canActorGrantCapabilityAtScope(ctx, capability, targetScopeType, targetScopeId)) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `Missing '${capability}' authority for scope '${targetScopeType}:${targetScopeId}': exceeds your scoped grant authority.`,
+      });
+    }
   }
 
   public getActorGrantableScopeCatalog(authContext?: MockAuthContext | null): {
@@ -3672,6 +3751,13 @@ class MockTransportService {
     });
     if (liveEmp) {
       const meta = this.employeeAdminMeta.get(liveEmp.id);
+      if (meta && (meta.accountStatus === 'None' || !meta.accountId)) {
+        throw new AppError({
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Employee does not have an active application account.',
+        });
+      }
       if (meta && (!meta.isActive || meta.accountStatus === 'Deactivated')) {
         throw new AppError({
           title: 'Forbidden',
@@ -3679,9 +3765,26 @@ class MockTransportService {
           detail: 'This employee account has been deactivated.',
         });
       }
+      this.liveAuthorityManagedEmployees.add(liveEmp.id);
       const orgId = liveEmp.organisationId ?? 'org-scipl';
       const assignments = this.getEffectiveRoleAssignmentsForEmployee(liveEmp.id, orgId);
       const effectiveCapabilities = Array.from(new Set(assignments.flatMap((a) => a.capabilities)));
+      const divisionIds =
+        meta?.divisionIds && meta.divisionIds.length > 0
+          ? meta.divisionIds
+          : liveEmp.divisionIds && liveEmp.divisionIds.length > 0
+            ? liveEmp.divisionIds
+            : liveEmp.divisionId
+              ? [liveEmp.divisionId]
+              : [];
+      const teamIds =
+        meta?.teamIds && meta.teamIds.length > 0
+          ? meta.teamIds
+          : liveEmp.teamIds && liveEmp.teamIds.length > 0
+            ? liveEmp.teamIds
+            : liveEmp.teamId
+              ? [liveEmp.teamId]
+              : [];
       return {
         accountId: meta?.accountId ?? `acc_${liveEmp.id}`,
         employeeId: liveEmp.id,
@@ -3692,9 +3795,9 @@ class MockTransportService {
         roleAssignments: assignments,
         memberships: {
           organisationId: orgId,
-          divisionIds: liveEmp.divisionId ? [liveEmp.divisionId] : [],
-          teamIds: liveEmp.teamId ? [liveEmp.teamId] : [],
-          projectIds: meta?.projectIds ?? [],
+          divisionIds,
+          teamIds,
+          projectIds: meta?.projectIds ?? liveEmp.projectIds ?? [],
         },
         effectiveCapabilities,
         permissionVersion: `v${this.permissionGenerationCounter}`,
@@ -3728,6 +3831,13 @@ class MockTransportService {
     });
     if (liveEmp) {
       const meta = this.employeeAdminMeta.get(liveEmp.id);
+      if (meta && (meta.accountStatus === 'None' || !meta.accountId)) {
+        throw new AppError({
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Employee does not have an active application account.',
+        });
+      }
       if (meta && (!meta.isActive || meta.accountStatus === 'Deactivated')) {
         throw new AppError({
           title: 'Unauthorized',
@@ -3735,9 +3845,26 @@ class MockTransportService {
           detail: 'Account has been deactivated.',
         });
       }
+      this.liveAuthorityManagedEmployees.add(liveEmp.id);
       const orgId = liveEmp.organisationId ?? 'org-scipl';
       const assignments = this.getEffectiveRoleAssignmentsForEmployee(liveEmp.id, orgId);
       const effectiveCapabilities = Array.from(new Set(assignments.flatMap((a) => a.capabilities)));
+      const divisionIds =
+        meta?.divisionIds && meta.divisionIds.length > 0
+          ? meta.divisionIds
+          : liveEmp.divisionIds && liveEmp.divisionIds.length > 0
+            ? liveEmp.divisionIds
+            : liveEmp.divisionId
+              ? [liveEmp.divisionId]
+              : [];
+      const teamIds =
+        meta?.teamIds && meta.teamIds.length > 0
+          ? meta.teamIds
+          : liveEmp.teamIds && liveEmp.teamIds.length > 0
+            ? liveEmp.teamIds
+            : liveEmp.teamId
+              ? [liveEmp.teamId]
+              : [];
       return {
         accountId: meta?.accountId ?? `acc_${liveEmp.id}`,
         employeeId: liveEmp.id,
@@ -3748,9 +3875,9 @@ class MockTransportService {
         roleAssignments: assignments,
         memberships: {
           organisationId: orgId,
-          divisionIds: liveEmp.divisionId ? [liveEmp.divisionId] : [],
-          teamIds: liveEmp.teamId ? [liveEmp.teamId] : [],
-          projectIds: meta?.projectIds ?? [],
+          divisionIds,
+          teamIds,
+          projectIds: meta?.projectIds ?? liveEmp.projectIds ?? [],
         },
         effectiveCapabilities,
         permissionVersion: `v${this.permissionGenerationCounter}`,
@@ -4159,9 +4286,11 @@ class MockTransportService {
           email: e.email,
           divisionId: e.divisionId,
           divisionName: e.divisionName,
+          divisionIds: meta?.divisionIds ?? e.divisionIds ?? (e.divisionId ? [e.divisionId] : []),
           teamId: e.teamId,
           teamName: e.teamName,
-          projectIds: meta?.projectIds ?? [],
+          teamIds: meta?.teamIds ?? e.teamIds ?? (e.teamId ? [e.teamId] : []),
+          projectIds: meta?.projectIds ?? e.projectIds ?? [],
           reportingManagerId: meta?.reportingManagerId,
           reportingManagerName: mgr?.name,
           isActive: meta?.isActive ?? true,
@@ -4225,32 +4354,57 @@ class MockTransportService {
         detail: `Unknown divisionId '${req.divisionId}'.`,
       });
     }
+    const divisionIds = Array.from(
+      new Set(
+        req.divisionIds && req.divisionIds.length > 0 ? req.divisionIds : [div.id]
+      )
+    );
+    for (const dId of divisionIds) {
+      if (!this.divisions.some((d) => d.id === dId && d.organisationId === orgId)) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown divisionId '${dId}' in memberships.`,
+        });
+      }
+    }
+    this.requireScopedAdminCapability(ctx, 'employees.manage', 'division', div.id);
+
+    const teamIds = Array.from(
+      new Set(
+        req.teamIds && req.teamIds.length > 0
+          ? req.teamIds
+          : req.teamId
+            ? [req.teamId]
+            : []
+      )
+    );
     let teamName: string | undefined;
-    if (req.teamId) {
+    for (const tId of teamIds) {
       const tm = this.teams.find(
-        (t) => t.id === req.teamId && t.organisationId === orgId && t.divisionId === div.id
+        (t) => t.id === tId && t.organisationId === orgId && divisionIds.includes(t.divisionId)
       );
       if (!tm) {
         throw new AppError({
           title: 'Validation Error',
           status: 400,
-          detail: `Team '${req.teamId}' not found in division '${div.id}'.`,
+          detail: `Team '${tId}' not found in assigned divisions.`,
         });
       }
-      teamName = tm.name;
+      if (!teamName) teamName = tm.name;
     }
-    if (req.projectIds && req.projectIds.length > 0) {
-      for (const projId of req.projectIds) {
-        const proj = this.projects.find(
-          (p) => p.id === projId && p.organisationId === orgId && p.divisionId === div.id
-        );
-        if (!proj) {
-          throw new AppError({
-            title: 'Validation Error',
-            status: 400,
-            detail: `Project '${projId}' not found in division '${div.id}'.`,
-          });
-        }
+
+    const projectIds = Array.from(new Set(req.projectIds ?? []));
+    for (const projId of projectIds) {
+      const proj = this.projects.find(
+        (p) => p.id === projId && p.organisationId === orgId && divisionIds.includes(p.divisionId)
+      );
+      if (!proj) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Project '${projId}' not found in assigned divisions.`,
+        });
       }
     }
     if (req.reportingManagerId) {
@@ -4270,13 +4424,6 @@ class MockTransportService {
     const employeeId = `emp_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
     // Prevalidate ALL requested roleAssignments atomically BEFORE mutating any state
     if (req.roleAssignments && req.roleAssignments.length > 0) {
-      if (!hasAnyCapability(ctx.roleAssignments, 'roles.manage', orgId)) {
-        throw new AppError({
-          title: 'Forbidden',
-          status: 403,
-          detail: 'Missing roles.manage permission to assign initial roles during onboarding.',
-        });
-      }
       for (const ra of req.roleAssignments) {
         const role = this.customRoles.find((r) => r.id === ra.roleId && r.organisationId === orgId);
         if (!role || !role.isActive) {
@@ -4287,6 +4434,7 @@ class MockTransportService {
           });
         }
         this.validateTargetScope(ra.scopeType, ra.scopeId, employeeId, orgId);
+        this.requireScopedAdminCapability(ctx, 'roles.manage', ra.scopeType, ra.scopeId);
         const unauthorisedCaps = role.capabilities.filter(
           (c) => !this.canActorGrantCapabilityAtScope(ctx, c, ra.scopeType, ra.scopeId)
         );
@@ -4309,8 +4457,11 @@ class MockTransportService {
       designation: req.designation?.trim() || 'Employee',
       divisionId: div.id,
       divisionName: div.name,
-      teamId: req.teamId,
+      divisionIds,
+      teamId: teamIds[0],
       teamName,
+      teamIds,
+      projectIds,
       todayAttendance: 'Unknown',
       openTasksCount: 0,
       closedTasksCount: 0,
@@ -4324,8 +4475,11 @@ class MockTransportService {
       accountStatus: req.createAccount ? 'Active' : 'None',
       verificationStatus: req.createAccount ? 'Pending' : 'Verified',
       reportingManagerId: req.reportingManagerId,
-      projectIds: req.projectIds ?? [],
+      divisionIds,
+      teamIds,
+      projectIds,
     });
+    this.liveAuthorityManagedEmployees.add(employeeId);
 
     if (req.roleAssignments && req.roleAssignments.length > 0) {
       for (const ra of req.roleAssignments) {
@@ -4344,7 +4498,9 @@ class MockTransportService {
     employeeId: string,
     payload: {
       divisionId: string;
+      divisionIds?: string[];
       teamId?: string;
+      teamIds?: string[];
       projectIds?: string[];
       reportingManagerId?: string;
     },
@@ -4352,16 +4508,6 @@ class MockTransportService {
   ): AdminEmployeeRecord {
     const ctx = this.requireAuthContext(authContext);
     const orgId = ctx.organisationId!;
-    if (
-      !hasAnyCapability(ctx.roleAssignments, 'memberships.manage', orgId) &&
-      !hasAnyCapability(ctx.roleAssignments, 'employees.manage', orgId)
-    ) {
-      throw new AppError({
-        title: 'Forbidden',
-        status: 403,
-        detail: 'Missing memberships.manage or employees.manage permission.',
-      });
-    }
     const emp = this.employees.find((e) => e.id === employeeId && e.organisationId === orgId);
     if (!emp) {
       throw new AppError({ title: 'Not Found', status: 404, detail: `Employee '${employeeId}' not found.` });
@@ -4370,42 +4516,78 @@ class MockTransportService {
     if (!div) {
       throw new AppError({ title: 'Validation Error', status: 400, detail: `Unknown divisionId '${payload.divisionId}'.` });
     }
+    const canManageMem =
+      this.canActorGrantCapabilityAtScope(ctx, 'memberships.manage', 'division', div.id) ||
+      this.canActorGrantCapabilityAtScope(ctx, 'employees.manage', 'division', div.id);
+    if (!canManageMem) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `Missing memberships.manage or employees.manage authority for division '${div.id}'.`,
+      });
+    }
+    const divisionIds = Array.from(
+      new Set(
+        payload.divisionIds && payload.divisionIds.length > 0 ? payload.divisionIds : [div.id]
+      )
+    );
+    for (const dId of divisionIds) {
+      if (!this.divisions.some((d) => d.id === dId && d.organisationId === orgId)) {
+        throw new AppError({ title: 'Validation Error', status: 400, detail: `Unknown divisionId '${dId}'.` });
+      }
+    }
+    const teamIds = Array.from(
+      new Set(
+        payload.teamIds && payload.teamIds.length > 0
+          ? payload.teamIds
+          : payload.teamId
+            ? [payload.teamId]
+            : []
+      )
+    );
     let teamName: string | undefined;
-    if (payload.teamId) {
+    for (const tId of teamIds) {
       const tm = this.teams.find(
-        (t) => t.id === payload.teamId && t.organisationId === orgId && t.divisionId === div.id
+        (t) => t.id === tId && t.organisationId === orgId && divisionIds.includes(t.divisionId)
       );
       if (!tm) {
-        throw new AppError({ title: 'Validation Error', status: 400, detail: `Team '${payload.teamId}' not in division '${div.id}'.` });
+        throw new AppError({ title: 'Validation Error', status: 400, detail: `Team '${tId}' not in assigned divisions.` });
       }
-      teamName = tm.name;
+      if (!teamName) teamName = tm.name;
     }
-    if (payload.projectIds) {
-      for (const pid of payload.projectIds) {
-        const proj = this.projects.find(
-          (p) => p.id === pid && p.organisationId === orgId && p.divisionId === div.id
-        );
-        if (!proj) {
-          throw new AppError({ title: 'Validation Error', status: 400, detail: `Project '${pid}' not in division '${div.id}'.` });
-        }
+    const projectIds = Array.from(new Set(payload.projectIds ?? []));
+    for (const pid of projectIds) {
+      const proj = this.projects.find(
+        (p) => p.id === pid && p.organisationId === orgId && divisionIds.includes(p.divisionId)
+      );
+      if (!proj) {
+        throw new AppError({ title: 'Validation Error', status: 400, detail: `Project '${pid}' not in assigned divisions.` });
       }
     }
     emp.divisionId = div.id;
     emp.divisionName = div.name;
-    emp.teamId = payload.teamId;
+    emp.divisionIds = divisionIds;
+    emp.teamId = teamIds[0];
     emp.teamName = teamName;
+    emp.teamIds = teamIds;
+    emp.projectIds = projectIds;
     const prev = this.employeeAdminMeta.get(employeeId) ?? {
       isActive: true,
       accountId: `acc_${employeeId}`,
       accountStatus: 'Active' as const,
       verificationStatus: 'Verified' as const,
-      projectIds: [],
+      divisionIds,
+      teamIds,
+      projectIds,
     };
     this.employeeAdminMeta.set(employeeId, {
       ...prev,
       reportingManagerId: payload.reportingManagerId ?? prev.reportingManagerId,
-      projectIds: payload.projectIds ?? prev.projectIds,
+      divisionIds,
+      teamIds,
+      projectIds,
     });
+    this.liveAuthorityManagedEmployees.add(employeeId);
     this.permissionGenerationCounter++;
     this.appendAuditLog(ctx, 'EMPLOYEE_MEMBERSHIPS_UPDATED', `${emp.name} (${div.code})`, 'Employee', employeeId);
     return this.listAdminEmployees(ctx).find((e) => e.id === employeeId)!;
@@ -4426,11 +4608,12 @@ class MockTransportService {
       });
     }
     const emp = this.employees.find(
-      (e) => e.id === employeeId && (e.organisationId ?? 'org-scipl') === orgId
+      (e) => e.id === employeeId && e.organisationId === orgId
     );
     if (!emp) {
       throw new AppError({ title: 'Not Found', status: 404, detail: `Employee '${employeeId}' not found.` });
     }
+    this.requireScopedAdminCapability(ctx, 'employees.manage', 'division', emp.divisionId);
     if (!isActive && employeeId === (ctx.employeeId || ctx.userId)) {
       throw new AppError({
         title: 'Forbidden',
@@ -4443,13 +4626,16 @@ class MockTransportService {
       accountId: `acc_${employeeId}`,
       accountStatus: 'Active' as const,
       verificationStatus: 'Verified' as const,
-      projectIds: [],
+      divisionIds: emp.divisionIds ?? (emp.divisionId ? [emp.divisionId] : []),
+      teamIds: emp.teamIds ?? (emp.teamId ? [emp.teamId] : []),
+      projectIds: emp.projectIds ?? [],
     };
     this.employeeAdminMeta.set(employeeId, {
       ...prev,
       isActive,
       accountStatus: prev.accountStatus === 'None' ? 'None' : isActive ? 'Active' : 'Deactivated',
     });
+    this.liveAuthorityManagedEmployees.add(employeeId);
     this.permissionGenerationCounter++;
     this.appendAuditLog(
       ctx,
@@ -4507,7 +4693,7 @@ class MockTransportService {
       });
     }
     const unauthorisedCaps = req.capabilities.filter(
-      (c) => !this.actorHoldsCapabilityInAnyScope(ctx, c)
+      (c) => !ctx.roleAssignments.some((r) => r.capabilities.includes(c))
     );
     if (unauthorisedCaps.length > 0) {
       throw new AppError({
@@ -4553,15 +4739,40 @@ class MockTransportService {
       });
     }
     if (isActive) {
-      const unauthorisedCaps = role.capabilities.filter(
-        (c) => !this.actorHoldsCapabilityInAnyScope(ctx, c)
-      );
-      if (unauthorisedCaps.length > 0) {
-        throw new AppError({
-          title: 'Forbidden',
-          status: 403,
-          detail: `Cannot reactivate role '${role.code}': exceeds your grant authority.`,
-        });
+      const affectedAssignments: ScopedRoleAssignment[] = [];
+      for (const [, list] of this.employeeRoleAssignments.entries()) {
+        for (const a of list) {
+          if (a.roleId === role.id || a.roleCode === role.code) {
+            affectedAssignments.push(a);
+          }
+        }
+      }
+      if (affectedAssignments.length > 0) {
+        for (const a of affectedAssignments) {
+          this.requireScopedAdminCapability(ctx, 'roles.manage', a.scopeType, a.scopeId);
+          const exceeds = role.capabilities.filter(
+            (c) => !this.canActorGrantCapabilityAtScope(ctx, c, a.scopeType, a.scopeId)
+          );
+          if (exceeds.length > 0) {
+            throw new AppError({
+              title: 'Forbidden',
+              status: 403,
+              detail: `Cannot reactivate role '${role.code}': existing assignment at '${a.scopeType}:${a.scopeId}' exceeds your grant authority.`,
+            });
+          }
+        }
+      } else {
+        this.requireScopedAdminCapability(ctx, 'roles.manage', 'organisation', orgId);
+        const exceeds = role.capabilities.filter(
+          (c) => !this.canActorGrantCapabilityAtScope(ctx, c, 'organisation', orgId)
+        );
+        if (exceeds.length > 0) {
+          throw new AppError({
+            title: 'Forbidden',
+            status: 403,
+            detail: `Cannot reactivate role '${role.code}': exceeds your organisation grant authority.`,
+          });
+        }
       }
     }
     role.isActive = isActive;
@@ -4616,6 +4827,7 @@ class MockTransportService {
       });
     }
     this.validateTargetScope(req.scopeType, req.scopeId, req.employeeId, orgId);
+    this.requireScopedAdminCapability(ctx, 'roles.manage', req.scopeType, req.scopeId);
     const exceedsAuthority = role.capabilities.filter(
       (c) => !this.canActorGrantCapabilityAtScope(ctx, c, req.scopeType, req.scopeId)
     );
@@ -4641,6 +4853,7 @@ class MockTransportService {
         capabilities: role.capabilities,
       });
       this.employeeRoleAssignments.set(req.employeeId, current);
+      this.liveAuthorityManagedEmployees.add(req.employeeId);
       this.permissionGenerationCounter++;
       this.appendAuditLog(
         ctx,
@@ -4678,11 +4891,19 @@ class MockTransportService {
         detail: `Employee '${employeeId}' is not in your organisation.`,
       });
     }
+    this.validateTargetScope(scopeType, scopeId, employeeId, orgId);
+    this.requireScopedAdminCapability(
+      ctx,
+      'roles.manage',
+      scopeType as 'organisation' | 'division' | 'team' | 'project' | 'self',
+      scopeId
+    );
     const current = this.employeeRoleAssignments.get(employeeId) ?? [];
     const next = current.filter(
       (a) => !(a.roleId === roleId && a.scopeType === scopeType && a.scopeId === scopeId)
     );
     this.employeeRoleAssignments.set(employeeId, next);
+    this.liveAuthorityManagedEmployees.add(employeeId);
     this.permissionGenerationCounter++;
     this.appendAuditLog(ctx, 'SCOPED_ROLE_REVOKED', `${roleId} from ${emp.name} (${employeeId})`, 'Role', roleId);
     return this.getEffectiveRoleAssignmentsForEmployee(employeeId, orgId);
@@ -4709,6 +4930,26 @@ class MockTransportService {
         status: 403,
         detail: `Employee '${employeeId}' is not in your organisation.`,
       });
+    }
+    const hasOrgRolesRead =
+      this.canActorGrantCapabilityAtScope(ctx, 'roles.read', 'organisation', orgId) ||
+      this.canActorGrantCapabilityAtScope(ctx, 'roles.manage', 'organisation', orgId);
+    if (!hasOrgRolesRead) {
+      const canInspectEmpDiv =
+        this.canActorGrantCapabilityAtScope(ctx, 'roles.read', 'division', emp.divisionId) ||
+        this.canActorGrantCapabilityAtScope(ctx, 'roles.manage', 'division', emp.divisionId);
+      if (!canInspectEmpDiv) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: `Employee '${employeeId}' belongs to division '${emp.divisionId}' outside your roles scope.`,
+        });
+      }
+      return this.getEffectiveRoleAssignmentsForEmployee(employeeId, orgId).filter(
+        (a) =>
+          this.canActorGrantCapabilityAtScope(ctx, 'roles.read', a.scopeType, a.scopeId) ||
+          this.canActorGrantCapabilityAtScope(ctx, 'roles.manage', a.scopeType, a.scopeId)
+      );
     }
     return this.getEffectiveRoleAssignmentsForEmployee(employeeId, orgId);
   }
@@ -4757,6 +4998,16 @@ class MockTransportService {
       });
     }
     this.validateTargetScope(req.scopeType, req.scopeId, delegatee.id, orgId);
+    const canManageDelegationAtScope =
+      this.canActorGrantCapabilityAtScope(ctx, 'delegations.manage', req.scopeType, req.scopeId) ||
+      this.canActorGrantCapabilityAtScope(ctx, 'admins.manage_delegations', req.scopeType, req.scopeId);
+    if (!canManageDelegationAtScope) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `Missing delegations.manage authority for scope '${req.scopeType}:${req.scopeId}'.`,
+      });
+    }
     const exceeds = req.delegatedCapabilities.filter(
       (c) => !this.canActorGrantCapabilityAtScope(ctx, c, req.scopeType, req.scopeId)
     );
@@ -4768,8 +5019,8 @@ class MockTransportService {
       });
     }
     const actor = this.getActorIdentity(ctx);
-    const nowMs = Date.now();
-    const item: RoleDelegationItem = {
+    const nowMs = this.nowMsProvider();
+    const storedItem: RoleDelegationItem = {
       id: `del_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       organisationId: orgId,
       delegatorId: actor.id,
@@ -4783,18 +5034,21 @@ class MockTransportService {
       delegatedCapabilities: req.delegatedCapabilities,
       startsAtUtc: req.startsAtUtc,
       validUntilUtc: req.validUntilUtc,
-      active: startMs <= nowMs && endMs > nowMs,
+      active: true,
     };
-    this.delegations.unshift(item);
+    this.delegations.unshift(storedItem);
     this.permissionGenerationCounter++;
     this.appendAuditLog(
       ctx,
       'DELEGATION_CREATED',
-      `${req.role} -> ${delegatee.name} (${item.scope})`,
+      `${req.role} -> ${delegatee.name} (${storedItem.scope})`,
       'Delegation',
-      item.id
+      storedItem.id
     );
-    return item;
+    return {
+      ...storedItem,
+      active: startMs <= nowMs && endMs > nowMs,
+    };
   }
 
   public revokeDelegation(
@@ -4803,15 +5057,21 @@ class MockTransportService {
   ): RoleDelegationItem {
     const ctx = this.requireAuthContext(authContext);
     const orgId = ctx.organisationId!;
-    if (
-      !hasAnyCapability(ctx.roleAssignments, 'delegations.manage', orgId) &&
-      !hasAnyCapability(ctx.roleAssignments, 'admins.manage_delegations', orgId)
-    ) {
-      throw new AppError({ title: 'Forbidden', status: 403, detail: 'Missing delegations.manage permission.' });
-    }
     const del = this.delegations.find((d) => d.id === delegationId && d.organisationId === orgId);
     if (!del) {
       throw new AppError({ title: 'Not Found', status: 404, detail: `Delegation '${delegationId}' not found.` });
+    }
+    const scopeType = del.scopeType ?? 'division';
+    const scopeId = del.scopeId ?? '1';
+    const canRevoke =
+      this.canActorGrantCapabilityAtScope(ctx, 'delegations.manage', scopeType, scopeId) ||
+      this.canActorGrantCapabilityAtScope(ctx, 'admins.manage_delegations', scopeType, scopeId);
+    if (!canRevoke) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `Missing delegations.manage authority for scope '${scopeType}:${scopeId}'.`,
+      });
     }
     del.active = false;
     del.revokedAtUtc = new Date().toISOString();

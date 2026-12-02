@@ -30,13 +30,13 @@ Administration MUST NOT use a single monolithic `admin.manage` capability. The b
 
 - `GET /admin/employees` -> `AdminEmployeeRecord[]` (keeps `id` separate from `accountId`, includes `verificationStatus: 'Pending' | 'Verified'` and `accountStatus: 'Active' | 'Deactivated' | 'None'`).
 - `POST /admin/employees` -> `AdminEmployeeOnboardRequest`
-  - Prevalidates all fields, `divisionId`/`teamId`/`projectIds`/`reportingManagerId`, and all initial `roleAssignments` (including scoped grant authority) atomically before mutating any state.
+  - Prevalidates all fields, `divisionId`/`divisionIds`/`teamId`/`teamIds`/`projectIds`/`reportingManagerId`, and all initial `roleAssignments` (including scoped grant authority) atomically before mutating any state.
   - Rejects duplicate `employeeCode` or `phone` (`409 Conflict`).
   - Does not default `todayAttendance` to `'Present'` (`'Unknown'` until actual attendance record exists).
   - Payroll, bank details, and payslip fields are permanently excluded (`PDR-01`).
-- `PATCH /admin/employees/:employeeId/memberships` -> `{ divisionId, teamId?, projectIds?, reportingManagerId? }` (requires `memberships.manage` or `employees.manage`).
+- `PATCH /admin/employees/:employeeId/memberships` -> `{ divisionId, divisionIds?, teamId?, teamIds?, projectIds?, reportingManagerId? }` (requires `memberships.manage` or `employees.manage` at target resource scope).
 - `PATCH /admin/employees/:employeeId/activation` -> `{ isActive: boolean }`
-  - Rejects self-deactivation (`403 Forbidden`); deactivated employees/accounts are rejected on login (`POST /auth/otp/verify`), `GET /me`, and protected requests (`401`/`403`).
+  - Rejects self-deactivation (`403 Forbidden`); deactivated employees/accounts and employees with `accountStatus === 'None'` are rejected on login (`POST /auth/otp/verify`), `GET /me`, and protected requests (`401`/`403`). Live authenticated authority resolves current effective role assignments on every protected request rather than trusting stale client-supplied `roleAssignments`.
 
 ## 4. Custom Roles & Scoped RBAC Endpoints
 
@@ -47,20 +47,20 @@ Administration MUST NOT use a single monolithic `admin.manage` capability. The b
   - **Scoped grant-authority guard:** Rejects `403 Forbidden` if any capability exceeds the actor's grant authority.
 - `PATCH /admin/roles/:roleId/status` -> `{ isActive: boolean }`
   - Protects essential system roles (`MD`) from deactivation (`403 Forbidden`).
-  - Deactivating a role removes its effective permissions from assigned employees while preserving historical assignments and audit logs; reactivation requires grant authority.
+  - Deactivating a role removes its effective permissions from assigned employees while preserving historical assignments and audit logs; reactivation requires scoped grant authority covering all affected existing assignments.
 - `POST /admin/role-assignments` -> `{ employeeId, roleId, scopeType, scopeId }`
-  - **Scoped grant-authority guard:** Actor cannot grant a division-scoped capability at `organisation` scope or across divisions (`403 Forbidden`).
+  - **Scoped operation & grant-authority guard:** Validates `roles.manage` at the target resource scope separately from capability possession/grant authority. Actor cannot grant a division-scoped capability at `organisation` scope or across divisions (`403 Forbidden`).
   - **Self-escalation guard:** Rejects `403 Forbidden` if `employeeId === actorEmployeeId`.
   - **Cross-organisation guard:** Rejects `403 Forbidden` if target employee or scope is outside actor's organisation.
   - Supports multiple concurrent scoped role assignments per employee without flattening to `organisation` scope.
-- `POST /admin/role-assignments/revoke` -> `{ employeeId, roleId, scopeType, scopeId }` (enforces target employee organisation ownership `403`)
-- `GET /admin/employees/:employeeId/permissions` -> `ScopedRoleAssignment[]` (enforces target employee organisation ownership `403`; excludes inactive roles and merges active unrevoked/unexpired delegations)
+- `POST /admin/role-assignments/revoke` -> `{ employeeId, roleId, scopeType, scopeId }` (enforces target employee organisation ownership and scoped `roles.manage` `403`)
+- `GET /admin/employees/:employeeId/permissions` -> `ScopedRoleAssignment[]` (enforces target employee organisation ownership and scoped `roles.read` `403`; excludes inactive roles and merges active unrevoked/unexpired delegations)
 
 ## 5. Delegations, Audit & Configuration Endpoints
 
-- `GET /admin/delegations` -> `RoleDelegationItem[]` (marks expired records `active: false` when `validUntilUtc <= now`).
+- `GET /admin/delegations` -> `RoleDelegationItem[]` (computes effective status from `startsAtUtc <= now < validUntilUtc`, non-revoked status, and delegator active/grant authority).
 - `POST /admin/delegations` -> `{ delegateeId, role, delegatedCapabilities[], scopeType, scopeId, startsAtUtc, validUntilUtc }`
-  - Rejects self-delegation (`400`), `startsAtUtc >= validUntilUtc` (`400`), and capabilities exceeding delegator's authority (`403`).
+  - Rejects self-delegation (`400`), `startsAtUtc >= validUntilUtc` (`400`), and capabilities exceeding delegator's authority (`403`). Future delegations (`startsAtUtc > now`) are stored enabled (`revokedAtUtc` unset) and take effect automatically when `now >= startsAtUtc`.
 - `PATCH /admin/delegations/:id/revoke` -> `RoleDelegationItem`
 - `GET /admin/audit-logs` -> `AuditLogItem[]` (records real authenticated `actorAccountId`, `actorEmployeeId`, `action`, `target`, `timestampUtc`; no `WORKSPACE_SWITCHED` events).
 - `GET /admin/config` & `PATCH /admin/config` -> `AppConfigSettings`

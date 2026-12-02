@@ -234,6 +234,9 @@ describe('Gate C — Data Correctness, Ownership & Analytics Acceptance', () => 
   it('A5: Restricted summaries return null instead of zero', () => {
     const overview = mockTransport.getDivisionOverview('1', 'today', {
       ...DIV1_SCOPED_CTX,
+      userId: 'acc-div-only',
+      accountId: 'acc-div-only',
+      employeeId: 'emp_div_only_synthetic',
       roleAssignments: [
         {
           roleId: 'role-div-only',

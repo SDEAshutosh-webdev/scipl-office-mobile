@@ -356,8 +356,11 @@ export interface EmployeeItem {
   designation: string;
   divisionId: string;
   divisionName: string;
+  divisionIds?: string[];
   teamId?: string;
   teamName?: string;
+  teamIds?: string[];
+  projectIds?: string[];
   todayAttendance?: 'Present' | 'Late' | 'Absent' | 'Leave' | 'Off' | 'Unknown';
   openTasksCount: number;
   closedTasksCount: number;

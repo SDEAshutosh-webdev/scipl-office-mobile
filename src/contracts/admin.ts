@@ -89,7 +89,9 @@ export interface AdminEmployeeOnboardRequest {
   phone: string;
   email?: string;
   divisionId: string;
+  divisionIds?: string[];
   teamId?: string;
+  teamIds?: string[];
   projectIds?: string[];
   reportingManagerId?: string;
   createAccount: boolean;
@@ -110,8 +112,10 @@ export interface AdminEmployeeRecord {
   email?: string;
   divisionId: string;
   divisionName: string;
+  divisionIds?: string[];
   teamId?: string;
   teamName?: string;
+  teamIds?: string[];
   projectIds: string[];
   reportingManagerId?: string;
   reportingManagerName?: string;

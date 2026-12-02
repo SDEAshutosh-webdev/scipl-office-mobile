@@ -146,7 +146,9 @@ export class AdminRepository {
     employeeId: string,
     payload: {
       divisionId: string;
+      divisionIds?: string[];
       teamId?: string;
+      teamIds?: string[];
       projectIds?: string[];
       reportingManagerId?: string;
     }
