@@ -10,7 +10,7 @@ import {
   TaskWorkflowSnapshot,
   WorkflowActorContext,
   WorkflowChecklistItem,
-} from '@/features/tasks/workflow';
+} from '@/shared/workflow';
 import {
   canAccessResource,
   hasAnyCapability,

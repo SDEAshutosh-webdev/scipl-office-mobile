@@ -1,10 +1,11 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { Badge } from '@/design-system/primitives/Badge';
 import { ProgressBar } from '@/design-system/primitives/ProgressBar';
 import { StageTracker, StageStepItem } from '@/design-system/components/StageTracker';
+import { i18n } from '@/i18n';
 import {
   getWorkflowTemplate,
   STAGE_LABELS,
@@ -13,11 +14,13 @@ import {
 
 export interface WorkflowSummaryPanelProps {
   snapshot: TaskWorkflowSnapshot;
+  onToggleChecklistItem?: (checklistItemId: string, completed: boolean) => void;
   testID?: string;
 }
 
 export const WorkflowSummaryPanel: React.FC<WorkflowSummaryPanelProps> = ({
   snapshot,
+  onToggleChecklistItem,
   testID,
 }) => {
   const { theme } = useAppTheme();
@@ -34,9 +37,13 @@ export const WorkflowSummaryPanel: React.FC<WorkflowSummaryPanelProps> = ({
           ? 'blocked'
           : 'active';
     }
+    const localizedStage = i18n.t(`workflow.stages.${stageCode}`);
     return {
       key: stageCode,
-      label: STAGE_LABELS[stageCode] || stageCode,
+      label:
+        localizedStage && !localizedStage.startsWith('workflow.stages.')
+          ? localizedStage
+          : STAGE_LABELS[stageCode] || stageCode,
       state,
     };
   });
@@ -50,6 +57,12 @@ export const WorkflowSummaryPanel: React.FC<WorkflowSummaryPanelProps> = ({
           ? 'danger'
           : 'info';
 
+  const localizedLifecycle = i18n.t(`workflow.lifecycle.${snapshot.lifecycleStatus}`);
+  const lifecycleLabel =
+    localizedLifecycle && !localizedLifecycle.startsWith('workflow.lifecycle.')
+      ? localizedLifecycle
+      : snapshot.lifecycleStatus;
+
   return (
     <View
       testID={testID || 'workflow-summary-panel'}
@@ -59,24 +72,30 @@ export const WorkflowSummaryPanel: React.FC<WorkflowSummaryPanelProps> = ({
       ]}
     >
       <View style={styles.headerRow}>
-        <AppText variant="captionMedium" weight="700" tone="muted">
-          WORKFLOW ({template?.label ?? snapshot.workflowTemplateCode} · v{snapshot.workflowVersion})
+        <AppText variant="captionMedium" weight="700" tone="muted" maxFontSizeMultiplier={1.3}>
+          {i18n.t('workflow.title').toUpperCase()} ({template?.label ?? snapshot.workflowTemplateCode} · v{snapshot.workflowVersion})
         </AppText>
-        <Badge label={snapshot.lifecycleStatus} tone={lifecycleTone} size="sm" />
+        <Badge label={lifecycleLabel} tone={lifecycleTone} size="sm" />
       </View>
 
       {stageSteps.length > 0 ? <StageTracker stages={stageSteps} /> : null}
 
       {snapshot.isStageUnresolved ? (
         <AppText testID="workflow-unresolved-stage" variant="caption" tone="warning">
-          Stage unresolved from legacy status ({snapshot.legacySourceStatus}); preserved without inference.
+          {i18n.t('workflow.unresolvedStage')} ({snapshot.legacySourceStatus})
+        </AppText>
+      ) : null}
+
+      {snapshot.assignmentBatchId ? (
+        <AppText testID="workflow-batch-id" variant="caption" tone="muted">
+          {i18n.t('workflow.batchGroup')}: {snapshot.assignmentBatchId}
         </AppText>
       ) : null}
 
       <View style={styles.progressSection}>
         <View style={styles.progressHeader}>
           <AppText variant="caption" tone="secondary">
-            Execution Progress
+            {i18n.t('workflow.executionProgress')}
           </AppText>
           <AppText variant="captionMedium" weight="700">
             {snapshot.executionProgress}%
@@ -85,24 +104,46 @@ export const WorkflowSummaryPanel: React.FC<WorkflowSummaryPanelProps> = ({
         <ProgressBar progress={snapshot.executionProgress} />
       </View>
 
-      {snapshot.pendingRequests.holdRequest ? (
+      {snapshot.checklistItems && snapshot.checklistItems.length > 0 ? (
+        <View testID="workflow-checklist-section" style={styles.checklistSection}>
+          <AppText variant="captionMedium" weight="700" tone="muted">
+            {i18n.t('workflow.checklistTitle')} ({snapshot.checklistItems.filter((i) => i.completed).length}/{snapshot.checklistItems.length})
+          </AppText>
+          {snapshot.checklistItems.map((item) => (
+            <Pressable
+              key={item.id}
+              testID={`workflow-checklist-${item.id}`}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: item.completed }}
+              onPress={() => onToggleChecklistItem?.(item.id, !item.completed)}
+              style={styles.checklistRow}
+            >
+              <AppText variant="caption" weight={item.completed ? '700' : '400'}>
+                {item.completed ? '☑' : '☐'} {item.label}
+              </AppText>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      {snapshot.pendingRequests.holdRequest?.status === 'Pending' ? (
         <View
           testID="workflow-pending-hold"
           style={[styles.requestBanner, { backgroundColor: theme.accentLight }]}
         >
           <AppText variant="captionMedium" weight="700">
-            Hold Request Pending: {snapshot.pendingRequests.holdRequest.reason}
+            {i18n.t('workflow.holdRequestPending')}: {snapshot.pendingRequests.holdRequest.reason}
           </AppText>
         </View>
       ) : null}
 
-      {snapshot.pendingRequests.extensionRequest ? (
+      {snapshot.pendingRequests.extensionRequest?.status === 'Pending' ? (
         <View
           testID="workflow-pending-extension"
           style={[styles.requestBanner, { backgroundColor: theme.accentLight }]}
         >
           <AppText variant="captionMedium" weight="700">
-            Extension Request Pending: {snapshot.pendingRequests.extensionRequest.reason}
+            {i18n.t('workflow.extensionRequestPending')}: {snapshot.pendingRequests.extensionRequest.reason}
           </AppText>
         </View>
       ) : null}
@@ -138,6 +179,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  checklistSection: {
+    gap: 4,
+    paddingTop: 2,
+  },
+  checklistRow: {
+    minHeight: 36,
+    justifyContent: 'center',
   },
   requestBanner: {
     borderRadius: 8,

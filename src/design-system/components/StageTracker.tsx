@@ -1,7 +1,8 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
 import { AppText } from '../primitives/AppText';
+import { i18n } from '@/i18n';
 
 export interface StageStepItem {
   key: string;
@@ -16,55 +17,85 @@ export interface StageTrackerProps {
 
 export const StageTracker: React.FC<StageTrackerProps> = ({ stages, testID }) => {
   const { theme } = useAppTheme();
+  const { width } = useWindowDimensions();
+  const useHorizontalScroll = stages.length > 4 || width < 380;
+
+  const content = stages.map((stage, index) => {
+    const dotColor =
+      stage.state === 'completed'
+        ? theme.success
+        : stage.state === 'active'
+          ? theme.accent
+          : stage.state === 'blocked'
+            ? theme.warning
+            : theme.border;
+    const textColor =
+      stage.state === 'active'
+        ? theme.accent
+        : stage.state === 'completed'
+          ? theme.text
+          : theme.textMuted;
+
+    const stateAnnouncement = i18n.t(`workflow.states.${stage.state}`);
+
+    return (
+      <View
+        key={stage.key}
+        accessible
+        accessibilityRole="text"
+        accessibilityState={{ selected: stage.state === 'active' }}
+        accessibilityLabel={`${stage.label}: ${stateAnnouncement}`}
+        style={[
+          styles.stepWrapper,
+          useHorizontalScroll ? styles.stepScrollable : styles.stepFlex,
+        ]}
+      >
+        <View style={styles.stepTop}>
+          <View
+            testID={`stage-dot-${stage.key}`}
+            style={[styles.dot, { backgroundColor: dotColor }]}
+          />
+          {index < stages.length - 1 ? (
+            <View
+              style={[
+                styles.connector,
+                {
+                  backgroundColor:
+                    stage.state === 'completed' ? theme.success : theme.border,
+                },
+              ]}
+            />
+          ) : null}
+        </View>
+        <AppText
+          variant="kpiLabel"
+          weight={stage.state === 'active' ? '700' : '500'}
+          numberOfLines={2}
+          maxFontSizeMultiplier={1.3}
+          style={{ color: textColor }}
+        >
+          {stage.label}
+        </AppText>
+      </View>
+    );
+  });
+
+  if (useHorizontalScroll) {
+    return (
+      <ScrollView
+        testID={testID || 'stage-tracker'}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContainer}
+      >
+        {content}
+      </ScrollView>
+    );
+  }
 
   return (
     <View testID={testID || 'stage-tracker'} style={styles.container}>
-      {stages.map((stage, index) => {
-        const dotColor =
-          stage.state === 'completed'
-            ? theme.success
-            : stage.state === 'active'
-              ? theme.accent
-              : stage.state === 'blocked'
-                ? theme.warning
-                : theme.border;
-        const textColor =
-          stage.state === 'active'
-            ? theme.accent
-            : stage.state === 'completed'
-              ? theme.text
-              : theme.textMuted;
-
-        return (
-          <View key={stage.key} style={styles.stepWrapper}>
-            <View style={styles.stepTop}>
-              <View
-                testID={`stage-dot-${stage.key}`}
-                style={[styles.dot, { backgroundColor: dotColor }]}
-              />
-              {index < stages.length - 1 ? (
-                <View
-                  style={[
-                    styles.connector,
-                    {
-                      backgroundColor:
-                        stage.state === 'completed' ? theme.success : theme.border,
-                    },
-                  ]}
-                />
-              ) : null}
-            </View>
-            <AppText
-              variant="kpiLabel"
-              weight={stage.state === 'active' ? '700' : '500'}
-              numberOfLines={1}
-              style={{ color: textColor }}
-            >
-              {stage.label}
-            </AppText>
-          </View>
-        );
-      })}
+      {content}
     </View>
   );
 };
@@ -76,9 +107,21 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 4,
   },
+  scrollContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    paddingRight: 8,
+  },
   stepWrapper: {
-    flex: 1,
     gap: 4,
+  },
+  stepFlex: {
+    flex: 1,
+  },
+  stepScrollable: {
+    minWidth: 74,
+    maxWidth: 96,
   },
   stepTop: {
     flexDirection: 'row',

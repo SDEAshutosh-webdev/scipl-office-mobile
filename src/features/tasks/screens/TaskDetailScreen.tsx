@@ -191,7 +191,17 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
       {activeTab === 'overview' && (
         <View style={styles.overviewContainer}>
           <TaskSummaryCard task={task} />
-          <WorkflowSummaryPanel snapshot={resolveTaskWorkflowSnapshot(task)} />
+          <WorkflowSummaryPanel
+            snapshot={resolveTaskWorkflowSnapshot(task)}
+            onToggleChecklistItem={(checklistItemId, completed) => {
+              if (task.workflowSnapshot?.allowedActions?.includes('check')) {
+                actionMutation.mutate({
+                  req: { code: 'check', checklistItemId, completed },
+                  rowVersion: task.rowVersion,
+                });
+              }
+            }}
+          />
 
           {actionError ? (
             <View style={[styles.errorBanner, { backgroundColor: theme.dangerLight, borderRadius: radius.md }]}>

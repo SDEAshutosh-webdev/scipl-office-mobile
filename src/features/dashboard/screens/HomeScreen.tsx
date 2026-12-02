@@ -90,6 +90,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const canViewDivisions = canSee('divisions.view');
   const canViewAttendance = canSee('attendance.view') || canSee('attendance.read_scope');
   const canViewPeople = canSee('employees.read') || canSee('employees.view');
+  const canReviewWorkload =
+    canSee('tasks.review') || canSee('tasks.qa') || canSee('tasks.approve');
   const canViewInsights = canSee('ai.insights.view') || canAccess('dashboard.view', 'organisation', organisationId, organisationId);
 
   const {
@@ -407,6 +409,35 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         onAction={() => onNavigateTasks({ tab: 'all', statusFilter: 'all', divisionId: activeDivisionId, period })}
       />
       <KpiStrip items={taskKpiItems} variant="grid" />
+
+      {canReviewWorkload && priorityTasks.length > 0 ? (
+        <Pressable
+          testID="home-review-workload-banner"
+          accessibilityRole="button"
+          onPress={() =>
+            onNavigateTasks({ tab: 'all', statusFilter: 'InReview', divisionId: activeDivisionId, period })
+          }
+          style={[
+            styles.attendanceCard,
+            {
+              backgroundColor: theme.accentLight,
+              borderColor: theme.accentBorder,
+              borderRadius: radius.md,
+              marginBottom: 10,
+              flexDirection: 'row',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            },
+          ]}
+        >
+          <AppText variant="captionMedium" weight="700" color={theme.accent}>
+            Review & Approval Workload
+          </AppText>
+          <AppText variant="captionMedium" weight="700" color={theme.accent}>
+            {priorityTasks.filter((t) => t.status === 'InReview' || t.status === 'QA').length} awaiting action →
+          </AppText>
+        </Pressable>
+      ) : null}
 
       {/* D4 & D5. Secondary Operational Sections */}
       {homeSectionOrder.map((sectionKey) => {

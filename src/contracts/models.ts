@@ -2,7 +2,7 @@ import type {
   TaskWorkflowSnapshot,
   WorkflowStageCode,
   WorkflowTemplateCode,
-} from '@/features/tasks/workflow/workflow.types';
+} from '@/shared/workflow/workflow.types';
 
 export type TaskStatus =
   | 'Assigned'

@@ -38,9 +38,17 @@ Backend DTOs MUST separate:
 `POST /api/v1/tasks/{taskId}/actions` MUST require:
 - `If-Match: <rowVersion>` (missing -> `428`, stale -> `409`)
 - `Idempotency-Key: <uuid>` (scoped per `organisationId + accountId + taskId + actionCode`; conflicting payload -> `409`; actor authorisation checked **before** cache replay)
-- Body: `{ code: CanonicalActionCode, reason?, progress?, requestedDueAtUtc?, recipientId? }`
+- Body: `{ code: CanonicalActionCode, reason?, progress?, checklistItemId?, completed?, requestedDueAtUtc?, attachmentId?, recipient? }`
 
 Supported canonical codes: `accept`, `start`, `progress`, `submit`, `pass`, `reject`, `comment`, `attach`, `check`, `requestHold`, `approveHold`, `denyHold`, `hold`, `resume`, `block`, `unblock`, `requestExtension`, `approveExtension`, `denyExtension`, `extend`, `reassign`, `cancel`, `remind`, `stopRepeat`, `reopen`.
+
+### Implemented State Effects (Dev Mock Parity)
+- `requestHold` / `approveHold` / `denyHold`: persists `HoldRequestMetadata` (`requestId`, `status: 'Pending' | 'Approved' | 'Rejected'`); prevents duplicate pending requests (`409`); `approveHold` transitions `lifecycleStatus: 'OnHold'` preserving `priorStageCode`.
+- `requestExtension` / `approveExtension` / `denyExtension` / `extend`: persists `ExtensionRequestMetadata`; `approveExtension` and `extend` atomically update `dueAtUtc`, request status, and timeline activity.
+- `check`: updates `checklistItems[i].completed` and recomputes `checklistIncompleteCount`.
+- `attach` / `comment`: increments attachment/comment counts and records provenance.
+- `stopRepeat`: terminates recurrence schedule (`recurrenceLabel = 'Stopped'`) without cancelling the active task.
+- `designatedReviewers`: optional `Partial<Record<WorkflowStageCode, employeeId>>` enforced on `pass`/`reject` when specified.
 
 ## 4. Scoped Actor Permissions & Separation of Duties
 

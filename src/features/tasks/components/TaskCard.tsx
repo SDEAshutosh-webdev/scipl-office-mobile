@@ -110,8 +110,20 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onPress }) => {
       {(task.attachmentsCount > 0 ||
         task.commentsCount > 0 ||
         task.recurrenceLabel ||
-        task.divisionName) ? (
+        task.divisionName ||
+        task.workflowSnapshot?.currentStageCode ||
+        task.assignmentBatchId) ? (
         <View style={styles.metaFooter}>
+          {task.workflowSnapshot?.currentStageCode ? (
+            <AppText variant="caption" color={theme.accent} weight="700">
+              ● {task.workflowSnapshot.currentStageCode.toUpperCase()}
+            </AppText>
+          ) : null}
+          {task.assignmentBatchId ? (
+            <AppText variant="caption" tone="muted">
+              [Batch]
+            </AppText>
+          ) : null}
           {task.divisionName ? (
             <AppText variant="caption" tone="muted" numberOfLines={1}>
               {task.divisionName}

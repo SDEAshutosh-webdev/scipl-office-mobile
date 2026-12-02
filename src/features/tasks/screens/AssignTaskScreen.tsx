@@ -22,6 +22,11 @@ import {
   useCreateTaskMutation,
 } from '../hooks/useTasks';
 import { RecurrenceFrequency, TaskPriority } from '@/contracts/models';
+import {
+  getLatestWorkflowTemplate,
+  WORKFLOW_TEMPLATE_REGISTRY,
+  WorkflowTemplateCode,
+} from '../workflow';
 
 export interface AssignTaskScreenProps {
   initialRecipientId?: string;
@@ -62,6 +67,7 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('Normal');
+  const [workflowTemplateCode, setWorkflowTemplateCode] = useState<WorkflowTemplateCode>('general');
   const [daysRequired, setDaysRequired] = useState('2');
   const [dueDate, setDueDate] = useState(() => addDaysToIsoDate(2));
   const [duration, setDuration] = useState('60');
@@ -210,6 +216,7 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
           dueAtUtc,
           estimatedDurationMinutes,
           attachmentIds,
+          workflowTemplateCode,
           recipients: selectedRecipients.map((r) => ({
             employeeId: r.id,
             divisionId: r.divisionId,
@@ -239,6 +246,7 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
         dueAtUtc,
         estimatedDurationMinutes,
         attachmentIds,
+        workflowTemplateCode,
         recipient: {
           employeeId: single.id,
           divisionId: single.divisionId,
@@ -355,6 +363,47 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
           Audio recorded. Speech-to-text transcription is unavailable; enter or edit task title/description manually.
         </AppText>
       ) : null}
+
+      {/* 2B. Workflow Template (Provisional PDR-02 Manual Default) */}
+      <View style={styles.sectionBlock}>
+        <AppText variant="label" weight="700">
+          Workflow Template
+        </AppText>
+        <View style={styles.daysPresetRow}>
+          {(Object.values(WORKFLOW_TEMPLATE_REGISTRY) as Array<{ code: WorkflowTemplateCode; label: string }>).map(
+            (tpl) => {
+              const active = workflowTemplateCode === tpl.code;
+              return (
+                <Pressable
+                  key={tpl.code}
+                  onPress={() => setWorkflowTemplateCode(tpl.code)}
+                  style={[
+                    styles.daysChip,
+                    {
+                      backgroundColor: active ? theme.accent : theme.surface,
+                      borderColor: active ? theme.accent : theme.border,
+                      borderRadius: radius.full,
+                    },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <AppText
+                    variant="captionMedium"
+                    weight={active ? '700' : '500'}
+                    style={{ color: active ? '#FFFFFF' : theme.text }}
+                  >
+                    {tpl.label}
+                  </AppText>
+                </Pressable>
+              );
+            }
+          )}
+        </View>
+        <AppText variant="caption" tone="muted">
+          Stages: {getLatestWorkflowTemplate(workflowTemplateCode).stages.join(' → ')} (PDR-02 provisional)
+        </AppText>
+      </View>
 
       {/* 3. Days Required, Calculated Due Date & Manual Priority */}
       <View style={styles.sectionBlock}>

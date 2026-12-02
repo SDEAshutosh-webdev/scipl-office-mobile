@@ -93,5 +93,41 @@
     "signOut": "Sign Out",
     "workspace": "Active Workspace",
     "language": "Language"
+  },
+  "workflow": {
+    "title": "Workflow",
+    "executionProgress": "Execution Progress",
+    "holdRequestPending": "Hold Request Pending",
+    "extensionRequestPending": "Extension Request Pending",
+    "unresolvedStage": "Stage unresolved from legacy status; preserved without inference.",
+    "provisionalNote": "Provisional legacy-derived workflow snapshot",
+    "batchGroup": "Assignment Batch",
+    "checklistTitle": "Checklist",
+    "reviewersTitle": "Stage Reviewers",
+    "stages": {
+      "assigned": "Assigned",
+      "accepted": "Accepted",
+      "working": "In Progress",
+      "review": "Review",
+      "qa": "QA",
+      "qc": "QC",
+      "approval": "Approval",
+      "verification": "Verify",
+      "closed": "Closed",
+      "cancelled": "Cancelled"
+    },
+    "lifecycle": {
+      "Active": "Active",
+      "OnHold": "On Hold",
+      "Blocked": "Blocked",
+      "Closed": "Closed",
+      "Cancelled": "Cancelled"
+    },
+    "states": {
+      "completed": "Completed",
+      "active": "Current stage",
+      "pending": "Pending",
+      "blocked": "Paused or blocked"
+    }
   }
 }

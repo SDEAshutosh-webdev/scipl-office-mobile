@@ -93,5 +93,41 @@
     "signOut": "बाहेर पडा",
     "workspace": "सक्रिय कार्यक्षेत्र",
     "language": "भाषा"
+  },
+  "workflow": {
+    "title": "कार्यप्रवाह",
+    "executionProgress": "कामाची प्रगती",
+    "holdRequestPending": "थांबण्याची विनंती प्रलंबित",
+    "extensionRequestPending": "मुदतवाढ विनंती प्रलंबित",
+    "unresolvedStage": "जुनी स्थिती अनिश्चित आहे; अनुमान न लावता जतन केली आहे.",
+    "provisionalNote": "तात्पुरता जुन्या स्थितीवर आधारित कार्यप्रवाह",
+    "batchGroup": "एकत्रित गट",
+    "checklistTitle": "तपासणी यादी",
+    "reviewersTitle": "टप्पा समीक्षक",
+    "stages": {
+      "assigned": "नेमलेले",
+      "accepted": "स्वीकारलेले",
+      "working": "सुरू",
+      "review": "समीक्षा",
+      "qa": "QA तपासणी",
+      "qc": "QC तपासणी",
+      "approval": "मान्यता",
+      "verification": "पडताळणी",
+      "closed": "पूर्ण",
+      "cancelled": "रद्द"
+    },
+    "lifecycle": {
+      "Active": "सक्रिय",
+      "OnHold": "थांबवलेले",
+      "Blocked": "अडथळा",
+      "Closed": "पूर्ण",
+      "Cancelled": "रद्द"
+    },
+    "states": {
+      "completed": "पूर्ण झाले",
+      "active": "सध्याचा टप्पा",
+      "pending": "प्रलंबित",
+      "blocked": "थांबलेले किंवा अवरोधित"
+    }
   }
 }

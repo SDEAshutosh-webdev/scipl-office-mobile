@@ -151,7 +151,14 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
 }) => {
   const { theme, radius } = useAppTheme();
   const userId = useSessionStore((s) => s.user?.userId);
-  const [activeTab, setActiveTab] = useState<'all' | 'assignedByMe' | 'assignedToMe'>(initialTab);
+  const canSee = useSessionStore((s) => s.canSee);
+  const canReviewQueue =
+    canSee('tasks.review') ||
+    canSee('tasks.qa') ||
+    canSee('tasks.qc') ||
+    canSee('tasks.approve') ||
+    canSee('tasks.verify');
+  const [activeTab, setActiveTab] = useState<'all' | 'assignedByMe' | 'assignedToMe' | 'reviewQueue'>(initialTab);
   const [activeStatus, setActiveStatus] = useState<string>(initialStatus || 'all');
   const [divisionId, setDivisionId] = useState<string | null>(initialDivisionId ?? null);
   const [period, setPeriod] = useState<string | undefined>(initialPeriod);
@@ -216,12 +223,23 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
   );
 
   const filteredTasks = useMemo(() => {
-    const base =
+    let base =
       activeStatus === 'open'
         ? tasks.filter((t) => t.status !== 'Closed')
         : tasks;
+    if (activeTab === 'reviewQueue') {
+      base = base.filter(
+        (t) =>
+          t.status === 'InReview' ||
+          t.status === 'QA' ||
+          t.status === 'QAPassed' ||
+          ['review', 'qa', 'qc', 'approval', 'verification'].includes(
+            t.workflowSnapshot?.currentStageCode || ''
+          )
+      );
+    }
     return sortTasks(base, sortBy);
-  }, [activeStatus, sortBy, tasks]);
+  }, [activeStatus, activeTab, sortBy, tasks]);
 
   const rows = useMemo(() => groupTasksToRows(filteredTasks, groupBy), [filteredTasks, groupBy]);
 
@@ -298,9 +316,12 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
               { key: 'all', label: 'All Divisions', count: tasks.length },
               { key: 'assignedByMe', label: 'Assigned by me' },
               { key: 'assignedToMe', label: 'Assigned to me' },
+              ...(canReviewQueue ? [{ key: 'reviewQueue', label: 'Review Queue' }] : []),
             ]}
             activeKey={activeTab}
-            onChange={(k) => setActiveTab(k as 'all' | 'assignedByMe' | 'assignedToMe')}
+            onChange={(k) =>
+              setActiveTab(k as 'all' | 'assignedByMe' | 'assignedToMe' | 'reviewQueue')
+            }
           />
 
           {authorisedDivisions.length > 0 ? (
