@@ -25,6 +25,7 @@ import { RecurrenceFrequency, TaskPriority } from '@/contracts/models';
 import {
   getLatestWorkflowTemplate,
   WORKFLOW_TEMPLATE_REGISTRY,
+  WorkflowStageCode,
   WorkflowTemplateCode,
 } from '../workflow';
 
@@ -68,6 +69,9 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('Normal');
   const [workflowTemplateCode, setWorkflowTemplateCode] = useState<WorkflowTemplateCode>('general');
+  const [designatedReviewer, setDesignatedReviewer] = useState<EmployeeItem | null>(null);
+  const [checklistItems, setChecklistItems] = useState<string[]>([]);
+  const [checklistDraft, setChecklistDraft] = useState('');
   const [daysRequired, setDaysRequired] = useState('2');
   const [dueDate, setDueDate] = useState(() => addDaysToIsoDate(2));
   const [duration, setDuration] = useState('60');
@@ -207,6 +211,18 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
       return;
     }
 
+    const activeTemplate = getLatestWorkflowTemplate(workflowTemplateCode);
+    const gateStages = activeTemplate.stages.filter((s) =>
+      ['review', 'qa', 'qc', 'approval', 'verification'].includes(s)
+    );
+    const designatedReviewers: Partial<Record<WorkflowStageCode, string>> | undefined =
+      designatedReviewer && gateStages.length > 0
+        ? gateStages.reduce<Partial<Record<WorkflowStageCode, string>>>((acc, s) => {
+            acc[s] = designatedReviewer.id;
+            return acc;
+          }, {})
+        : undefined;
+
     if (selectedRecipients.length > 1) {
       bulkCreateMutation.mutate(
         {
@@ -217,6 +233,8 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
           estimatedDurationMinutes,
           attachmentIds,
           workflowTemplateCode,
+          designatedReviewers,
+          checklistItems: checklistItems.length > 0 ? checklistItems : undefined,
           recipients: selectedRecipients.map((r) => ({
             employeeId: r.id,
             divisionId: r.divisionId,
@@ -247,6 +265,8 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
         estimatedDurationMinutes,
         attachmentIds,
         workflowTemplateCode,
+        designatedReviewers,
+        checklistItems: checklistItems.length > 0 ? checklistItems : undefined,
         recipient: {
           employeeId: single.id,
           divisionId: single.divisionId,
@@ -403,6 +423,74 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
         <AppText variant="caption" tone="muted">
           Stages: {getLatestWorkflowTemplate(workflowTemplateCode).stages.join(' → ')} (PDR-02 provisional)
         </AppText>
+      </View>
+
+      {/* 2C. Designated Reviewer / Verifier & Checklist Items */}
+      <View style={styles.sectionBlock}>
+        <AppText variant="label" weight="700">
+          Designated Reviewer / Verifier (Optional)
+        </AppText>
+        <ScopedEmployeeSearchPicker
+          selectionMode
+          selectedRecipients={designatedReviewer ? [designatedReviewer] : []}
+          onToggleRecipient={(emp) =>
+            setDesignatedReviewer((prev) => (prev?.id === emp.id ? null : emp))
+          }
+          onRemoveRecipient={() => setDesignatedReviewer(null)}
+          maxHeight={180}
+          pageSize={10}
+        />
+      </View>
+
+      <View style={styles.sectionBlock}>
+        <AppText variant="label" weight="700">
+          Checklist Items (Optional)
+        </AppText>
+        <View style={styles.checklistInputRow}>
+          <View style={styles.checklistInputFlex}>
+            <FormTextInput
+              label=""
+              value={checklistDraft}
+              onChangeText={setChecklistDraft}
+              placeholder="Add verification step..."
+            />
+          </View>
+          <Pressable
+            onPress={() => {
+              const trimmed = checklistDraft.trim();
+              if (!trimmed) return;
+              setChecklistItems((prev) => [...prev, trimmed]);
+              setChecklistDraft('');
+            }}
+            style={[
+              styles.daysChip,
+              { backgroundColor: theme.primary, borderColor: theme.primary, borderRadius: radius.md },
+            ]}
+          >
+            <AppText variant="captionMedium" weight="700" style={{ color: '#FFFFFF' }}>
+              + Add
+            </AppText>
+          </Pressable>
+        </View>
+        {checklistItems.map((item, idx) => (
+          <View
+            key={`${item}_${idx}`}
+            style={[styles.checklistRow, { borderColor: theme.border, backgroundColor: theme.surfaceSubtle }]}
+          >
+            <AppText variant="captionMedium" style={styles.checklistRowText}>
+              {idx + 1}. {item}
+            </AppText>
+            <Pressable
+              onPress={() =>
+                setChecklistItems((prev) => prev.filter((_, itemIdx) => itemIdx !== idx))
+              }
+            >
+              <AppText variant="captionMedium" color={theme.danger} weight="700">
+                Remove
+              </AppText>
+            </Pressable>
+          </View>
+        ))}
       </View>
 
       {/* 3. Days Required, Calculated Due Date & Manual Priority */}
@@ -601,5 +689,25 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 4,
     marginTop: 8,
+  },
+  checklistInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  checklistInputFlex: {
+    flex: 1,
+  },
+  checklistRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  checklistRowText: {
+    flex: 1,
   },
 });

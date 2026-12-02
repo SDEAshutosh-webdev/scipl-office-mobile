@@ -4,7 +4,9 @@ import { AppError } from '@/core/errors/AppError';
 import {
   CursorPage,
   RecurringTaskCreateRequest,
+  ReviewQueueSummaryResponse,
   TaskActionRequest,
+  TaskAttachment,
   TaskBulkCreateRequest,
   TaskComment,
   TaskCreateRequest,
@@ -63,6 +65,30 @@ export class TaskRepository {
     const { cursor: _c, pageSize: _ps, limit: _l, ...filterParams } = params ?? {};
     return apiClient.get<TaskSummaryResponse>('/tasks/summary', {
       params: filterParams,
+    });
+  }
+
+  public async getReviewQueuePage(params?: TaskListParams): Promise<CursorPage<TaskItem>> {
+    return apiClient.get<CursorPage<TaskItem>>('/tasks/review-queue', {
+      params: normalizeCursorParams(params),
+    });
+  }
+
+  public async getReviewQueueSummary(
+    params?: TaskListParams
+  ): Promise<ReviewQueueSummaryResponse> {
+    const { cursor: _c, pageSize: _ps, limit: _l, ...filterParams } = params ?? {};
+    return apiClient.get<ReviewQueueSummaryResponse>('/tasks/review-queue/summary', {
+      params: filterParams,
+    });
+  }
+
+  public async getTaskAttachmentsPage(
+    taskId: string,
+    params?: { cursor?: string; pageSize?: number; limit?: number }
+  ): Promise<CursorPage<TaskAttachment>> {
+    return apiClient.get<CursorPage<TaskAttachment>>(`/tasks/${taskId}/attachments`, {
+      params: normalizeCursorParams(params),
     });
   }
 

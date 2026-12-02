@@ -60,6 +60,54 @@ export const useTaskSummaryQuery = (filters?: TaskListParams) => {
   });
 };
 
+export const useInfiniteReviewQueueQuery = (
+  filters?: TaskListParams,
+  pageSize: number = 20,
+  enabled: boolean = true
+) => {
+  const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
+  return useInfiniteQuery({
+    queryKey: [
+      ...queryKeys.tasks(organisationId),
+      'review-queue',
+      { ...filters, paginated: true, pageSize },
+      accountId,
+      `perm:${permissionGeneration}`,
+    ],
+    queryFn: ({ pageParam }) =>
+      taskRepository.getReviewQueuePage({
+        ...filters,
+        cursor: pageParam as string | undefined,
+        pageSize,
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    enabled,
+  });
+};
+
+export const useReviewQueueSummaryQuery = (
+  filters?: TaskListParams,
+  enabled: boolean = true
+) => {
+  const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
+  return useQuery({
+    queryKey: [
+      ...queryKeys.tasks(organisationId),
+      'review-queue-summary',
+      filters || {},
+      accountId,
+      `perm:${permissionGeneration}`,
+    ],
+    queryFn: () => taskRepository.getReviewQueueSummary(filters),
+    enabled,
+  });
+};
+
 export const useTasksQuery = (filters?: TaskListParams) => {
   const organisationId = useSessionStore((s) => s.organisationId);
   const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');

@@ -29,7 +29,7 @@ export type HomeStackParamList = {
 
 export type TasksStackParamList = {
   TaskList: {
-    initialTab?: 'all' | 'assignedByMe' | 'assignedToMe';
+    initialTab?: 'all' | 'assignedByMe' | 'assignedToMe' | 'reviewQueue';
     statusFilter?: TaskStatus | 'open' | 'all';
     divisionId?: string | null;
     period?: string;

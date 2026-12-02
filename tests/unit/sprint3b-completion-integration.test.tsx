@@ -266,7 +266,10 @@ describe('Sprint 3B Completion — Canonical Workflow Execution & Visual Alignme
     apiClient.setAuthContext(MD_TEST_AUTH_CONTEXT);
     current = await taskRepository.executeTaskAction(
       current.id,
-      { code: 'approveExtension' },
+      {
+        code: 'approveExtension',
+        requestId: current.workflowSnapshot?.pendingRequests.extensionRequest?.requestId,
+      },
       current.rowVersion
     );
     expect(current.dueAtUtc).toBe(requestedDue);

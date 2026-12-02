@@ -10,13 +10,17 @@ import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
 import { ListLayout } from '@/design-system/layouts/ListLayout';
 import { TaskCard } from '../components/TaskCard';
-import { useInfiniteTasksQuery, useTaskSummaryQuery } from '../hooks/useTasks';
+import {
+  useInfiniteReviewQueueQuery,
+  useInfiniteTasksQuery,
+  useTaskSummaryQuery,
+} from '../hooks/useTasks';
 import { useDashboardHomeQuery } from '@/features/dashboard/hooks/useDashboard';
 import { useSessionStore } from '@/engines/session/session.service';
 import { TaskItem, TaskPriority, TaskStatus } from '@/contracts/models';
 
 export interface TaskListScreenProps {
-  initialTab?: 'all' | 'assignedByMe' | 'assignedToMe';
+  initialTab?: 'all' | 'assignedByMe' | 'assignedToMe' | 'reviewQueue';
   initialStatus?: TaskStatus | 'open' | 'all';
   initialDivisionId?: string | null;
   initialPeriod?: string;
@@ -206,6 +210,18 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
     isError: isSummaryError,
   } = useTaskSummaryQuery(taskQueryFilters);
 
+  const standardQuery = useInfiniteTasksQuery(taskQueryFilters);
+  const reviewQueueQuery = useInfiniteReviewQueueQuery(
+    {
+      query: searchQuery || undefined,
+      divisionId: divisionId || undefined,
+    },
+    20,
+    activeTab === 'reviewQueue' && canReviewQueue
+  );
+
+  const isReviewQueueActive = activeTab === 'reviewQueue' && canReviewQueue;
+  const activeQuery = isReviewQueueActive ? reviewQueueQuery : standardQuery;
   const {
     data,
     isLoading,
@@ -215,7 +231,7 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
-  } = useInfiniteTasksQuery(taskQueryFilters);
+  } = activeQuery;
 
   const tasks: TaskItem[] = useMemo(
     () => data?.pages.flatMap((p) => p.items) ?? [],
@@ -223,23 +239,12 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
   );
 
   const filteredTasks = useMemo(() => {
-    let base =
-      activeStatus === 'open'
-        ? tasks.filter((t) => t.status !== 'Closed')
+    const base =
+      !isReviewQueueActive && activeStatus === 'open'
+        ? tasks.filter((t) => t.status !== 'Closed' && t.status !== 'Cancelled')
         : tasks;
-    if (activeTab === 'reviewQueue') {
-      base = base.filter(
-        (t) =>
-          t.status === 'InReview' ||
-          t.status === 'QA' ||
-          t.status === 'QAPassed' ||
-          ['review', 'qa', 'qc', 'approval', 'verification'].includes(
-            t.workflowSnapshot?.currentStageCode || ''
-          )
-      );
-    }
     return sortTasks(base, sortBy);
-  }, [activeStatus, activeTab, sortBy, tasks]);
+  }, [activeStatus, isReviewQueueActive, sortBy, tasks]);
 
   const rows = useMemo(() => groupTasksToRows(filteredTasks, groupBy), [filteredTasks, groupBy]);
 

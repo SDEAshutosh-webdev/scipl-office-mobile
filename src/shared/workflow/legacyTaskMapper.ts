@@ -28,6 +28,12 @@ const LEGACY_STATUS_MAP: Record<
     lifecycle: 'Active',
     isStageUnresolved: false,
   },
+  Cancelled: {
+    template: 'general',
+    stage: 'cancelled',
+    lifecycle: 'Cancelled',
+    isStageUnresolved: false,
+  },
   InProgress: {
     template: 'general',
     stage: 'working',

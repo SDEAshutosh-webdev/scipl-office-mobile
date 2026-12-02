@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, Pressable } from 'react-native';
+import { View, StyleSheet, Pressable, TextInput, ScrollView } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { DetailLayout } from '@/design-system/layouts/DetailLayout';
@@ -8,6 +8,7 @@ import { AttachmentList, AttachmentItem } from '@/design-system/components/Attac
 import { ConfirmationDialog } from '@/design-system/components/ConfirmationDialog';
 import { BottomSheet } from '@/design-system/components/BottomSheet';
 import { AppButton } from '@/design-system/primitives/AppButton';
+import { EmptyState } from '@/design-system/components/EmptyState';
 import { TaskSummaryCard } from '../components/TaskSummaryCard';
 import { WorkflowSummaryPanel } from '../components/WorkflowSummaryPanel';
 import { resolveTaskWorkflowSnapshot } from '../workflow';
@@ -15,6 +16,7 @@ import { TaskActionBar } from '../components/TaskActionBar';
 import { TaskTimeline } from '../components/TaskTimeline';
 import { TaskComments } from '../components/TaskComments';
 import { ErrorState } from '@/design-system/components/ErrorState';
+import { useEmployeesQuery } from '@/features/employees/hooks/useEmployees';
 import {
   useAddTaskCommentMutation,
   useInfiniteTaskCommentsQuery,
@@ -22,7 +24,7 @@ import {
   useTaskActionMutation,
   useTaskDetailQuery,
 } from '../hooks/useTasks';
-import { TaskActionCode, TaskComment, TimelineEvent } from '@/contracts/models';
+import { TaskActionCode, TaskActionRequest, TaskComment, TimelineEvent } from '@/contracts/models';
 
 export interface TaskDetailScreenProps {
   taskId: string;
@@ -39,6 +41,26 @@ export const CONSEQUENTIAl_ACTIONS: ReadonlySet<TaskActionCode> = new Set<TaskAc
   'reopen',
 ]);
 
+export const REASON_ACTION_CODES: ReadonlySet<TaskActionCode> = new Set<TaskActionCode>([
+  'reject',
+  'rejectReview',
+  'failQA',
+  'requestChanges',
+  'hold',
+  'requestHold',
+  'block',
+  'cancel',
+  'reopen',
+  'remind',
+]);
+
+export const REQUEST_DECISION_CODES: ReadonlySet<TaskActionCode> = new Set<TaskActionCode>([
+  'approveHold',
+  'denyHold',
+  'approveExtension',
+  'denyExtension',
+]);
+
 export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
   taskId,
   onBack,
@@ -48,10 +70,19 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
   const [activeTab, setActiveTab] = useState<'overview' | 'timeline' | 'comments' | 'files'>('overview');
   const [pendingConfirmAction, setPendingConfirmAction] = useState<TaskActionCode | null>(null);
   const [showProgressSheet, setShowProgressSheet] = useState(false);
+  const [reasonSheetAction, setReasonSheetAction] = useState<TaskActionCode | null>(null);
+  const [reasonInput, setReasonInput] = useState('');
+  const [extensionSheetAction, setExtensionSheetAction] = useState<'requestExtension' | 'extend' | null>(null);
+  const [extensionDateInput, setExtensionDateInput] = useState('');
+  const [extensionReasonInput, setExtensionReasonInput] = useState('');
+  const [showReassignSheet, setShowReassignSheet] = useState(false);
+  const [showAttachSheet, setShowAttachSheet] = useState(false);
+  const [attachNameInput, setAttachNameInput] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Queries
   const { data: task, isError, error, refetch: refetchTask } = useTaskDetailQuery(taskId);
+  const { data: employees = [] } = useEmployeesQuery(undefined);
 
   const { data: timelinePages } = useInfiniteTaskTimelineQuery(
     taskId,
@@ -69,26 +100,40 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
   const actionMutation = useTaskActionMutation(taskId);
   const addCommentMutation = useAddTaskCommentMutation(taskId);
 
-  const executeConfirmedAction = (actionCode: TaskActionCode, progress?: number) => {
+  const executeActionPayload = (req: TaskActionRequest) => {
     if (!task) return;
     setActionError(null);
     actionMutation.mutate(
-      { req: { code: actionCode, ...(progress !== undefined ? { progress } : {}) }, rowVersion: task.rowVersion },
+      { req, rowVersion: task.rowVersion },
       {
         onSuccess: () => {
           setPendingConfirmAction(null);
           setShowProgressSheet(false);
+          setReasonSheetAction(null);
+          setReasonInput('');
+          setExtensionSheetAction(null);
+          setExtensionReasonInput('');
+          setShowReassignSheet(false);
+          setShowAttachSheet(false);
+          setAttachNameInput('');
           if (onActionComplete) {
-            onActionComplete(actionCode);
+            onActionComplete(req.code);
           }
         },
         onError: (err: any) => {
           setPendingConfirmAction(null);
           setShowProgressSheet(false);
-          setActionError(err?.message || `Action '${actionCode}' failed.`);
+          setActionError(err?.message || `Action '${req.code}' failed.`);
         },
       }
     );
+  };
+
+  const executeConfirmedAction = (actionCode: TaskActionCode, progress?: number) => {
+    executeActionPayload({
+      code: actionCode,
+      ...(progress !== undefined ? { progress } : {}),
+    });
   };
 
   const handleAction = (actionCode: TaskActionCode) => {
@@ -97,7 +142,29 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
       setShowProgressSheet(true);
       return;
     }
-    if (CONSEQUENTIAl_ACTIONS.has(actionCode)) {
+    if (REASON_ACTION_CODES.has(actionCode)) {
+      setReasonInput('');
+      setReasonSheetAction(actionCode);
+      return;
+    }
+    if (actionCode === 'requestExtension' || actionCode === 'extend') {
+      const baseMs = Date.parse(task.dueAtUtc) || Date.now();
+      const suggested = new Date(baseMs + 3 * 24 * 3600 * 1000).toISOString().split('T')[0];
+      setExtensionDateInput(suggested);
+      setExtensionReasonInput('');
+      setExtensionSheetAction(actionCode);
+      return;
+    }
+    if (actionCode === 'reassign') {
+      setShowReassignSheet(true);
+      return;
+    }
+    if (actionCode === 'attach') {
+      setAttachNameInput('');
+      setShowAttachSheet(true);
+      return;
+    }
+    if (REQUEST_DECISION_CODES.has(actionCode) || CONSEQUENTIAl_ACTIONS.has(actionCode)) {
       setPendingConfirmAction(actionCode);
       return;
     }
@@ -135,22 +202,13 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
 
   if (!task) return null;
 
-  const mockFiles: AttachmentItem[] = [
-    {
-      id: 'f_1',
-      name: 'site_photo_culvert_clearance.jpg',
-      sizeBytes: 1024 * 780,
-      mimeType: 'image/jpeg',
-      scanStatus: 'Ready',
-    },
-    {
-      id: 'f_2',
-      name: 'pre_monsoon_audit_checklist.pdf',
-      sizeBytes: 1024 * 340,
-      mimeType: 'application/pdf',
-      scanStatus: 'Ready',
-    },
-  ];
+  const taskAttachments: AttachmentItem[] = (task.attachments ?? []).map((att) => ({
+    id: att.id,
+    name: att.name,
+    sizeBytes: att.sizeBytes,
+    mimeType: att.mimeType,
+    scanStatus: att.scanStatus,
+  }));
 
   return (
     <DetailLayout
@@ -171,9 +229,9 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
           <SegmentedTabs
             tabs={[
               { key: 'overview', label: 'Overview' },
-              { key: 'timeline', label: 'Timeline', count: timeline.length || 3 },
+              { key: 'timeline', label: 'Timeline', count: timeline.length },
               { key: 'comments', label: 'Comments', count: task.commentsCount },
-              { key: 'files', label: 'Files', count: task.attachmentsCount || 2 },
+              { key: 'files', label: 'Files', count: task.attachmentsCount },
             ]}
             activeKey={activeTab}
             onChange={(k) => setActiveTab(k as any)}
@@ -194,11 +252,11 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
           <WorkflowSummaryPanel
             snapshot={resolveTaskWorkflowSnapshot(task)}
             onToggleChecklistItem={(checklistItemId, completed) => {
-              if (task.workflowSnapshot?.allowedActions?.includes('check')) {
-                actionMutation.mutate({
-                  req: { code: 'check', checklistItemId, completed },
-                  rowVersion: task.rowVersion,
-                });
+              if (
+                task.allowedActions.includes('check') ||
+                task.workflowSnapshot?.allowedActions?.includes('check')
+              ) {
+                executeActionPayload({ code: 'check', checklistItemId, completed });
               }
             }}
           />
@@ -220,23 +278,17 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
             </AppText>
           </View>
 
-          <View style={[styles.descSection, { borderColor: theme.border, backgroundColor: theme.surfaceSubtle }]}>
-            <AppText variant="captionMedium" weight="700" style={styles.sectionTitle}>
-              Extended Actions (Backend Contract Pending)
-            </AppText>
-            <AppText variant="caption" tone="muted">
-              Send reminder, extend deadline, and stop recurrence require backend contract approval and are disabled in this build.
-            </AppText>
-          </View>
-
           <View style={[styles.filesSection, { borderColor: theme.border, backgroundColor: theme.surface }]}>
             <AppText variant="h3" weight="700" style={styles.sectionTitle}>
-              Attachments ({mockFiles.length})
+              Attachments ({taskAttachments.length})
             </AppText>
-            <AttachmentList
-              attachments={mockFiles}
-              onDownload={() => undefined}
-            />
+            {taskAttachments.length > 0 ? (
+              <AttachmentList attachments={taskAttachments} onDownload={() => undefined} />
+            ) : (
+              <AppText variant="caption" tone="muted">
+                No attachments uploaded yet.
+              </AppText>
+            )}
           </View>
         </View>
       )}
@@ -250,32 +302,216 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
       {activeTab === 'files' && (
         <View style={[styles.filesSection, { borderColor: theme.border, backgroundColor: theme.surface }]}>
           <AppText variant="h3" weight="700" style={styles.sectionTitle}>
-            Attached Files & Documents
+            Attached Files & Documents ({taskAttachments.length})
           </AppText>
-          <AttachmentList
-            attachments={mockFiles}
-            onDownload={() => undefined}
-          />
+          {taskAttachments.length > 0 ? (
+            <AttachmentList attachments={taskAttachments} onDownload={() => undefined} />
+          ) : (
+            <EmptyState
+              title="No files attached"
+              description="Use 'Add evidence' from the action bar when permitted to attach files."
+            />
+          )}
         </View>
       )}
 
       <ConfirmationDialog
         visible={Boolean(pendingConfirmAction)}
         title={`Confirm "${pendingConfirmAction || ''}"`}
-        message={`Are you sure you want to execute "${pendingConfirmAction || ''}" on task #${task.id}?`}
+        message={
+          pendingConfirmAction === 'approveHold' || pendingConfirmAction === 'denyHold'
+            ? `Resolve pending hold request (${task.workflowSnapshot?.pendingRequests.holdRequest?.reason || 'No reason provided'})?`
+            : pendingConfirmAction === 'approveExtension' || pendingConfirmAction === 'denyExtension'
+              ? `Resolve extension to ${task.workflowSnapshot?.pendingRequests.extensionRequest?.requestedDueAtUtc?.split('T')[0] || ''} (${task.workflowSnapshot?.pendingRequests.extensionRequest?.reason || 'No reason'})?`
+              : `Are you sure you want to execute "${pendingConfirmAction || ''}" on task #${task.id}?`
+        }
         confirmLabel="Confirm"
         isDestructive={
           pendingConfirmAction === 'block' ||
           pendingConfirmAction === 'rejectReview' ||
-          pendingConfirmAction === 'failQA'
+          pendingConfirmAction === 'failQA' ||
+          pendingConfirmAction === 'denyHold' ||
+          pendingConfirmAction === 'denyExtension'
         }
         onConfirm={() => {
-          if (pendingConfirmAction) {
+          if (!pendingConfirmAction) return;
+          if (pendingConfirmAction === 'approveHold' || pendingConfirmAction === 'denyHold') {
+            const requestId = task.workflowSnapshot?.pendingRequests.holdRequest?.requestId;
+            executeActionPayload({ code: pendingConfirmAction, requestId });
+          } else if (
+            pendingConfirmAction === 'approveExtension' ||
+            pendingConfirmAction === 'denyExtension'
+          ) {
+            const requestId = task.workflowSnapshot?.pendingRequests.extensionRequest?.requestId;
+            executeActionPayload({ code: pendingConfirmAction, requestId });
+          } else {
             executeConfirmedAction(pendingConfirmAction);
           }
         }}
         onCancel={() => setPendingConfirmAction(null)}
       />
+
+      <BottomSheet
+        visible={Boolean(reasonSheetAction)}
+        title={reasonSheetAction === 'remind' ? 'Send Task Reminder' : `Reason for "${reasonSheetAction || ''}"`}
+        onClose={() => setReasonSheetAction(null)}
+      >
+        <View style={styles.sheetForm}>
+          <TextInput
+            value={reasonInput}
+            onChangeText={setReasonInput}
+            placeholder={
+              reasonSheetAction === 'remind'
+                ? 'Optional reminder message...'
+                : 'Enter reason (required)...'
+            }
+            placeholderTextColor={theme.textMuted}
+            multiline
+            style={[
+              styles.textInput,
+              { borderColor: theme.border, color: theme.text, backgroundColor: theme.surfaceSubtle },
+            ]}
+          />
+          <AppButton
+            label="Submit"
+            variant="primary"
+            disabled={
+              actionMutation.isPending ||
+              (reasonSheetAction !== 'remind' && !reasonInput.trim())
+            }
+            onPress={() => {
+              if (!reasonSheetAction) return;
+              executeActionPayload({
+                code: reasonSheetAction,
+                reason: reasonInput.trim() || undefined,
+              });
+            }}
+          />
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={Boolean(extensionSheetAction)}
+        title={extensionSheetAction === 'extend' ? 'Extend Due Date' : 'Request Deadline Extension'}
+        onClose={() => setExtensionSheetAction(null)}
+      >
+        <View style={styles.sheetForm}>
+          <AppText variant="captionMedium" weight="600">
+            New Due Date (YYYY-MM-DD)
+          </AppText>
+          <TextInput
+            value={extensionDateInput}
+            onChangeText={setExtensionDateInput}
+            placeholder="2026-12-10"
+            placeholderTextColor={theme.textMuted}
+            style={[
+              styles.textInput,
+              { borderColor: theme.border, color: theme.text, backgroundColor: theme.surfaceSubtle },
+            ]}
+          />
+          <AppText variant="captionMedium" weight="600">
+            Reason
+          </AppText>
+          <TextInput
+            value={extensionReasonInput}
+            onChangeText={setExtensionReasonInput}
+            placeholder="Reason for extension..."
+            placeholderTextColor={theme.textMuted}
+            multiline
+            style={[
+              styles.textInput,
+              { borderColor: theme.border, color: theme.text, backgroundColor: theme.surfaceSubtle },
+            ]}
+          />
+          <AppButton
+            label="Submit Extension"
+            variant="primary"
+            disabled={
+              actionMutation.isPending ||
+              !extensionDateInput.trim() ||
+              !extensionReasonInput.trim()
+            }
+            onPress={() => {
+              if (!extensionSheetAction) return;
+              const iso = extensionDateInput.includes('T')
+                ? extensionDateInput.trim()
+                : `${extensionDateInput.trim()}T18:00:00Z`;
+              executeActionPayload({
+                code: extensionSheetAction,
+                requestedDueAtUtc: iso,
+                reason: extensionReasonInput.trim(),
+              });
+            }}
+          />
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={showReassignSheet}
+        title="Reassign Task"
+        onClose={() => setShowReassignSheet(false)}
+      >
+        <ScrollView style={styles.reassignList}>
+          {employees.slice(0, 20).map((emp) => (
+            <Pressable
+              key={emp.id}
+              onPress={() =>
+                executeActionPayload({
+                  code: 'reassign',
+                  recipient: {
+                    employeeId: emp.id,
+                    divisionId: emp.divisionId,
+                    teamId: emp.teamId,
+                  },
+                })
+              }
+              style={[styles.reassignRow, { borderColor: theme.border }]}
+            >
+              <AppText variant="body" weight="600">
+                {emp.name}
+              </AppText>
+              <AppText variant="caption" tone="muted">
+                {emp.designation} · {emp.divisionName}
+              </AppText>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={showAttachSheet}
+        title="Add Evidence Attachment"
+        onClose={() => setShowAttachSheet(false)}
+      >
+        <View style={styles.sheetForm}>
+          <TextInput
+            value={attachNameInput}
+            onChangeText={setAttachNameInput}
+            placeholder="Document or photo filename (e.g. site_report.pdf)"
+            placeholderTextColor={theme.textMuted}
+            style={[
+              styles.textInput,
+              { borderColor: theme.border, color: theme.text, backgroundColor: theme.surfaceSubtle },
+            ]}
+          />
+          <AppButton
+            label="Attach File"
+            variant="primary"
+            disabled={actionMutation.isPending || !attachNameInput.trim()}
+            onPress={() =>
+              executeActionPayload({
+                code: 'attach',
+                attachment: {
+                  id: `att_${Date.now()}`,
+                  name: attachNameInput.trim(),
+                  mimeType: 'application/octet-stream',
+                  sizeBytes: 1024,
+                },
+              })
+            }
+          />
+        </View>
+      </BottomSheet>
 
       <BottomSheet
         visible={showProgressSheet}
@@ -341,5 +577,23 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 10,
     paddingVertical: 8,
+  },
+  sheetForm: {
+    gap: 10,
+    paddingVertical: 8,
+  },
+  textInput: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  reassignList: {
+    maxHeight: 280,
+  },
+  reassignRow: {
+    paddingVertical: 10,
+    borderBottomWidth: 1,
   },
 });

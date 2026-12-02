@@ -254,6 +254,9 @@ export interface WorkflowActionEvaluationInput {
     reason?: string;
     progress?: number;
     requestedDueAtUtc?: string;
+    existingDueAtUtc?: string;
+    requestId?: string;
+    attachmentId?: string;
     recipientId?: string;
     checklistItemId?: string;
     completed?: boolean;
@@ -535,8 +538,60 @@ export function evaluateWorkflowAction(
     ) {
       return { allowed: false, statusCode: 400, reason: `'${actionCode}' requires a valid requestedDueAtUtc.` };
     }
-    if (actionCode === 'check' && (!payload?.checklistItemId || !payload.checklistItemId.trim())) {
-      return { allowed: false, statusCode: 400, reason: `'check' requires a valid checklistItemId.` };
+    if (
+      (actionCode === 'requestExtension' || actionCode === 'extend') &&
+      payload?.requestedDueAtUtc &&
+      payload?.existingDueAtUtc &&
+      !Number.isNaN(Date.parse(payload.existingDueAtUtc)) &&
+      Date.parse(payload.requestedDueAtUtc) <= Date.parse(payload.existingDueAtUtc)
+    ) {
+      return {
+        allowed: false,
+        statusCode: 400,
+        reason: `Requested due date must be strictly later than the existing due date.`,
+      };
+    }
+    if (actionCode === 'approveHold' || actionCode === 'denyHold') {
+      const pendingHoldId = snapshot.pendingRequests.holdRequest?.requestId;
+      if (!payload?.requestId || !payload.requestId.trim()) {
+        return { allowed: false, statusCode: 400, reason: `'${actionCode}' requires requestId.` };
+      }
+      if (pendingHoldId && payload.requestId !== pendingHoldId) {
+        return {
+          allowed: false,
+          statusCode: 409,
+          reason: `Hold requestId '${payload.requestId}' does not match pending request '${pendingHoldId}'.`,
+        };
+      }
+    }
+    if (actionCode === 'approveExtension' || actionCode === 'denyExtension') {
+      const pendingExtId = snapshot.pendingRequests.extensionRequest?.requestId;
+      if (!payload?.requestId || !payload.requestId.trim()) {
+        return { allowed: false, statusCode: 400, reason: `'${actionCode}' requires requestId.` };
+      }
+      if (pendingExtId && payload.requestId !== pendingExtId) {
+        return {
+          allowed: false,
+          statusCode: 409,
+          reason: `Extension requestId '${payload.requestId}' does not match pending request '${pendingExtId}'.`,
+        };
+      }
+    }
+    if (actionCode === 'attach' && (!payload?.attachmentId || !payload.attachmentId.trim())) {
+      return { allowed: false, statusCode: 400, reason: `'attach' requires a valid attachmentId.` };
+    }
+    if (actionCode === 'check') {
+      if (!payload?.checklistItemId || !payload.checklistItemId.trim()) {
+        return { allowed: false, statusCode: 400, reason: `'check' requires a valid checklistItemId.` };
+      }
+      const items = snapshot.checklistItems ?? [];
+      if (!items.some((item) => item.id === payload.checklistItemId)) {
+        return {
+          allowed: false,
+          statusCode: 400,
+          reason: `Checklist item '${payload.checklistItemId}' does not exist on this task.`,
+        };
+      }
     }
     if (def.requiresIfMatch) {
       if (!ifMatch) {
@@ -725,6 +780,32 @@ export function simulateDevWorkflowTransition(
         resolvedAtUtc: nowIso,
       },
     };
+  }
+
+  // Reconcile any still-pending requests when entering a terminal lifecycle state
+  if (next.lifecycleStatus === 'Closed' || next.lifecycleStatus === 'Cancelled') {
+    if (next.pendingRequests.holdRequest?.status === 'Pending') {
+      next.pendingRequests = {
+        ...next.pendingRequests,
+        holdRequest: {
+          ...next.pendingRequests.holdRequest,
+          status: 'Rejected',
+          resolvedBy: input.actor.actorEmployeeId,
+          resolvedAtUtc: nowIso,
+        },
+      };
+    }
+    if (next.pendingRequests.extensionRequest?.status === 'Pending') {
+      next.pendingRequests = {
+        ...next.pendingRequests,
+        extensionRequest: {
+          ...next.pendingRequests.extensionRequest,
+          status: 'Rejected',
+          resolvedBy: input.actor.actorEmployeeId,
+          resolvedAtUtc: nowIso,
+        },
+      };
+    }
   }
 
   next.allowedActions = discoverAllowedWorkflowActions(next, input.actor, input.policies);

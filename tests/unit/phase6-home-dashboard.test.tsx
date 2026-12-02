@@ -38,6 +38,7 @@ import { appConfig } from '@/core/config';
 import { DashboardResponse } from '@/contracts/models';
 import * as themeCtx from '@/design-system/themes/ThemeContext';
 import * as dashboardHooks from '@/features/dashboard/hooks/useDashboard';
+import * as taskHooks from '@/features/tasks/hooks/useTasks';
 import * as voiceHook from '@/engines/voice/useVoiceRecording';
 import * as syncStore from '@/engines/sync/sync.service';
 
@@ -288,6 +289,21 @@ describe('Phase 6 Checkpoint C & D — Shared Design System & Executive Home Das
       refetch: jest.fn(),
     } as unknown as ReturnType<typeof dashboardHooks.useDashboardHomeQuery>);
 
+    jest.spyOn(taskHooks, 'useReviewQueueSummaryQuery').mockReturnValue({
+      data: {
+        totalPending: 2,
+        reviewStageCount: 1,
+        qaStageCount: 1,
+        approvalStageCount: 0,
+        verificationStageCount: 0,
+        pendingHoldRequestsCount: 0,
+        pendingExtensionRequestsCount: 0,
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+    } as unknown as ReturnType<typeof taskHooks.useReviewQueueSummaryQuery>);
+
     jest.spyOn(dashboardHooks, 'useDashboardInsightsQuery').mockReturnValue({
       data: {
         isSimulated: true,
@@ -371,9 +387,27 @@ describe('Phase 6 Checkpoint C & D — Shared Design System & Executive Home Das
       refetch: jest.fn(),
     } as unknown as ReturnType<typeof dashboardHooks.useDashboardHomeQuery>);
 
+    jest.spyOn(taskHooks, 'useReviewQueueSummaryQuery').mockReturnValue({
+      data: {
+        totalPending: 2,
+        reviewStageCount: 1,
+        qaStageCount: 1,
+        approvalStageCount: 0,
+        verificationStageCount: 0,
+        pendingHoldRequestsCount: 0,
+        pendingExtensionRequestsCount: 0,
+      },
+      isLoading: false,
+      isError: false,
+      error: null,
+    } as unknown as ReturnType<typeof taskHooks.useReviewQueueSummaryQuery>);
+
     jest.spyOn(dashboardHooks, 'useDashboardInsightsQuery').mockReturnValue({
       data: undefined,
     } as unknown as ReturnType<typeof dashboardHooks.useDashboardInsightsQuery>);
+    jest.spyOn(taskHooks, 'useReviewQueueSummaryQuery').mockReturnValue({
+      data: undefined,
+    } as unknown as ReturnType<typeof taskHooks.useReviewQueueSummaryQuery>);
 
     const tree = expandElement(
       React.createElement(HomeScreen, {
@@ -464,6 +498,9 @@ describe('Phase 6 Checkpoint C & D — Shared Design System & Executive Home Das
     jest.spyOn(dashboardHooks, 'useDashboardInsightsQuery').mockReturnValue({
       data: undefined,
     } as unknown as ReturnType<typeof dashboardHooks.useDashboardInsightsQuery>);
+    jest.spyOn(taskHooks, 'useReviewQueueSummaryQuery').mockReturnValue({
+      data: undefined,
+    } as unknown as ReturnType<typeof taskHooks.useReviewQueueSummaryQuery>);
 
     const errTree = expandElement(
       React.createElement(HomeScreen, {

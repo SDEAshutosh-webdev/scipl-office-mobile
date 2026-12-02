@@ -6,6 +6,7 @@ import {
   discoverAllowedWorkflowActions,
   evaluateWorkflowAction,
   getLatestWorkflowTemplate,
+  getNextStageInTemplate,
   simulateDevWorkflowTransition,
   TaskWorkflowSnapshot,
   WorkflowActorContext,
@@ -47,11 +48,13 @@ import {
   TaskBulkCreateRequest,
   RecurringTaskCreateRequest,
   TaskActionRequest,
+  TaskAttachment,
   TaskComment,
   TimelineEvent,
   DailySummary,
   TaskKpis,
   TaskSummaryResponse,
+  ReviewQueueSummaryResponse,
   AttendanceKpis,
   AttendanceRecord,
   NotificationItem,
@@ -482,11 +485,21 @@ class MockTransportService {
   }
 
   private mapWorkflowStageToLegacyStatus(snapshot: TaskWorkflowSnapshot): TaskItem['status'] {
-    if (snapshot.lifecycleStatus === 'OnHold' || snapshot.lifecycleStatus === 'Blocked') {
-      return 'Hold';
+    if (snapshot.lifecycleStatus === 'Cancelled' || snapshot.currentStageCode === 'cancelled') {
+      return 'Cancelled';
     }
     if (snapshot.lifecycleStatus === 'Closed' || snapshot.currentStageCode === 'closed') {
       return 'Closed';
+    }
+    if (snapshot.lifecycleStatus === 'OnHold' || snapshot.lifecycleStatus === 'Blocked') {
+      return 'Hold';
+    }
+    if (
+      snapshot.currentStageCode === 'working' &&
+      snapshot.priorStageCode &&
+      ['review', 'qa', 'qc', 'approval', 'verification', 'closed'].includes(snapshot.priorStageCode)
+    ) {
+      return 'Reopened';
     }
     switch (snapshot.currentStageCode) {
       case 'assigned':
@@ -505,6 +518,83 @@ class MockTransportService {
       default:
         return 'InProgress';
     }
+  }
+
+  private resolveCanonicalActionCode(
+    code: TaskActionCode,
+    snapshot: TaskWorkflowSnapshot
+  ): CanonicalActionCode {
+    if (code in CANONICAL_ACTION_REGISTRY) {
+      return code as CanonicalActionCode;
+    }
+    const stage = snapshot.currentStageCode;
+    if (code === 'approveReview') {
+      if (stage !== 'review') {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: `Alias 'approveReview' is only valid at the 'review' stage (current: '${stage ?? 'none'}').`,
+        });
+      }
+      return 'pass';
+    }
+    if (code === 'rejectReview') {
+      if (stage !== 'review') {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: `Alias 'rejectReview' is only valid at the 'review' stage (current: '${stage ?? 'none'}').`,
+        });
+      }
+      return 'reject';
+    }
+    if (code === 'passQA') {
+      if (stage !== 'qa') {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: `Alias 'passQA' is only valid at the 'qa' stage (current: '${stage ?? 'none'}').`,
+        });
+      }
+      return 'pass';
+    }
+    if (code === 'failQA') {
+      if (stage !== 'qa') {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: `Alias 'failQA' is only valid at the 'qa' stage (current: '${stage ?? 'none'}').`,
+        });
+      }
+      return 'reject';
+    }
+    if (code === 'requestChanges') {
+      if (!stage || !['review', 'qa', 'qc', 'approval', 'verification'].includes(stage)) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: `Alias 'requestChanges' is only valid at a review/QA/approval gate stage.`,
+        });
+      }
+      return 'reject';
+    }
+    if (code === 'close') {
+      const template = getLatestWorkflowTemplate(snapshot.workflowTemplateCode);
+      const nextStage = stage ? getNextStageInTemplate(template, stage) : null;
+      if (nextStage !== 'closed') {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: `Alias 'close' is only valid when the next stage in the workflow is 'closed'.`,
+        });
+      }
+      return 'pass';
+    }
+    throw new AppError({
+      title: 'Validation Error',
+      status: 400,
+      detail: `Unsupported task action code '${String(code)}' for canonical workflow.`,
+    });
   }
 
   private authorizeTaskActionActor(
@@ -545,6 +635,14 @@ class MockTransportService {
 
   public deriveAllowedActions(task: TaskItem, authContext?: MockAuthContext | null): TaskActionCode[] {
     if (!authContext || !authContext.organisationId) return [];
+    if (task.workflowSnapshot && !task.workflowSnapshot.isProvisionalLegacySnapshot) {
+      const wfActor = this.buildWorkflowActorContext(task, authContext);
+      return discoverAllowedWorkflowActions(
+        task.workflowSnapshot,
+        wfActor,
+        DEV_SIMULATION_POLICY_BOUNDARIES
+      );
+    }
     const allCodes: TaskActionCode[] = [
       'start',
       'progress',
@@ -732,7 +830,8 @@ class MockTransportService {
     const authorized = this.listTasks(params, ctx);
     const total = authorized.length;
     const closed = authorized.filter((t) => t.status === 'Closed').length;
-    const open = total - closed;
+    const cancelled = authorized.filter((t) => t.status === 'Cancelled').length;
+    const open = total - closed - cancelled;
     const hold = authorized.filter((t) => t.status === 'Hold').length;
     const reopened = authorized.filter((t) => t.status === 'Reopened').length;
 
@@ -742,7 +841,7 @@ class MockTransportService {
     let dueToday = 0;
     let overdue = 0;
     for (const t of authorized) {
-      if (t.status === 'Closed') continue;
+      if (t.status === 'Closed' || t.status === 'Cancelled') continue;
       const dueMs = new Date(t.dueAtUtc).getTime();
       if (!Number.isNaN(dueMs)) {
         if (dueMs < nowMs) {
@@ -763,6 +862,145 @@ class MockTransportService {
       overdue,
       completionPercentage: total > 0 ? Math.round((closed / total) * 100) : 0,
       asOfUtc: new Date().toISOString(),
+    };
+  }
+
+  public listReviewQueue(
+    params?: {
+      divisionId?: string;
+      divisionName?: string;
+      teamId?: string;
+      projectId?: string;
+      employeeId?: string;
+      stage?: string;
+      query?: string;
+    },
+    authContext?: MockAuthContext | null
+  ): TaskItem[] {
+    const ctx = this.requireAuthContext(authContext);
+    const actorId = ctx.employeeId || ctx.userId || '';
+    const gateStages = new Set(['review', 'qa', 'qc', 'approval', 'verification']);
+
+    let candidates = this.tasks.filter((t) => {
+      if (!this.canViewTask(t, ctx)) return false;
+      if (t.status === 'Closed' || t.status === 'Cancelled') return false;
+
+      const snap = t.workflowSnapshot;
+      const stage = snap?.currentStageCode ?? null;
+      const isGateStage =
+        (stage !== null && gateStages.has(stage)) ||
+        (!snap && (t.status === 'InReview' || t.status === 'QA' || t.status === 'QAPassed'));
+      const hasPendingHold = snap?.pendingRequests.holdRequest?.status === 'Pending';
+      const hasPendingExtension = snap?.pendingRequests.extensionRequest?.status === 'Pending';
+
+      if (!isGateStage && !hasPendingHold && !hasPendingExtension) return false;
+
+      const allowed = this.deriveAllowedActions(t, ctx);
+      const canActOnGate =
+        isGateStage &&
+        (allowed.includes('pass') ||
+          allowed.includes('reject') ||
+          allowed.includes('approveReview') ||
+          allowed.includes('passQA') ||
+          (stage !== null && snap?.designatedReviewers?.[stage] === actorId));
+      const canActOnHold =
+        hasPendingHold && (allowed.includes('approveHold') || allowed.includes('denyHold'));
+      const canActOnExtension =
+        hasPendingExtension &&
+        (allowed.includes('approveExtension') || allowed.includes('denyExtension'));
+
+      return canActOnGate || canActOnHold || canActOnExtension;
+    });
+
+    if (params?.divisionId) {
+      const divName = this.divisions.find((d) => d.id === params.divisionId)?.name;
+      if (divName) {
+        candidates = candidates.filter((t) => t.divisionName === divName);
+      }
+    }
+    if (params?.divisionName) {
+      candidates = candidates.filter((t) => t.divisionName === params.divisionName);
+    }
+    if (params?.teamId) {
+      const teamName = this.teams.find((tm) => tm.id === params.teamId)?.name;
+      if (teamName) {
+        candidates = candidates.filter((t) => t.teamName === teamName);
+      }
+    }
+    if (params?.projectId) {
+      const projName = this.projects.find((p) => p.id === params.projectId)?.name;
+      if (projName) {
+        candidates = candidates.filter((t) => t.projectName === projName);
+      }
+    }
+    if (params?.employeeId) {
+      candidates = candidates.filter(
+        (t) => t.assignedTo.id === params.employeeId || t.assignedBy.id === params.employeeId
+      );
+    }
+    if (params?.stage) {
+      candidates = candidates.filter(
+        (t) => t.workflowSnapshot?.currentStageCode === params.stage
+      );
+    }
+    if (params?.query) {
+      const q = params.query.toLowerCase();
+      candidates = candidates.filter(
+        (t) =>
+          t.title.toLowerCase().includes(q) ||
+          t.assignedTo.name.toLowerCase().includes(q) ||
+          (t.divisionName && t.divisionName.toLowerCase().includes(q))
+      );
+    }
+
+    return candidates.map((t) => ({
+      ...t,
+      allowedActions: this.deriveAllowedActions(t, ctx),
+    }));
+  }
+
+  public getReviewQueueSummary(
+    params?: {
+      divisionId?: string;
+      divisionName?: string;
+      teamId?: string;
+      projectId?: string;
+      employeeId?: string;
+      query?: string;
+    },
+    authContext?: MockAuthContext | null
+  ): ReviewQueueSummaryResponse {
+    const queue = this.listReviewQueue(params, authContext);
+    let reviewStageCount = 0;
+    let qaStageCount = 0;
+    let approvalStageCount = 0;
+    let verificationStageCount = 0;
+    let pendingHoldRequestsCount = 0;
+    let pendingExtensionRequestsCount = 0;
+
+    for (const t of queue) {
+      const stage = t.workflowSnapshot?.currentStageCode;
+      if (stage === 'review' || (!stage && t.status === 'InReview')) reviewStageCount++;
+      else if (stage === 'qa' || stage === 'qc' || (!stage && t.status === 'QA')) qaStageCount++;
+      else if (stage === 'approval' || (!stage && t.status === 'QAPassed')) approvalStageCount++;
+      else if (stage === 'verification') verificationStageCount++;
+
+      if (t.workflowSnapshot?.pendingRequests.holdRequest?.status === 'Pending') {
+        pendingHoldRequestsCount++;
+      }
+      if (t.workflowSnapshot?.pendingRequests.extensionRequest?.status === 'Pending') {
+        pendingExtensionRequestsCount++;
+      }
+    }
+
+    return {
+      totalPending: queue.length,
+      reviewStageCount,
+      qaStageCount,
+      approvalStageCount,
+      verificationStageCount,
+      pendingHoldRequestsCount,
+      pendingExtensionRequestsCount,
     };
   }
 
@@ -1056,7 +1294,8 @@ class MockTransportService {
       checklistItemId: req.checklistItemId ?? null,
       completed: req.completed ?? null,
       requestedDueAtUtc: req.requestedDueAtUtc ?? null,
-      attachmentId: req.attachmentId ?? null,
+      requestId: req.requestId ?? null,
+      attachmentId: req.attachment?.id ?? req.attachmentId ?? null,
     });
     const scopedIdemKey = options?.idempotencyKey
       ? `${ctx.organisationId}:${ctx.userId || ctx.employeeId}:${taskId}:${req.code}:${options.idempotencyKey}`
@@ -1078,44 +1317,49 @@ class MockTransportService {
     }
 
     const actor = this.getActorIdentity(ctx);
-    const CANONICAL_ONLY_CODES = new Set<TaskActionCode>([
-      'accept', 'pass', 'reject', 'check', 'attach', 'requestHold', 'approveHold', 'denyHold',
-      'hold', 'unblock', 'requestExtension', 'approveExtension', 'denyExtension', 'extend',
-      'cancel', 'remind', 'stopRepeat',
-    ]);
-    const useCanonicalWorkflow =
-      Boolean(rawTask.workflowSnapshot) &&
-      (!rawTask.workflowSnapshot?.isProvisionalLegacySnapshot || CANONICAL_ONLY_CODES.has(req.code)) &&
-      req.code in CANONICAL_ACTION_REGISTRY &&
-      !(req.code === 'start' && rawTask.status === 'Assigned' && rawTask.workflowSnapshot?.isProvisionalLegacySnapshot);
+    const isAuthoritativeCanonical =
+      Boolean(rawTask.workflowSnapshot) && !rawTask.workflowSnapshot?.isProvisionalLegacySnapshot;
 
-    if (useCanonicalWorkflow && rawTask.workflowSnapshot) {
+    if (isAuthoritativeCanonical && rawTask.workflowSnapshot) {
+      const canonicalCode = this.resolveCanonicalActionCode(req.code, rawTask.workflowSnapshot);
       const wfActor = this.buildWorkflowActorContext(rawTask, ctx);
+      const resolvedAttachmentId = (req.attachment?.id ?? req.attachmentId)?.trim();
+      const wfPayload = {
+        reason: req.reason,
+        progress: req.progress,
+        requestedDueAtUtc: req.requestedDueAtUtc,
+        existingDueAtUtc: rawTask.dueAtUtc,
+        requestId: req.requestId,
+        attachmentId: resolvedAttachmentId,
+        recipientId: req.recipient?.employeeId,
+        checklistItemId: req.checklistItemId,
+        completed: req.completed,
+      };
       const evalRes = evaluateWorkflowAction({
         snapshot: rawTask.workflowSnapshot,
-        actionCode: req.code as CanonicalActionCode,
+        actionCode: canonicalCode,
         actor: wfActor,
         mode: 'execution',
-        payload: {
-          reason: req.reason,
-          progress: req.progress,
-          requestedDueAtUtc: req.requestedDueAtUtc,
-          recipientId: req.recipient?.employeeId,
-          checklistItemId: req.checklistItemId,
-          completed: req.completed,
-        },
-        ifMatch: options?.ifMatch ?? rawTask.rowVersion,
+        payload: wfPayload,
+        ifMatch: options?.ifMatch,
         policies: DEV_SIMULATION_POLICY_BOUNDARIES,
       });
       if (!evalRes.allowed) {
         throw new AppError({
-          title: evalRes.statusCode === 409 ? 'Concurrency Conflict' : 'Forbidden',
+          title:
+            evalRes.statusCode === 409
+              ? 'Concurrency Conflict'
+              : evalRes.statusCode === 428
+                ? 'Precondition Required'
+                : evalRes.statusCode === 400
+                  ? 'Validation Error'
+                  : 'Forbidden',
           status: evalRes.statusCode,
           detail: evalRes.reason || `Workflow action '${req.code}' rejected.`,
         });
       }
 
-      if (req.code === 'reassign' && req.recipient?.employeeId) {
+      if (canonicalCode === 'reassign' && req.recipient?.employeeId) {
         const newEmp = this.validateRecipientForAssignment(req.recipient, ctx, [
           'tasks.reassign',
           'tasks.assign',
@@ -1127,14 +1371,41 @@ class MockTransportService {
         };
         rawTask.divisionName = newEmp.divisionName;
         rawTask.teamName = newEmp.teamName;
-      } else if (req.code === 'attach') {
-        rawTask.attachmentsCount += 1;
-      } else if (req.code === 'stopRepeat') {
+        rawTask.projectName = req.recipient.projectId
+          ? this.projects.find((p) => p.id === req.recipient?.projectId)?.name ?? rawTask.projectName
+          : rawTask.projectName;
+      } else if (canonicalCode === 'attach' && resolvedAttachmentId) {
+        const attachmentRecord: TaskAttachment = {
+          id: resolvedAttachmentId,
+          taskId,
+          name: req.attachment?.name?.trim() || resolvedAttachmentId,
+          sizeBytes: req.attachment?.sizeBytes ?? 0,
+          mimeType: req.attachment?.mimeType || 'application/octet-stream',
+          scanStatus: 'PendingScan',
+          uploadedAtUtc: new Date().toISOString(),
+        };
+        rawTask.attachments = [...(rawTask.attachments ?? []), attachmentRecord];
+        rawTask.attachmentsCount = rawTask.attachments.length;
+      } else if (canonicalCode === 'remind') {
+        this.notifications.unshift({
+          id: `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          organisationId: rawTask.organisationId ?? ctx.organisationId ?? undefined,
+          recipientEmployeeId: rawTask.assignedTo.id,
+          type: 'TaskDueSoon',
+          title: `Reminder: ${rawTask.title}`,
+          body: req.reason?.trim() || `${actor.name} sent a reminder on this task.`,
+          entityType: 'Task',
+          entityId: taskId,
+          createdAtUtc: new Date().toISOString(),
+          isRead: false,
+          actionable: true,
+        });
+      } else if (canonicalCode === 'stopRepeat') {
         rawTask.recurrenceLabel = 'Stopped';
-      } else if (req.code === 'extend' && req.requestedDueAtUtc) {
+      } else if (canonicalCode === 'extend' && req.requestedDueAtUtc) {
         rawTask.dueAtUtc = req.requestedDueAtUtc;
       } else if (
-        req.code === 'approveExtension' &&
+        canonicalCode === 'approveExtension' &&
         rawTask.workflowSnapshot.pendingRequests.extensionRequest?.requestedDueAtUtc
       ) {
         rawTask.dueAtUtc =
@@ -1143,18 +1414,11 @@ class MockTransportService {
 
       const nextSnapshot = simulateDevWorkflowTransition({
         snapshot: rawTask.workflowSnapshot,
-        actionCode: req.code as CanonicalActionCode,
+        actionCode: canonicalCode,
         actor: wfActor,
         mode: 'execution',
-        payload: {
-          reason: req.reason,
-          progress: req.progress,
-          requestedDueAtUtc: req.requestedDueAtUtc,
-          recipientId: req.recipient?.employeeId,
-          checklistItemId: req.checklistItemId,
-          completed: req.completed,
-        },
-        ifMatch: options?.ifMatch ?? rawTask.rowVersion,
+        payload: wfPayload,
+        ifMatch: options?.ifMatch,
         policies: DEV_SIMULATION_POLICY_BOUNDARIES,
       });
 
@@ -1162,7 +1426,6 @@ class MockTransportService {
       rawTask.status = this.mapWorkflowStageToLegacyStatus(nextSnapshot);
       rawTask.progressPercentage = nextSnapshot.executionProgress;
       rawTask.rowVersion = nextSnapshot.rowVersion;
-      rawTask.allowedActions = this.deriveAllowedActions(rawTask, ctx);
     } else {
       if (!this.isValidTransition(rawTask.status, req.code)) {
         throw new AppError({
@@ -1275,7 +1538,21 @@ class MockTransportService {
       });
     }
 
-    return { ...rawTask };
+    return {
+      ...rawTask,
+      allowedActions: this.deriveAllowedActions(rawTask, ctx),
+    };
+  }
+
+  public getTaskAttachments(
+    taskId: string,
+    authContext?: MockAuthContext | null
+  ): TaskAttachment[] {
+    const task = this.getTask(taskId, authContext);
+    if (!task) {
+      throw new AppError({ title: 'Not Found', status: 404, detail: `Task ${taskId} not found` });
+    }
+    return task.attachments ?? [];
   }
 
   public getTimeline(taskId: string, authContext?: MockAuthContext | null): TimelineEvent[] {

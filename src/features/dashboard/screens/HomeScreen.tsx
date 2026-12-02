@@ -19,6 +19,7 @@ import { DivisionCard } from '../components/DivisionCard';
 import { OperationalOverviewSection } from '../components/OperationalOverviewSection';
 import { AIInsightsCard } from '../components/AIInsightsCard';
 import { TaskCard } from '@/features/tasks/components/TaskCard';
+import { useReviewQueueSummaryQuery } from '@/features/tasks/hooks/useTasks';
 import { useDashboardHomeQuery, useDashboardInsightsQuery } from '../hooks/useDashboard';
 import { useDashboardFilterStore } from '../stores/dashboardFilter.store';
 import { useSessionStore } from '@/engines/session/session.service';
@@ -29,7 +30,7 @@ import { usePreferencesStore } from '@/engines/preferences/preferences.service';
 import { useVoiceRecording } from '@/engines/voice/useVoiceRecording';
 
 export interface HomeTasksNavParams {
-  tab?: 'all' | 'assignedByMe' | 'assignedToMe';
+  tab?: 'all' | 'assignedByMe' | 'assignedToMe' | 'reviewQueue';
   statusFilter?: TaskStatus | 'open' | 'all';
   divisionId?: string | null;
   period?: string;
@@ -106,6 +107,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     period as PeriodPreset,
     divisionId,
     Boolean(homeData) && canViewInsights
+  );
+
+  const { data: reviewQueueSummary } = useReviewQueueSummaryQuery(
+    { divisionId: divisionId || undefined },
+    canReviewWorkload
   );
 
   const todayFormatted = useMemo(() => {
@@ -410,12 +416,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       />
       <KpiStrip items={taskKpiItems} variant="grid" />
 
-      {canReviewWorkload && priorityTasks.length > 0 ? (
+      {canReviewWorkload && (reviewQueueSummary?.totalPending ?? 0) > 0 ? (
         <Pressable
           testID="home-review-workload-banner"
           accessibilityRole="button"
           onPress={() =>
-            onNavigateTasks({ tab: 'all', statusFilter: 'InReview', divisionId: activeDivisionId, period })
+            onNavigateTasks({ tab: 'reviewQueue', divisionId: activeDivisionId, period })
           }
           style={[
             styles.attendanceCard,
@@ -434,7 +440,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             Review & Approval Workload
           </AppText>
           <AppText variant="captionMedium" weight="700" color={theme.accent}>
-            {priorityTasks.filter((t) => t.status === 'InReview' || t.status === 'QA').length} awaiting action →
+            {reviewQueueSummary?.totalPending ?? 0} awaiting action →
           </AppText>
         </Pressable>
       ) : null}

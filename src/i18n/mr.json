@@ -74,7 +74,10 @@
     "overview": "विहंगावलोकन",
     "timeline": "घटनाक्रम",
     "comments": "टिप्पण्या",
-    "files": "संलग्न संचिका"
+    "files": "संलग्न संचिका",
+    "reviewQueue": "पुनरावलोकन रांग",
+    "designatedReviewer": "नियुक्त पुनरावलोकनकर्ता / तपासनीस",
+    "checklistItems": "तपासणी यादीतील बाबी"
   },
   "attendance": {
     "title": "हजेरी",

@@ -12,6 +12,7 @@ export type TaskStatus =
   | 'QA'
   | 'QAPassed'
   | 'Closed'
+  | 'Cancelled'
   | 'Reopened';
 
 export type TaskPriority = 'Low' | 'Normal' | 'High' | 'Urgent';
@@ -150,6 +151,7 @@ export interface TaskItem {
   estimatedDurationMinutes?: number;
   allowedActions: TaskActionCode[];
   attachmentsCount: number;
+  attachments?: TaskAttachment[];
   commentsCount: number;
   rowVersion: string;
   isQueued?: boolean;
@@ -206,13 +208,30 @@ export interface TaskActionRequest {
   checklistItemId?: string;
   completed?: boolean;
   requestedDueAtUtc?: string;
+  requestId?: string;
   attachmentId?: string;
+  attachment?: {
+    id: string;
+    name: string;
+    sizeBytes?: number;
+    mimeType?: string;
+  };
   recipient?: {
     employeeId: string;
     divisionId?: string;
     teamId?: string;
     projectId?: string;
   };
+}
+
+export interface ReviewQueueSummaryResponse {
+  totalPending: number;
+  reviewStageCount: number;
+  qaStageCount: number;
+  approvalStageCount: number;
+  verificationStageCount: number;
+  pendingHoldRequestsCount: number;
+  pendingExtensionRequestsCount: number;
 }
 
 export interface TimelineEvent {

@@ -269,6 +269,28 @@ class ApiClient {
       return mockTransport.getTaskSummary(config?.params, this.authContext) as unknown as T;
     }
 
+    if (url === '/tasks/review-queue') {
+      const filtered = mockTransport.listReviewQueue(config?.params, this.authContext);
+      return mockTransport.paginate(
+        filtered,
+        config?.params?.cursor,
+        config?.params?.pageSize ?? config?.params?.limit
+      ) as unknown as T;
+    }
+
+    if (url === '/tasks/review-queue/summary') {
+      return mockTransport.getReviewQueueSummary(config?.params, this.authContext) as unknown as T;
+    }
+
+    if (url.startsWith('/tasks/') && url.endsWith('/attachments')) {
+      const parts = url.split('/');
+      return mockTransport.paginate(
+        mockTransport.getTaskAttachments(parts[2], this.authContext),
+        config?.params?.cursor,
+        config?.params?.pageSize ?? config?.params?.limit
+      ) as unknown as T;
+    }
+
     if (url.startsWith('/tasks/') && url.endsWith('/timeline')) {
       const parts = url.split('/');
       return mockTransport.paginate(

@@ -74,7 +74,10 @@
     "overview": "Overview",
     "timeline": "Timeline",
     "comments": "Comments",
-    "files": "Files"
+    "files": "Files",
+    "reviewQueue": "Review Queue",
+    "designatedReviewer": "Designated Reviewer / Verifier",
+    "checklistItems": "Checklist Items"
   },
   "attendance": {
     "title": "Attendance",
