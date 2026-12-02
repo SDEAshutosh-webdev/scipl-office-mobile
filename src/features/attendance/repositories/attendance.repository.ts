@@ -4,6 +4,11 @@ import { AttendanceKpis, AttendanceRecord, CursorPage } from '@/contracts/models
 
 export interface AttendanceRecordsParams {
   status?: string;
+  divisionId?: string;
+  teamId?: string;
+  projectId?: string;
+  employeeId?: string;
+  query?: string;
   from?: string;
   to?: string;
   timeZone?: string;

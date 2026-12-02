@@ -388,12 +388,30 @@ class ApiClient {
       return emp as unknown as T;
     }
 
+    if (url === '/analytics/compare') {
+      return mockTransport.getCompareAnalytics(config?.params, this.authContext) as unknown as T;
+    }
+
+    if (url === '/analytics/trends') {
+      return mockTransport.getTrendAnalytics(config?.params, this.authContext) as unknown as T;
+    }
+
     if (url === '/attendance/summary') {
       return mockTransport.getAttendanceKpis(this.authContext) as unknown as T;
     }
 
     if (url === '/attendance/records') {
-      const filtered = mockTransport.getAttendanceRecords(config?.params?.status, this.authContext);
+      const filtered = mockTransport.getAttendanceRecords(
+        {
+          status: config?.params?.status,
+          divisionId: config?.params?.divisionId,
+          teamId: config?.params?.teamId,
+          projectId: config?.params?.projectId,
+          employeeId: config?.params?.employeeId,
+          query: config?.params?.query,
+        },
+        this.authContext
+      );
       return mockTransport.paginate(
         filtered,
         config?.params?.cursor,

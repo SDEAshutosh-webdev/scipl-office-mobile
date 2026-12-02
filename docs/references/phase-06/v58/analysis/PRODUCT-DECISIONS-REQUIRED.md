@@ -1,6 +1,8 @@
 # Product & Business-Rule Decisions Required (V58 Reconciliation)
 
-Existing approved product decisions take precedence over V58 prototype heuristics until explicitly changed by the Product Owner / Technical Lead.
+Existing approved product decisions take precedence over V58 prototype heuristics until explicitly changed by the Product Owner / Technical Lead. Technical Lead recommendations do not constitute Product Owner approval.
+
+> **Scope Boundary (Gate G):** Personal payroll processing, salary disbursement, and payslip generation remain permanently outside the application. Official scores, rankings, targets, and aggregations remain backend-authoritative. Executive financial widgets remain excluded until their final authorised scope is explicitly approved and documented.
 
 | ID | Area | V58 Prototype Behaviour | Current Approved Rule | Decision Required |
 |---|---|---|---|---|

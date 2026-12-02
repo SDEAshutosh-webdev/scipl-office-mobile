@@ -238,6 +238,47 @@ export interface ReviewQueueSummaryResponse {
   pendingExtensionRequestsCount: number;
 }
 
+export type CompareDimension = 'division' | 'team' | 'project';
+
+export interface CompareMetricDefinition {
+  key: string;
+  label: string;
+  unit: '%' | 'count' | 'hrs';
+  targetValue?: number | null;
+}
+
+export interface CompareEntityRow {
+  entityId: string;
+  entityName: string;
+  subtitle?: string;
+  metrics: Record<string, number | null>;
+}
+
+export interface CompareAnalyticsResponse {
+  dimension: CompareDimension;
+  period: string;
+  isProvisionalDevFixture: boolean;
+  sourceLabel: string;
+  metricsCatalog: CompareMetricDefinition[];
+  rows: CompareEntityRow[];
+}
+
+export interface TrendPoint {
+  label: string;
+  value: number | null;
+  target?: number | null;
+}
+
+export interface TrendSeriesResponse {
+  period: string;
+  unit: '%' | 'count';
+  metricLabel: string;
+  targetLabel?: string;
+  isProvisionalDevFixture: boolean;
+  sourceLabel: string;
+  points: TrendPoint[];
+}
+
 export interface TimelineEvent {
   id: string;
   taskId: string;

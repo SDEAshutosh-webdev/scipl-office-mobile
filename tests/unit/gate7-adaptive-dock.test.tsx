@@ -160,7 +160,12 @@ describe('Gate 7 — Adaptive Dock Navigation Pill (15 Acceptance Scenarios)', (
 
     expect(res.primaryItems).toHaveLength(4);
     expect(res.hasOverflow).toBe(true);
-    expect(res.overflowItems.map((i) => i.id)).toEqual(['AlertsTab', 'ProfileTab']);
+    expect(res.overflowItems.map((i) => i.id)).toEqual([
+      'AlertsTab',
+      'CompareTab',
+      'TrendsTab',
+      'ProfileTab',
+    ]);
   });
 
   it('Scenario 2: Employee with tasks.read.self and attendance.view sees 4 items and no More overflow', () => {

@@ -1,13 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, FlatList } from 'react-native';
+import { View, StyleSheet, FlatList, Pressable, ScrollView } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { ListLayout } from '@/design-system/layouts/ListLayout';
 import { PeriodSelector, PeriodPreset } from '@/design-system/components/PeriodSelector';
 import { KpiStrip, KpiItem } from '@/design-system/components/KpiStrip';
+import { SearchBar } from '@/design-system/components/SearchBar';
 import { Badge } from '@/design-system/primitives/Badge';
 import { Avatar } from '@/design-system/components/Avatar';
+import { Skeleton } from '@/design-system/components/Skeleton';
+import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
+import { BottomSheet } from '@/design-system/components/BottomSheet';
+import { useDashboardHomeQuery } from '@/features/dashboard/hooks/useDashboard';
+import { useSyncStore } from '@/engines/sync/sync.service';
 import {
   useAttendanceSummaryQuery,
   useInfiniteAttendanceRecordsQuery,
@@ -22,19 +28,31 @@ export interface AttendanceScreenProps {
 
 export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
   initialPeriod = 'today',
+  initialDivisionId = null,
   initialStatusFilter,
 }) => {
   const { theme, radius } = useAppTheme();
+  const isOnline = useSyncStore((s) => s.isOnline);
   const [period, setPeriod] = useState<PeriodPreset>(initialPeriod);
+  const [divisionId, setDivisionId] = useState<string | null>(initialDivisionId);
   const [filterStatus, setFilterStatus] = useState<string | undefined>(initialStatusFilter);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedRecord, setSelectedRecord] = useState<AttendanceRecord | null>(null);
 
   useEffect(() => {
     setPeriod(initialPeriod);
   }, [initialPeriod]);
 
   useEffect(() => {
+    setDivisionId(initialDivisionId);
+  }, [initialDivisionId]);
+
+  useEffect(() => {
     setFilterStatus(initialStatusFilter);
   }, [initialStatusFilter]);
+
+  const { data: homeData } = useDashboardHomeQuery('today', null);
+  const authorisedDivisions = homeData?.divisions ?? [];
 
   const { data: summary } = useAttendanceSummaryQuery(period);
 
@@ -47,7 +65,11 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
-  } = useInfiniteAttendanceRecordsQuery(filterStatus);
+  } = useInfiniteAttendanceRecordsQuery({
+    status: filterStatus,
+    divisionId: divisionId || undefined,
+    query: searchQuery || undefined,
+  });
 
   const records: AttendanceRecord[] = recordsPage?.pages.flatMap((p) => p.items) ?? [];
 
@@ -110,10 +132,64 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
               Attendance
             </AppText>
             <AppText variant="captionMedium" tone="muted">
-              {period === 'today' ? '1,050 Employees Scheduled' : 'Aggregated Employee-Days'}
+              {summary
+                ? `${summary.uniqueEmployeeCount ?? summary.totalRecords ?? 0} ${summary.unit || 'Records'}`
+                : 'Attendance Summary'}
             </AppText>
           </View>
+          {!isOnline ? (
+            <View style={[styles.offlineBanner, { backgroundColor: theme.warningLight, borderRadius: radius.md }]}>
+              <AppText variant="captionMedium" color={theme.warning} weight="600">
+                Offline mode — showing cached attendance where available.
+              </AppText>
+            </View>
+          ) : null}
           <PeriodSelector selected={period} onSelect={setPeriod} />
+          <SearchBar
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search employee or team..."
+          />
+          {authorisedDivisions.length > 1 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.divChipsRow}>
+              <Pressable
+                onPress={() => setDivisionId(null)}
+                style={[
+                  styles.divChip,
+                  {
+                    backgroundColor: !divisionId ? theme.primary : theme.surface,
+                    borderColor: !divisionId ? theme.primary : theme.border,
+                    borderRadius: radius.full,
+                  },
+                ]}
+              >
+                <AppText variant="captionMedium" color={!divisionId ? '#FFFFFF' : theme.textMuted} weight={!divisionId ? '700' : '500'}>
+                  All Divisions
+                </AppText>
+              </Pressable>
+              {authorisedDivisions.map((div) => {
+                const active = divisionId === div.id;
+                return (
+                  <Pressable
+                    key={div.id}
+                    onPress={() => setDivisionId(active ? null : div.id)}
+                    style={[
+                      styles.divChip,
+                      {
+                        backgroundColor: active ? theme.primary : theme.surface,
+                        borderColor: active ? theme.primary : theme.border,
+                        borderRadius: radius.full,
+                      },
+                    ]}
+                  >
+                    <AppText variant="captionMedium" color={active ? '#FFFFFF' : theme.textMuted} weight={active ? '700' : '500'}>
+                      {div.name}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
           <KpiStrip items={attKpiItems} />
         </View>
       }
@@ -126,7 +202,8 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
         windowSize={7}
         removeClippedSubviews
         renderItem={({ item }) => (
-          <View
+          <Pressable
+            onPress={() => setSelectedRecord(item)}
             style={[
               styles.recordCard,
               {
@@ -157,13 +234,15 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
               <AppText variant="caption" tone="muted">
                 {item.employeeCode} · {item.teamName}
               </AppText>
-              {item.checkInTime && (
+              {(item.checkInTime || item.checkOutTime) && (
                 <AppText variant="caption" tone="secondary" style={styles.timeText}>
-                  Check-in: {item.checkInTime}
+                  {item.checkInTime ? `In: ${item.checkInTime}` : ''}
+                  {item.checkInTime && item.checkOutTime ? ' · ' : ''}
+                  {item.checkOutTime ? `Out: ${item.checkOutTime}` : ''}
                 </AppText>
               )}
             </View>
-          </View>
+          </Pressable>
         )}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
@@ -176,15 +255,46 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
         }}
         onEndReachedThreshold={0.4}
         ListEmptyComponent={
-          isError ? (
+          isLoading ? (
+            <View style={{ gap: 10, paddingTop: 8 }}>
+              <Skeleton height={68} />
+              <Skeleton height={68} />
+            </View>
+          ) : isError ? (
             <ErrorState
               title="Unable to load attendance"
               message={error instanceof Error ? error.message : 'Backend connection failed.'}
               onRetry={refetch}
             />
-          ) : undefined
+          ) : (
+            <EmptyState
+              title="No attendance records"
+              description="No records match the selected filters or reporting period."
+            />
+          )
         }
       />
+
+      <BottomSheet
+        visible={Boolean(selectedRecord)}
+        title={selectedRecord?.employeeName || 'Attendance Details'}
+        onClose={() => setSelectedRecord(null)}
+      >
+        {selectedRecord ? (
+          <View style={{ gap: 8, paddingVertical: 8 }}>
+            <AppText variant="captionMedium" tone="muted">
+              {selectedRecord.employeeCode} · {selectedRecord.divisionName} · {selectedRecord.teamName}
+            </AppText>
+            <AppText variant="body" weight="600">
+              Status: {selectedRecord.status} ({selectedRecord.businessDate})
+            </AppText>
+            <AppText variant="caption" tone="secondary">
+              Check-in: {selectedRecord.checkInTime || 'Not recorded'} · Check-out:{' '}
+              {selectedRecord.checkOutTime || 'Not recorded'}
+            </AppText>
+          </View>
+        ) : null}
+      </BottomSheet>
     </ListLayout>
   );
 };
@@ -224,5 +334,17 @@ const styles = StyleSheet.create({
   },
   timeText: {
     marginTop: 2,
+  },
+  offlineBanner: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  divChipsRow: {
+    gap: 8,
+  },
+  divChip: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
 });

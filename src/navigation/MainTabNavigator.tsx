@@ -1,5 +1,4 @@
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MainTabParamList } from './navigation.types';
 import { HomeNavigator } from './HomeNavigator';
@@ -10,41 +9,24 @@ import { AdaptiveDockBar } from './AdaptiveDockBar';
 import { RouteGuard } from './RouteGuard';
 import { AttendanceScreen } from '@/features/attendance/screens/AttendanceScreen';
 import { NotificationInboxScreen } from '@/features/notifications/screens/NotificationInboxScreen';
+import { CompareScreen } from '@/features/analytics/screens/CompareScreen';
+import { TrendsScreen } from '@/features/analytics/screens/TrendsScreen';
 import { AppIcon } from '@/design-system/primitives/AppIcon';
-import { AppText } from '@/design-system/primitives/AppText';
-import { ScreenLayout } from '@/design-system/layouts/ScreenLayout';
-import { EmptyState } from '@/design-system/components/EmptyState';
 import { useNotificationStore } from '@/engines/notifications/notification.service';
 import { i18n } from '@/i18n';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
-const UnavailableModuleScreen: React.FC<{ title: string; description: string }> = ({
-  title,
-  description,
-}) => (
-  <ScreenLayout>
-    <View style={styles.unavailableContainer}>
-      <AppText variant="h1" weight="700" style={styles.unavailableTitle}>
-        {title}
-      </AppText>
-      <EmptyState title={title} description={description} />
-    </View>
-  </ScreenLayout>
+const CompareRoute: React.FC = () => (
+  <RouteGuard routeName="CompareTab">
+    <CompareScreen />
+  </RouteGuard>
 );
 
-const CompareUnavailableScreen: React.FC = () => (
-  <UnavailableModuleScreen
-    title={i18n.t('nav.compare')}
-    description={i18n.t('nav.moduleUnavailable')}
-  />
-);
-
-const TrendsUnavailableScreen: React.FC = () => (
-  <UnavailableModuleScreen
-    title={i18n.t('nav.trends')}
-    description={i18n.t('nav.moduleUnavailable')}
-  />
+const TrendsRoute: React.FC = () => (
+  <RouteGuard routeName="TrendsTab">
+    <TrendsScreen />
+  </RouteGuard>
 );
 
 export const MainTabNavigator: React.FC = () => {
@@ -68,7 +50,7 @@ export const MainTabNavigator: React.FC = () => {
 
       <Tab.Screen
         name="CompareTab"
-        component={CompareUnavailableScreen}
+        component={CompareRoute}
         options={{
           tabBarLabel: i18n.t('nav.compare'),
           tabBarIcon: ({ color, size }) => (
@@ -79,7 +61,7 @@ export const MainTabNavigator: React.FC = () => {
 
       <Tab.Screen
         name="TrendsTab"
-        component={TrendsUnavailableScreen}
+        component={TrendsRoute}
         options={{
           tabBarLabel: i18n.t('nav.trends'),
           tabBarIcon: ({ color, size }) => (
@@ -182,14 +164,3 @@ export const MainTabNavigator: React.FC = () => {
     </Tab.Navigator>
   );
 };
-
-const styles = StyleSheet.create({
-  unavailableContainer: {
-    flex: 1,
-    padding: 16,
-    gap: 12,
-  },
-  unavailableTitle: {
-    marginBottom: 4,
-  },
-});

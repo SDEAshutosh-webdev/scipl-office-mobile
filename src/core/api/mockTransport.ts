@@ -58,6 +58,9 @@ import {
   TaskKpis,
   TaskSummaryResponse,
   ReviewQueueSummaryResponse,
+  CompareAnalyticsResponse,
+  CompareDimension,
+  TrendSeriesResponse,
   AttendanceKpis,
   AttendanceRecord,
   NotificationItem,
@@ -2709,9 +2712,20 @@ class MockTransportService {
   }
 
   public getAttendanceRecords(
-    status?: string,
+    statusOrParams?:
+      | string
+      | {
+          status?: string;
+          divisionId?: string;
+          teamId?: string;
+          projectId?: string;
+          employeeId?: string;
+          query?: string;
+        },
     authContext?: MockAuthContext | null
   ): AttendanceRecord[] {
+    const params =
+      typeof statusOrParams === 'string' ? { status: statusOrParams } : (statusOrParams ?? {});
     const ctx = this.requireAuthContext(authContext);
     const orgId = ctx.organisationId!;
     const attCaps = ['attendance.view', 'attendance.read_scope'];
@@ -2722,7 +2736,7 @@ class MockTransportService {
     });
     const empId = ctx.employeeId || ctx.userId;
 
-    const list = this.employees
+    let list = this.employees
       .filter((e) => {
         if ((e.organisationId ?? 'org-scipl') !== orgId) return false;
         if (hasOrgAtt) return true;
@@ -2750,14 +2764,160 @@ class MockTransportService {
         teamName: e.teamName || 'General Operations',
         divisionName: e.divisionName,
         businessDate: new Date().toISOString().split('T')[0],
-        checkInTime: e.todayAttendance === 'Absent' ? undefined : '09:12 AM',
-        checkOutTime: undefined,
+        checkInTime: e.todayAttendance === 'Absent' || e.todayAttendance === 'Leave' ? undefined : '09:12 AM',
+        checkOutTime: e.todayAttendance === 'Present' ? '06:05 PM' : undefined,
         status: e.todayAttendance,
       }));
-    if (status) {
-      return list.filter((r) => r.status === status);
+    if (params.divisionId) {
+      const divName = this.divisions.find((d) => d.id === params.divisionId)?.name;
+      if (divName) list = list.filter((r) => r.divisionName === divName);
+    }
+    if (params.teamId) {
+      const teamName = this.teams.find((t) => t.id === params.teamId)?.name;
+      if (teamName) list = list.filter((r) => r.teamName === teamName);
+    }
+    if (params.employeeId) {
+      list = list.filter((r) => r.employeeId === params.employeeId);
+    }
+    if (params.query) {
+      const q = params.query.toLowerCase();
+      list = list.filter(
+        (r) =>
+          r.employeeName.toLowerCase().includes(q) ||
+          r.employeeCode.toLowerCase().includes(q) ||
+          r.teamName.toLowerCase().includes(q)
+      );
+    }
+    if (params.status) {
+      return list.filter((r) => r.status === params.status);
     }
     return list;
+  }
+
+  public getCompareAnalytics(
+    params?: { dimension?: CompareDimension; period?: string },
+    authContext?: MockAuthContext | null
+  ): CompareAnalyticsResponse {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (
+      !hasAnyCapability(ctx.roleAssignments, 'analytics.compare', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'analytics.view', orgId)
+    ) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Missing analytics.compare or analytics.view capability.',
+      });
+    }
+    const dimension: CompareDimension = params?.dimension ?? 'division';
+    const period = params?.period || 'month';
+
+    const metricsCatalog: CompareAnalyticsResponse['metricsCatalog'] = [
+      { key: 'completionPct', label: 'Completion Rate', unit: '%', targetValue: 85 },
+      { key: 'openCount', label: 'Open Tasks', unit: 'count', targetValue: null },
+      { key: 'attendancePct', label: 'Attendance Rate', unit: '%', targetValue: 90 },
+    ];
+
+    let rows: CompareAnalyticsResponse['rows'] = [];
+    if (dimension === 'division') {
+      rows = this.listDivisions(ctx).map((d) => {
+        const attTotal = d.attendanceKpis.present + d.attendanceKpis.late + d.attendanceKpis.absent + d.attendanceKpis.leave;
+        const attPct =
+          attTotal > 0 ? Math.round(((d.attendanceKpis.present + d.attendanceKpis.late) / attTotal) * 100) : null;
+        return {
+          entityId: d.id,
+          entityName: d.name,
+          subtitle: `${d.peopleCount} staff`,
+          metrics: {
+            completionPct: d.taskKpis.total > 0 ? d.taskKpis.completionPercentage : null,
+            openCount: d.taskKpis.open,
+            attendancePct: attPct,
+          },
+        };
+      });
+    } else if (dimension === 'team') {
+      rows = this.listTeams(undefined, ctx).map((t) => {
+        const summary = this.getTaskSummary({ teamId: t.id }, ctx);
+        return {
+          entityId: t.id,
+          entityName: t.name,
+          subtitle: t.divisionName,
+          metrics: {
+            completionPct: summary.total > 0 ? summary.completionPercentage : null,
+            openCount: summary.open,
+            attendancePct: null,
+          },
+        };
+      });
+    } else {
+      rows = this.listProjects(undefined, ctx).map((p) => {
+        const summary = this.getTaskSummary({ projectId: p.id }, ctx);
+        return {
+          entityId: p.id,
+          entityName: p.name,
+          subtitle: p.divisionName,
+          metrics: {
+            completionPct: summary.total > 0 ? summary.completionPercentage : p.completionPercentage,
+            openCount: summary.open,
+            attendancePct: null,
+          },
+        };
+      });
+    }
+
+    return {
+      dimension,
+      period,
+      isProvisionalDevFixture: true,
+      sourceLabel: 'Development Mock Dataset · Official Targets Pending PO Approval',
+      metricsCatalog,
+      rows,
+    };
+  }
+
+  public getTrendAnalytics(
+    params?: { period?: string; divisionId?: string },
+    authContext?: MockAuthContext | null
+  ): TrendSeriesResponse {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (
+      !hasAnyCapability(ctx.roleAssignments, 'analytics.trends', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'analytics.view', orgId)
+    ) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Missing analytics.trends or analytics.view capability.',
+      });
+    }
+    const period = params?.period || 'week';
+    const points =
+      period === 'month'
+        ? [
+            { label: 'Wk 1', value: 74, target: 85 },
+            { label: 'Wk 2', value: 79, target: 85 },
+            { label: 'Wk 3', value: 83, target: 85 },
+            { label: 'Wk 4', value: 86, target: 85 },
+          ]
+        : [
+            { label: 'Mon', value: 72, target: 85 },
+            { label: 'Tue', value: 76, target: 85 },
+            { label: 'Wed', value: 81, target: 85 },
+            { label: 'Thu', value: 79, target: 85 },
+            { label: 'Fri', value: 84, target: 85 },
+          ];
+
+    return {
+      period,
+      unit: '%',
+      metricLabel: 'Task Completion Rate',
+      targetLabel: 'Provisional Target: 85%',
+      isProvisionalDevFixture: true,
+      sourceLabel: 'Development Mock Dataset · Historical Series',
+      points,
+    };
   }
 
   // Notifications

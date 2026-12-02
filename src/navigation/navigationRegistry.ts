@@ -102,7 +102,7 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
     labelKey: 'nav.compare',
     iconName: 'BarChart2',
     priority: 60,
-    availableInCurrentBuild: false,
+    availableInCurrentBuild: true,
     anyCapability: ['analytics.compare', 'analytics.view'],
   },
   {
@@ -110,7 +110,7 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
     labelKey: 'nav.trends',
     iconName: 'TrendingUp',
     priority: 70,
-    availableInCurrentBuild: false,
+    availableInCurrentBuild: true,
     anyCapability: ['analytics.trends', 'analytics.view'],
   },
   {
@@ -201,7 +201,7 @@ export const ROUTE_CAPABILITY_MATRIX: Record<string, string[] | null> = {
   AuditLog: ['audit.view', 'admin.audit.view', 'admin.view', 'roles.read'],
 };
 
-const UNAVAILABLE_ROUTES = new Set<string>(['CompareTab', 'TrendsTab']);
+const UNAVAILABLE_ROUTES = new Set<string>();
 const BASELINE_AUTHENTICATED_ROUTES = new Set<string>([
   'HomeTab',
   'Home',
