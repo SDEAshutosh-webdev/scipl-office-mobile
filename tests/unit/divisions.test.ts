@@ -32,7 +32,8 @@ describe('Division Details & Attendance Engine (DASH-02 & ATT-01)', () => {
 
     const totalCalculated =
       attKpis.present + attKpis.late + attKpis.absent + attKpis.leave + attKpis.off;
-    expect(totalCalculated).toBe(1050);
+    expect(totalCalculated).toBe(attKpis.totalRecords);
+    expect(attKpis.totalRecords).toBeGreaterThan(0);
   });
 
   it('filters attendance records by status correctly', () => {

@@ -4,7 +4,7 @@ import { useSessionStore } from '@/engines/session/session.service';
 import { employeeRepository } from '../repositories/employee.repository';
 import { EmployeeFilters } from '../types/employee.types';
 
-export const useEmployeesQuery = (filters?: EmployeeFilters) => {
+export const useEmployeesQuery = (filters?: EmployeeFilters, enabled: boolean = true) => {
   const organisationId = useSessionStore((s) => s.organisationId);
   const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
   const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
@@ -15,6 +15,7 @@ export const useEmployeesQuery = (filters?: EmployeeFilters) => {
       `perm:${permissionGeneration}`,
     ],
     queryFn: () => employeeRepository.getEmployees(filters),
+    enabled,
   });
 };
 

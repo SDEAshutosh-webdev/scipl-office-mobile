@@ -60,6 +60,10 @@ export type ProfileStackParamList = {
   ComponentPlayground: undefined;
   AdminMatrix: undefined;
   AuditLog: undefined;
+  OrgManagement: undefined;
+  EmployeeManagement: undefined;
+  RoleManagement: undefined;
+  DelegationManagement: undefined;
 };
 
 export type MainTabParamList = {

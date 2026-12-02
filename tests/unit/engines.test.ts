@@ -27,6 +27,7 @@ describe('Section 9 Dedicated Engines Tests', () => {
         name: 'site_inspection.pdf',
         sizeBytes: 2 * 1024 * 1024,
         mimeType: 'application/pdf',
+        localUri: 'file:///private/attachments/site_inspection.pdf',
       });
 
       expect(session.chunksTotal).toBe(2);

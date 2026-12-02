@@ -59,19 +59,30 @@ export const AttachmentList: React.FC<AttachmentListProps> = ({
             📎
           </AppText>
           <View style={styles.fileInfo}>
-            <Pressable
-              onPress={onDownload ? () => onDownload(file) : undefined}
-              disabled={!onDownload || file.scanStatus === 'PendingScan' || file.scanStatus === 'Rejected'}
-            >
-              <AppText
-                variant="bodyMedium"
-                color={theme.primary}
-                weight="600"
-                numberOfLines={1}
-              >
-                {file.name}
-              </AppText>
-            </Pressable>
+            {(() => {
+              const canOpen =
+                Boolean(onDownload) &&
+                Boolean(file.downloadUrl) &&
+                file.scanStatus !== 'PendingScan' &&
+                file.scanStatus !== 'Rejected';
+              return (
+                <Pressable
+                  onPress={canOpen ? () => onDownload?.(file) : undefined}
+                  disabled={!canOpen}
+                  accessibilityRole={canOpen ? 'button' : 'text'}
+                  accessibilityState={{ disabled: !canOpen }}
+                >
+                  <AppText
+                    variant="bodyMedium"
+                    color={canOpen ? theme.primary : theme.textSecondary}
+                    weight="600"
+                    numberOfLines={1}
+                  >
+                    {file.name}
+                  </AppText>
+                </Pressable>
+              );
+            })()}
             <View style={styles.metaRow}>
               {file.sizeBytes && (
                 <AppText variant="caption" tone="muted">
@@ -84,6 +95,11 @@ export const AttachmentList: React.FC<AttachmentListProps> = ({
                   tone={file.scanStatus === 'Rejected' ? 'danger' : 'warning'}
                   size="sm"
                 />
+              )}
+              {(!onDownload || !file.downloadUrl) && file.scanStatus === 'Ready' && (
+                <AppText variant="caption" tone="muted">
+                  Preview unavailable
+                </AppText>
               )}
             </View>
           </View>

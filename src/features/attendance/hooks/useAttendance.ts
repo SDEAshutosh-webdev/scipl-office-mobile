@@ -3,11 +3,29 @@ import { queryKeys } from '@/core/query/keys';
 import { useSessionStore } from '@/engines/session/session.service';
 import { attendanceRepository, AttendanceRecordsParams } from '../repositories/attendance.repository';
 
-export const useAttendanceSummaryQuery = (period: string = 'today') => {
+export const useAttendanceSummaryQuery = (
+  period: string = 'today',
+  filters?: {
+    divisionId?: string;
+    teamId?: string;
+    projectId?: string;
+    employeeId?: string;
+    status?: string;
+    query?: string;
+  }
+) => {
   const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   return useQuery({
-    queryKey: queryKeys.attendanceSummary(organisationId, period),
-    queryFn: () => attendanceRepository.getSummary(period),
+    queryKey: queryKeys.attendanceSummary(
+      organisationId,
+      period,
+      filters,
+      accountId,
+      permissionGeneration
+    ),
+    queryFn: () => attendanceRepository.getSummary(period, filters),
   });
 };
 
@@ -16,9 +34,16 @@ export const useInfiniteAttendanceRecordsQuery = (
   pageSize: number = 20
 ) => {
   const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   const resolved = typeof filters === 'string' ? { status: filters } : (filters ?? {});
   return useInfiniteQuery({
-    queryKey: queryKeys.attendanceRecords(organisationId, { ...resolved, paginated: true, pageSize }),
+    queryKey: queryKeys.attendanceRecords(
+      organisationId,
+      { ...resolved, paginated: true, pageSize },
+      accountId,
+      permissionGeneration
+    ),
     queryFn: ({ pageParam }) =>
       attendanceRepository.getRecordsPage({
         ...resolved,

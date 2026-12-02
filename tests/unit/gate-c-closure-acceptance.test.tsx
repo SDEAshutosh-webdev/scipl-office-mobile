@@ -118,6 +118,7 @@ describe('Gate C — Mandatory Task & Organisation Acceptance', () => {
       name: 'foreign.pdf',
       sizeBytes: 1024,
       mimeType: 'application/pdf',
+      localUri: 'file:///private/attachments/foreign.pdf',
     });
 
     apiClient.setAuthContext(ASSIGNEE_101_CTX);
@@ -134,6 +135,7 @@ describe('Gate C — Mandatory Task & Organisation Acceptance', () => {
       name: 'verified_site_doc.pdf',
       sizeBytes: 4096,
       mimeType: 'application/pdf',
+      localUri: 'file:///private/attachments/verified_site_doc.pdf',
     });
     const attached = await taskRepository.executeTaskAction(
       created.id,
@@ -287,18 +289,19 @@ describe('Gate C — Mandatory Task & Organisation Acceptance', () => {
       priority: 'Normal',
       dueAtUtc: '2026-12-25T18:00:00Z',
       workflowTemplateCode: 'general',
-      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't_1', projectId: 'p_1' },
+      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't_1', projectId: 'p_2' },
     });
     expect(projTask.projectName).toBeTruthy();
 
-    const projSummary = await taskRepository.getTaskSummary({ projectId: 'p_1' });
+    const projSummary = await taskRepository.getTaskSummary({ projectId: 'p_2' });
     expect(projSummary.total).toBeGreaterThanOrEqual(1);
 
     // Restricted division viewer without attendance/people permissions must not receive fabricated SC-LEAD or attendance counts
     const restrictedOverview = mockTransport.getDivisionOverview('1', 'today', DIVISION_ONLY_CTX);
     expect(restrictedOverview.leaders).toEqual([]);
     expect(restrictedOverview.people).toEqual([]);
-    expect(restrictedOverview.attendanceSummary.present).toBe(0);
+    expect(restrictedOverview.attendanceSummary).toBeNull();
+    expect(restrictedOverview.isAttendanceRestricted).toBe(true);
     expect(restrictedOverview.tasks).toEqual([]);
   });
 });

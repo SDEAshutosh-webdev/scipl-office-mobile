@@ -3,3 +3,7 @@ export * from './repositories/admin.repository';
 export * from './hooks/useAdmin';
 export * from './screens/AdminMatrixScreen';
 export * from './screens/AuditLogScreen';
+export * from './screens/OrgManagementScreen';
+export * from './screens/EmployeeManagementScreen';
+export * from './screens/RoleManagementScreen';
+export * from './screens/DelegationManagementScreen';

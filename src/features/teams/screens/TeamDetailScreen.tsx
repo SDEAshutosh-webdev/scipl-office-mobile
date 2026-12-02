@@ -25,22 +25,30 @@ export const TeamDetailScreen: React.FC = () => {
   const teamId = route.params?.teamId;
 
   const { data: team, isLoading } = useTeamDetailQuery(teamId);
-  const { data: members } = useEmployeesQuery(canViewPeople && teamId ? { teamId } : undefined);
-  const { data: teamTasks = [] } = useTasksQuery(teamId ? { teamId } : undefined);
+  const { data: members } = useEmployeesQuery(
+    canViewPeople && teamId ? { teamId } : undefined,
+    Boolean(canViewPeople && teamId)
+  );
+  const { data: teamTasks = [] } = useTasksQuery(
+    teamId ? { teamId } : undefined,
+    Boolean(teamId)
+  );
   const { data: teamSummary, isLoading: isSummaryLoading, isError: isSummaryError } = useTaskSummaryQuery(
-    teamId ? { teamId } : undefined
+    teamId ? { teamId } : undefined,
+    Boolean(teamId)
   );
 
+  const summaryAvailable = Boolean(teamSummary) && !isSummaryError;
   const teamKpiItems: KpiItem[] = [
-    { key: 'total', label: 'Total', value: teamSummary?.total ?? 0 },
-    { key: 'open', label: 'Open', value: teamSummary?.open ?? 0, tone: 'info' },
-    { key: 'closed', label: 'Closed', value: teamSummary?.closed ?? 0, tone: 'success' },
-    { key: 'hold', label: 'Hold', value: teamSummary?.hold ?? 0, tone: 'danger' },
-    { key: 'reopen', label: 'Reopen', value: teamSummary?.reopened ?? 0, tone: 'warning' },
+    { key: 'total', label: 'Total', value: summaryAvailable ? teamSummary!.total : '--' },
+    { key: 'open', label: 'Open', value: summaryAvailable ? teamSummary!.open : '--', tone: 'info' },
+    { key: 'closed', label: 'Closed', value: summaryAvailable ? teamSummary!.closed : '--', tone: 'success' },
+    { key: 'hold', label: 'Hold', value: summaryAvailable ? teamSummary!.hold : '--', tone: 'danger' },
+    { key: 'reopen', label: 'Reopen', value: summaryAvailable ? teamSummary!.reopened : '--', tone: 'warning' },
     {
       key: 'done',
       label: 'Done %',
-      value: `${teamSummary?.completionPercentage ?? 0}%`,
+      value: summaryAvailable ? `${teamSummary!.completionPercentage}%` : '--',
       tone: 'success',
     },
   ];

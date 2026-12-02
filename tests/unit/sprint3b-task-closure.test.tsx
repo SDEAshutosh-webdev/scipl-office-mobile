@@ -221,6 +221,7 @@ describe('Gate F — Canonical Task Correctness & Review Queue Closure', () => {
       name: 'culvert_evidence.pdf',
       sizeBytes: 2048,
       mimeType: 'application/pdf',
+      localUri: 'file:///private/attachments/culvert_evidence.pdf',
     });
     const withAttachment = await taskRepository.executeTaskAction(
       created.id,

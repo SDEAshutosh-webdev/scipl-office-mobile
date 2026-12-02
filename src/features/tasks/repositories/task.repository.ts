@@ -3,6 +3,7 @@ import { createIdempotencyKey } from '@/core/api/idempotency';
 import { AppError } from '@/core/errors/AppError';
 import {
   CursorPage,
+  EligibleReviewerItem,
   RecurringTaskCreateRequest,
   ReviewQueueSummaryResponse,
   TaskActionRequest,
@@ -14,6 +15,16 @@ import {
   TaskSummaryResponse,
   TimelineEvent,
 } from '@/contracts/models';
+import { WorkflowStageCode, WorkflowTemplateCode } from '@/shared/workflow';
+
+export interface EligibleReviewersParams {
+  workflowTemplateCode?: WorkflowTemplateCode;
+  stageCode?: WorkflowStageCode;
+  divisionId?: string;
+  teamId?: string;
+  projectId?: string;
+  excludeEmployeeId?: string;
+}
 
 export interface TaskListParams {
   status?: string;
@@ -86,6 +97,14 @@ export class TaskRepository {
     });
   }
 
+  public async getEligibleReviewers(
+    params?: EligibleReviewersParams
+  ): Promise<EligibleReviewerItem[]> {
+    return apiClient.get<EligibleReviewerItem[]>('/tasks/eligible-reviewers', {
+      params,
+    });
+  }
+
   public async getTaskAttachmentsPage(
     taskId: string,
     params?: { cursor?: string; pageSize?: number; limit?: number }
@@ -99,6 +118,9 @@ export class TaskRepository {
     name: string;
     sizeBytes: number;
     mimeType: string;
+    localUri: string;
+    sha256?: string;
+    localId?: string;
   }): Promise<TaskAttachment> {
     return apiClient.post<TaskAttachment>('/attachments/upload', meta);
   }

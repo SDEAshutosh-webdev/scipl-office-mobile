@@ -22,23 +22,27 @@ export const ProjectDetailScreen: React.FC = () => {
   const projectId = route.params?.projectId;
 
   const { data: project, isLoading } = useProjectDetailQuery(projectId);
-  const { data: projectTasks = [] } = useTasksQuery(projectId ? { projectId } : undefined);
+  const { data: projectTasks = [] } = useTasksQuery(
+    projectId ? { projectId } : undefined,
+    Boolean(projectId)
+  );
   const {
     data: projectSummary,
     isLoading: isSummaryLoading,
     isError: isSummaryError,
-  } = useTaskSummaryQuery(projectId ? { projectId } : undefined);
+  } = useTaskSummaryQuery(projectId ? { projectId } : undefined, Boolean(projectId));
 
+  const summaryAvailable = Boolean(projectSummary) && !isSummaryError;
   const projectKpiItems: KpiItem[] = [
-    { key: 'total', label: 'Total', value: projectSummary?.total ?? 0 },
-    { key: 'open', label: 'Open', value: projectSummary?.open ?? 0, tone: 'info' },
-    { key: 'closed', label: 'Closed', value: projectSummary?.closed ?? 0, tone: 'success' },
-    { key: 'hold', label: 'Hold', value: projectSummary?.hold ?? 0, tone: 'danger' },
-    { key: 'reopen', label: 'Reopen', value: projectSummary?.reopened ?? 0, tone: 'warning' },
+    { key: 'total', label: 'Total', value: summaryAvailable ? projectSummary!.total : '--' },
+    { key: 'open', label: 'Open', value: summaryAvailable ? projectSummary!.open : '--', tone: 'info' },
+    { key: 'closed', label: 'Closed', value: summaryAvailable ? projectSummary!.closed : '--', tone: 'success' },
+    { key: 'hold', label: 'Hold', value: summaryAvailable ? projectSummary!.hold : '--', tone: 'danger' },
+    { key: 'reopen', label: 'Reopen', value: summaryAvailable ? projectSummary!.reopened : '--', tone: 'warning' },
     {
       key: 'done',
       label: 'Done %',
-      value: `${projectSummary?.completionPercentage ?? 0}%`,
+      value: summaryAvailable ? `${projectSummary!.completionPercentage}%` : '--',
       tone: 'success',
     },
   ];
@@ -73,7 +77,7 @@ export const ProjectDetailScreen: React.FC = () => {
           </AppText>
           <Badge
             label={`${project.completionPercentage}% Done`}
-            tone={project.completionPercentage >= 75 ? 'success' : 'info'}
+            tone="info"
           />
         </View>
 

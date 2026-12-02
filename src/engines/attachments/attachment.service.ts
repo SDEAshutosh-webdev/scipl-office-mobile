@@ -470,6 +470,17 @@ class AttachmentService {
     if (!scope) {
       throw new Error('Authenticated, unlocked session required to upload attachments.');
     }
+    const { appConfig } = require('@/core/config');
+    if (provider.isSimulatedDevProvider && !appConfig.useMockApi) {
+      throw new Error('Simulated upload provider is prohibited when mock API mode is disabled.');
+    }
+    if (!session.file.localUri || !session.file.localUri.trim()) {
+      throw new Error('Attachment upload requires an actual local file reference (localUri).');
+    }
+    const nativeExists = await attachmentAdapter.privateFileExists(session.file.localUri);
+    if (nativeExists === false) {
+      throw new Error('Local attachment file does not exist or is no longer accessible.');
+    }
     const gen = this.operationGeneration;
     session.status = 'uploading';
     session.file.uploadState = 'uploading';
@@ -482,8 +493,8 @@ class AttachmentService {
       if (gen !== this.operationGeneration || !isSameScope(scope)) {
         throw new Error('Upload cancelled due to session or workspace change.');
       }
-      if (!result.serverAttachmentId) {
-        throw new Error('Upload provider did not return a server-issued attachment ID.');
+      if (!result.serverAttachmentId || result.serverAttachmentId.startsWith('att_')) {
+        throw new Error('Upload provider did not return a verified server-issued attachment ID.');
       }
       session.status = 'completed';
       session.chunksUploaded = session.chunksTotal;

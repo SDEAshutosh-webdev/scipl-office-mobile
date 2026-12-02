@@ -24,6 +24,7 @@ import {
 } from '../auth/authorization';
 import {
   initialMockTasks,
+  mockAttendanceRecords,
   mockDivisions,
   mockTeams,
   mockProjects,
@@ -34,9 +35,11 @@ import {
   mockOrgBetaEmployee,
   mockOrgBetaTask,
 } from './mockFixtures';
+import { PeriodPreset, resolvePeriodQueryParams } from './periodParams';
 
 export interface MockAuthContext {
   userId?: string;
+  accountId?: string;
   employeeId?: string;
   displayName?: string;
   designation?: string;
@@ -58,6 +61,7 @@ import {
   TaskKpis,
   TaskSummaryResponse,
   ReviewQueueSummaryResponse,
+  EligibleReviewerItem,
   CompareAnalyticsResponse,
   CompareDimension,
   TrendSeriesResponse,
@@ -72,6 +76,19 @@ import {
   DashboardResponse,
   DivisionOverviewResponse,
 } from '@/contracts/models';
+import {
+  AdminEmployeeOnboardRequest,
+  AdminEmployeeRecord,
+  AdminOrgUnitUpsertRequest,
+  AppConfigSettings,
+  AssignScopedRoleRequest,
+  AuditLogItem,
+  CreateCustomRoleRequest,
+  CreateDelegationRequest,
+  CustomRoleDefinition,
+  DepartmentItem,
+  RoleDelegationItem,
+} from '@/contracts/admin';
 
 class MockTransportService {
   private divisions: DivisionItem[] = [
@@ -96,7 +113,15 @@ class MockTransportService {
   ];
   private uploadedAttachments = new Map<
     string,
-    TaskAttachment & { organisationId: string; uploadedByEmployeeId: string }
+    TaskAttachment & {
+      organisationId: string;
+      uploadedByAccountId: string;
+      uploadedByEmployeeId: string;
+      localUri: string;
+      sha256?: string;
+      sharedWithAccountIds?: string[];
+      sharedWithEmployeeIds?: string[];
+    }
   >();
   private recurrenceSchedules = new Map<
     string,
@@ -116,6 +141,7 @@ class MockTransportService {
       interval: number;
       estimatedDurationMinutes: number;
       workflowTemplateCode?: WorkflowTemplateCode;
+      workflowVersion?: number;
       designatedReviewers?: Partial<Record<WorkflowStageCode, string>>;
       checklistItems?: string[];
       attachmentIds?: string[];
@@ -123,8 +149,136 @@ class MockTransportService {
       stoppedAtUtc?: string;
       stoppedBy?: string;
       occurrencesGenerated: number;
+      generatedOccurrenceKeys: Set<string>;
     }
   >();
+  private employeeRoleAssignments = new Map<string, ScopedRoleAssignment[]>([
+    [
+      'emp-md-01',
+      [
+        {
+          roleId: 'role-md',
+          roleCode: 'MD',
+          roleName: 'Managing Director',
+          scopeType: 'organisation',
+          scopeId: 'org-scipl',
+          capabilities: [
+            'dashboard.view',
+            'tasks.view',
+            'tasks.assign',
+            'tasks.assign.bulk',
+            'tasks.review',
+            'tasks.qa',
+            'tasks.qc',
+            'tasks.approve',
+            'tasks.verify',
+            'tasks.close',
+            'tasks.reopen',
+          ],
+        },
+      ],
+    ],
+    [
+      'emp_1',
+      [
+        {
+          roleId: 'role-md',
+          roleCode: 'MD',
+          roleName: 'Managing Director',
+          scopeType: 'organisation',
+          scopeId: 'org-scipl',
+          capabilities: [
+            'tasks.view',
+            'tasks.assign',
+            'tasks.review',
+            'tasks.qa',
+            'tasks.qc',
+            'tasks.approve',
+            'tasks.verify',
+            'tasks.close',
+          ],
+        },
+      ],
+    ],
+    [
+      'emp-dm-01',
+      [
+        {
+          roleId: 'role-dm-div-a',
+          roleCode: 'DIVISION_MANAGER',
+          roleName: 'Division Manager',
+          scopeType: 'division',
+          scopeId: 'div-a',
+          capabilities: ['tasks.view', 'tasks.assign', 'tasks.review', 'tasks.approve'],
+        },
+      ],
+    ],
+    [
+      'emp-multi-01',
+      [
+        {
+          roleId: 'role-custom-qa',
+          roleCode: 'QUALITY_AUDITOR',
+          roleName: 'Quality Auditor (Custom)',
+          scopeType: 'division',
+          scopeId: 'div-b',
+          capabilities: ['tasks.view', 'tasks.qa', 'tasks.approve'],
+        },
+      ],
+    ],
+    [
+      'emp_102',
+      [
+        {
+          roleId: 'role-qa-102',
+          roleCode: 'QUALITY_OFFICER',
+          roleName: 'Junior Quality Officer',
+          scopeType: 'organisation',
+          scopeId: 'org-scipl',
+          capabilities: ['tasks.view', 'tasks.review', 'tasks.qa', 'tasks.qc'],
+        },
+      ],
+    ],
+    [
+      'emp_2',
+      [
+        {
+          roleId: 'role-dm-2',
+          roleCode: 'DIVISION_MANAGER',
+          roleName: 'Division Manager',
+          scopeType: 'division',
+          scopeId: '2',
+          capabilities: ['tasks.view', 'tasks.review', 'tasks.qa', 'tasks.qc', 'tasks.approve', 'tasks.verify'],
+        },
+      ],
+    ],
+    [
+      'emp_3',
+      [
+        {
+          roleId: 'role-dm-3',
+          roleCode: 'DIVISION_MANAGER',
+          roleName: 'Division Manager',
+          scopeType: 'division',
+          scopeId: '3',
+          capabilities: ['tasks.view', 'tasks.review', 'tasks.qa', 'tasks.qc', 'tasks.approve', 'tasks.verify'],
+        },
+      ],
+    ],
+    [
+      'emp_4',
+      [
+        {
+          roleId: 'role-dm-4',
+          roleCode: 'DIVISION_MANAGER',
+          roleName: 'Division Manager',
+          scopeType: 'division',
+          scopeId: '4',
+          capabilities: ['tasks.view', 'tasks.review', 'tasks.qa', 'tasks.qc', 'tasks.approve', 'tasks.verify'],
+        },
+      ],
+    ],
+  ]);
   private notifications: NotificationItem[] = mockNotifications.map((n) => ({
     ...n,
     organisationId: n.organisationId ?? 'org-scipl',
@@ -210,34 +364,59 @@ class MockTransportService {
     };
   }
 
-  public getAttendanceKpis(authContext?: MockAuthContext | null): AttendanceKpis {
-    const ctx = this.requireAuthContext(authContext);
-    const canViewAtt = this.canAccessAny(
-      ctx.roleAssignments,
-      ['attendance.view', 'attendance.read_scope'],
-      {
-        organisationId: ctx.organisationId ?? null,
-        activeOrganisationId: ctx.organisationId ?? null,
-        scopeType: 'organisation',
-      }
-    );
-    if (!canViewAtt) {
-      throw new AppError({
-        title: 'Forbidden',
-        status: 403,
-        detail: 'You do not have permission to view organisation attendance summary.',
-      });
-    }
+  public getAttendanceKpis(
+    paramsOrCtx?:
+      | {
+          period?: string;
+          from?: string;
+          to?: string;
+          timeZone?: string;
+          divisionId?: string;
+          teamId?: string;
+          projectId?: string;
+          employeeId?: string;
+          status?: string;
+          query?: string;
+        }
+      | MockAuthContext
+      | null,
+    maybeAuthContext?: MockAuthContext | null
+  ): AttendanceKpis {
+    const isParams =
+      paramsOrCtx &&
+      !('roleAssignments' in paramsOrCtx) &&
+      !('organisationId' in paramsOrCtx);
+    const params = isParams
+      ? (paramsOrCtx as {
+          period?: string;
+          from?: string;
+          to?: string;
+          timeZone?: string;
+          divisionId?: string;
+          teamId?: string;
+          projectId?: string;
+          employeeId?: string;
+          status?: string;
+          query?: string;
+        })
+      : undefined;
+    const authContext = isParams ? maybeAuthContext : (paramsOrCtx as MockAuthContext | null | undefined);
+    const effectiveParams =
+      !params?.period && !params?.from && !params?.to
+        ? { ...params, period: 'today' }
+        : params;
+    const records = this.filterAuthorizedAttendanceRecords(effectiveParams, authContext);
+    const uniqueEmployees = new Set(records.map((r) => r.employeeId));
     return {
-      totalRecords: 1050,
-      uniqueEmployeeCount: 1050,
-      present: 822,
-      late: 137,
-      absent: 46,
-      leave: 45,
-      off: 0,
+      totalRecords: records.length,
+      uniqueEmployeeCount: uniqueEmployees.size,
+      present: records.filter((r) => r.status === 'Present').length,
+      late: records.filter((r) => r.status === 'Late').length,
+      absent: records.filter((r) => r.status === 'Absent').length,
+      leave: records.filter((r) => r.status === 'Leave').length,
+      off: records.filter((r) => r.status === 'Off').length,
       unknown: 0,
-      unit: 'employees',
+      unit: records.length > uniqueEmployees.size ? 'employee-days' : 'employees',
     };
   }
 
@@ -310,38 +489,54 @@ class MockTransportService {
       return true;
     }
 
-    if (task.divisionName) {
-      const div = this.divisions.find(
-        (d) => d.name === task.divisionName && (d.organisationId ?? 'org-scipl') === resourceOrgId
-      );
-      if (
-        div &&
-        this.canAccessAny(assignments, taskCaps, {
-          organisationId: resourceOrgId,
-          activeOrganisationId: orgId,
-          scopeType: 'division',
-          scopeId: div.id,
-        })
-      ) {
-        return true;
-      }
+    const taskDivId =
+      task.divisionId ??
+      (task.divisionName
+        ? this.divisions.find(
+            (d) => d.name === task.divisionName && (d.organisationId ?? 'org-scipl') === resourceOrgId
+          )?.id
+        : undefined);
+    if (
+      taskDivId &&
+      this.canAccessAny(assignments, taskCaps, {
+        organisationId: resourceOrgId,
+        activeOrganisationId: orgId,
+        scopeType: 'division',
+        scopeId: taskDivId,
+      })
+    ) {
+      return true;
     }
 
-    if (task.teamName) {
-      const team = this.teams.find(
-        (tm) => tm.name === task.teamName && (tm.organisationId ?? 'org-scipl') === resourceOrgId
-      );
-      if (
-        team &&
-        this.canAccessAny(assignments, taskCaps, {
-          organisationId: resourceOrgId,
-          activeOrganisationId: orgId,
-          scopeType: 'team',
-          scopeId: team.id,
-        })
-      ) {
-        return true;
-      }
+    const taskTeamId =
+      task.teamId ??
+      (task.teamName
+        ? this.teams.find(
+            (tm) => tm.name === task.teamName && (tm.organisationId ?? 'org-scipl') === resourceOrgId
+          )?.id
+        : undefined);
+    if (
+      taskTeamId &&
+      this.canAccessAny(assignments, taskCaps, {
+        organisationId: resourceOrgId,
+        activeOrganisationId: orgId,
+        scopeType: 'team',
+        scopeId: taskTeamId,
+      })
+    ) {
+      return true;
+    }
+
+    if (
+      task.projectId &&
+      this.canAccessAny(assignments, taskCaps, {
+        organisationId: resourceOrgId,
+        activeOrganisationId: orgId,
+        scopeType: 'project',
+        scopeId: task.projectId,
+      })
+    ) {
+      return true;
     }
 
     const empId = ctx.employeeId || ctx.userId;
@@ -382,38 +577,54 @@ class MockTransportService {
       return true;
     }
 
-    if (task.divisionName) {
-      const div = this.divisions.find(
-        (d) => d.name === task.divisionName && (d.organisationId ?? 'org-scipl') === resourceOrgId
-      );
-      if (
-        div &&
-        this.canAccessAny(assignments, capabilities, {
-          organisationId: resourceOrgId,
-          activeOrganisationId: orgId,
-          scopeType: 'division',
-          scopeId: div.id,
-        })
-      ) {
-        return true;
-      }
+    const taskDivId =
+      task.divisionId ??
+      (task.divisionName
+        ? this.divisions.find(
+            (d) => d.name === task.divisionName && (d.organisationId ?? 'org-scipl') === resourceOrgId
+          )?.id
+        : undefined);
+    if (
+      taskDivId &&
+      this.canAccessAny(assignments, capabilities, {
+        organisationId: resourceOrgId,
+        activeOrganisationId: orgId,
+        scopeType: 'division',
+        scopeId: taskDivId,
+      })
+    ) {
+      return true;
     }
 
-    if (task.teamName) {
-      const tm = this.teams.find(
-        (t) => t.name === task.teamName && (t.organisationId ?? 'org-scipl') === resourceOrgId
-      );
-      if (
-        tm &&
-        this.canAccessAny(assignments, capabilities, {
-          organisationId: resourceOrgId,
-          activeOrganisationId: orgId,
-          scopeType: 'team',
-          scopeId: tm.id,
-        })
-      ) {
-        return true;
-      }
+    const taskTeamId =
+      task.teamId ??
+      (task.teamName
+        ? this.teams.find(
+            (t) => t.name === task.teamName && (t.organisationId ?? 'org-scipl') === resourceOrgId
+          )?.id
+        : undefined);
+    if (
+      taskTeamId &&
+      this.canAccessAny(assignments, capabilities, {
+        organisationId: resourceOrgId,
+        activeOrganisationId: orgId,
+        scopeType: 'team',
+        scopeId: taskTeamId,
+      })
+    ) {
+      return true;
+    }
+
+    if (
+      task.projectId &&
+      this.canAccessAny(assignments, capabilities, {
+        organisationId: resourceOrgId,
+        activeOrganisationId: orgId,
+        scopeType: 'project',
+        scopeId: task.projectId,
+      })
+    ) {
+      return true;
     }
 
     const empId = ctx.employeeId || ctx.userId;
@@ -780,7 +991,9 @@ class MockTransportService {
           detail: 'Requested division filter is outside your authorised organisation scope.',
         });
       }
-      result = result.filter((t) => t.divisionName === div.name);
+      result = result.filter(
+        (t) => t.divisionId === params.divisionId || (!t.divisionId && t.divisionName === div.name)
+      );
     }
     if (params?.teamId) {
       const orgId = ctx.organisationId!;
@@ -794,7 +1007,7 @@ class MockTransportService {
           detail: `Unknown teamId filter: '${params.teamId}'.`,
         });
       }
-      result = result.filter((t) => t.teamName === team.name);
+      result = result.filter((t) => t.teamId === team.id || (!t.teamId && t.teamName === team.name));
     }
     if (params?.projectId) {
       const orgId = ctx.organisationId!;
@@ -808,7 +1021,9 @@ class MockTransportService {
           detail: `Unknown projectId filter: '${params.projectId}'.`,
         });
       }
-      result = result.filter((t) => t.projectName === project.name);
+      result = result.filter(
+        (t) => t.projectId === project.id || (!t.projectId && t.projectName === project.name)
+      );
     }
     if (params?.divisionName) {
       result = result.filter((t) => t.divisionName === params.divisionName);
@@ -1044,18 +1259,24 @@ class MockTransportService {
 
     if (params?.divisionId) {
       const divName = this.divisions.find((d) => d.id === params.divisionId)?.name;
-      candidates = candidates.filter((t) => t.divisionName === divName);
+      candidates = candidates.filter(
+        (t) => t.divisionId === params.divisionId || (!t.divisionId && t.divisionName === divName)
+      );
     }
     if (params?.divisionName) {
       candidates = candidates.filter((t) => t.divisionName === params.divisionName);
     }
     if (params?.teamId) {
       const teamName = this.teams.find((tm) => tm.id === params.teamId)?.name;
-      candidates = candidates.filter((t) => t.teamName === teamName);
+      candidates = candidates.filter(
+        (t) => t.teamId === params.teamId || (!t.teamId && t.teamName === teamName)
+      );
     }
     if (params?.projectId) {
       const projName = this.projects.find((p) => p.id === params.projectId)?.name;
-      candidates = candidates.filter((t) => t.projectName === projName);
+      candidates = candidates.filter(
+        (t) => t.projectId === params.projectId || (!t.projectId && t.projectName === projName)
+      );
     }
     if (params?.employeeId) {
       candidates = candidates.filter(
@@ -1222,29 +1443,51 @@ class MockTransportService {
   }
 
   public uploadAttachment(
-    meta: { name: string; sizeBytes: number; mimeType: string },
+    meta: {
+      name: string;
+      sizeBytes: number;
+      mimeType: string;
+      localUri?: string;
+      fileRef?: string;
+      sha256?: string;
+      sharedWithEmployeeIds?: string[];
+      sharedWithAccountIds?: string[];
+    },
     authContext?: MockAuthContext | null
   ): TaskAttachment {
     const ctx = this.requireAuthContext(authContext);
     const trimmedName = meta.name?.trim();
-    if (!trimmedName || !Number.isFinite(meta.sizeBytes) || meta.sizeBytes <= 0 || !meta.mimeType?.trim()) {
+    const fileRef = (meta.localUri ?? meta.fileRef)?.trim();
+    if (
+      !trimmedName ||
+      !Number.isFinite(meta.sizeBytes) ||
+      meta.sizeBytes <= 0 ||
+      !meta.mimeType?.trim() ||
+      !fileRef
+    ) {
       throw new AppError({
         title: 'Validation Error',
         status: 400,
-        detail: 'Valid attachment name, positive sizeBytes, and mimeType are required for upload.',
+        detail:
+          'Valid attachment name, positive sizeBytes, mimeType, and local file reference (localUri) are required for upload.',
       });
     }
     const serverId = `srv_att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const record: TaskAttachment & { organisationId: string; uploadedByEmployeeId: string } = {
+    const record = {
       id: serverId,
       taskId: '',
       name: trimmedName,
       sizeBytes: meta.sizeBytes,
       mimeType: meta.mimeType.trim(),
-      scanStatus: 'Ready',
+      scanStatus: 'Ready' as const,
       uploadedAtUtc: new Date().toISOString(),
       organisationId: ctx.organisationId!,
+      uploadedByAccountId: ctx.accountId || ctx.userId || '',
       uploadedByEmployeeId: ctx.employeeId || ctx.userId || '',
+      localUri: fileRef,
+      sha256: meta.sha256,
+      sharedWithAccountIds: meta.sharedWithAccountIds,
+      sharedWithEmployeeIds: meta.sharedWithEmployeeIds,
     };
     this.uploadedAttachments.set(serverId, record);
     return {
@@ -1266,6 +1509,8 @@ class MockTransportService {
   ): TaskAttachment[] {
     const resolved: TaskAttachment[] = [];
     const seen = new Set<string>(existingIds);
+    const actorAccountId = ctx.accountId || ctx.userId || '';
+    const actorEmployeeId = ctx.employeeId || ctx.userId || '';
     for (const rawId of attachmentIds) {
       const id = rawId?.trim();
       if (!id) {
@@ -1297,6 +1542,19 @@ class MockTransportService {
           detail: `Attachment '${id}' belongs to another organisation.`,
         });
       }
+      const isUploader =
+        (Boolean(actorAccountId) && stored.uploadedByAccountId === actorAccountId) ||
+        (Boolean(actorEmployeeId) && stored.uploadedByEmployeeId === actorEmployeeId);
+      const isShared =
+        (Boolean(actorAccountId) && stored.sharedWithAccountIds?.includes(actorAccountId)) ||
+        (Boolean(actorEmployeeId) && stored.sharedWithEmployeeIds?.includes(actorEmployeeId));
+      if (!isUploader && !isShared) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: `Attachment '${id}' is owned by another account and has not been shared with you.`,
+        });
+      }
       seen.add(id);
       resolved.push({
         id: stored.id,
@@ -1311,43 +1569,226 @@ class MockTransportService {
     return resolved;
   }
 
+  private getRoleAssignmentsForEmployee(
+    employeeId: string,
+    ctx: MockAuthContext
+  ): readonly ScopedRoleAssignment[] {
+    if (employeeId === (ctx.employeeId || ctx.userId)) {
+      return ctx.roleAssignments;
+    }
+    return this.employeeRoleAssignments.get(employeeId) ?? [];
+  }
+
+  private isEmployeeEligibleForStage(
+    assignments: readonly ScopedRoleAssignment[],
+    stage: WorkflowStageCode,
+    template: WorkflowTemplateDefinition,
+    scope: { organisationId: string; divisionId?: string; teamId?: string; projectId?: string }
+  ): boolean {
+    const requiredCaps = template.stageCapabilities?.[stage];
+    if (!requiredCaps || requiredCaps.length === 0) {
+      return false;
+    }
+    if (
+      this.canAccessAny(assignments, requiredCaps, {
+        organisationId: scope.organisationId,
+        activeOrganisationId: scope.organisationId,
+        scopeType: 'organisation',
+      })
+    ) {
+      return true;
+    }
+    if (
+      scope.divisionId &&
+      this.canAccessAny(assignments, requiredCaps, {
+        organisationId: scope.organisationId,
+        activeOrganisationId: scope.organisationId,
+        scopeType: 'division',
+        scopeId: scope.divisionId,
+      })
+    ) {
+      return true;
+    }
+    if (
+      scope.teamId &&
+      this.canAccessAny(assignments, requiredCaps, {
+        organisationId: scope.organisationId,
+        activeOrganisationId: scope.organisationId,
+        scopeType: 'team',
+        scopeId: scope.teamId,
+      })
+    ) {
+      return true;
+    }
+    if (
+      scope.projectId &&
+      this.canAccessAny(assignments, requiredCaps, {
+        organisationId: scope.organisationId,
+        activeOrganisationId: scope.organisationId,
+        scopeType: 'project',
+        scopeId: scope.projectId,
+      })
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  public getEligibleReviewers(
+    params?: {
+      workflowTemplateCode?: WorkflowTemplateCode;
+      stageCode?: WorkflowStageCode;
+      divisionId?: string;
+      teamId?: string;
+      projectId?: string;
+      excludeEmployeeId?: string;
+    },
+    authContext?: MockAuthContext | null
+  ): EligibleReviewerItem[] {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    const template = getLatestWorkflowTemplate(params?.workflowTemplateCode ?? 'general');
+    const verificationStages = params?.stageCode
+      ? [params.stageCode]
+      : template.stages.filter((s) => Boolean(template.stageCapabilities?.[s]?.length));
+
+    const results: EligibleReviewerItem[] = [];
+    const seenIds = new Set<string>();
+    const addCandidate = (candidate: {
+      id: string;
+      name: string;
+      designation: string;
+      divisionId: string;
+      divisionName: string;
+      teamId?: string;
+    }) => {
+      if (seenIds.has(candidate.id)) return;
+      if (
+        DEV_SIMULATION_POLICY_BOUNDARIES.enforceSeparationOfDuties &&
+        params?.excludeEmployeeId &&
+        candidate.id === params.excludeEmployeeId
+      ) {
+        return;
+      }
+      const assignments = this.getRoleAssignmentsForEmployee(candidate.id, ctx);
+      const eligibleStages = verificationStages.filter((stage) =>
+        this.isEmployeeEligibleForStage(assignments, stage, template, {
+          organisationId: orgId,
+          divisionId: params?.divisionId,
+          teamId: params?.teamId,
+          projectId: params?.projectId,
+        })
+      );
+      if (eligibleStages.length > 0) {
+        seenIds.add(candidate.id);
+        results.push({
+          employeeId: candidate.id,
+          name: candidate.name,
+          designation: candidate.designation,
+          divisionId: candidate.divisionId,
+          divisionName: candidate.divisionName,
+          teamId: candidate.teamId,
+          eligibleStages,
+        });
+      }
+    };
+
+    for (const emp of this.employees) {
+      if ((emp.organisationId ?? 'org-scipl') !== orgId) continue;
+      addCandidate(emp);
+    }
+    const actorId = ctx.employeeId || ctx.userId;
+    if (actorId && !seenIds.has(actorId)) {
+      addCandidate({
+        id: actorId,
+        name: ctx.displayName || actorId,
+        designation: ctx.designation || 'Employee',
+        divisionId: params?.divisionId || '1',
+        divisionName: 'Organisation',
+      });
+    }
+    return results;
+  }
+
   private validateDesignatedReviewers(
     designatedReviewers: Partial<Record<WorkflowStageCode, string>> | undefined,
     template: WorkflowTemplateDefinition,
     recipientEmployeeId: string,
+    scope: { divisionId?: string; teamId?: string; projectId?: string },
     ctx: MockAuthContext
   ): void {
-    if (!designatedReviewers) return;
     const orgId = ctx.organisationId!;
-    for (const [stageKey, reviewerId] of Object.entries(designatedReviewers)) {
-      if (!reviewerId) continue;
-      const stage = stageKey as WorkflowStageCode;
-      if (!template.stages.includes(stage)) {
-        throw new AppError({
-          title: 'Validation Error',
-          status: 400,
-          detail: `Stage '${stage}' does not belong to workflow template '${template.code}'.`,
+    if (designatedReviewers) {
+      for (const [stageKey, reviewerId] of Object.entries(designatedReviewers)) {
+        if (!reviewerId) continue;
+        const stage = stageKey as WorkflowStageCode;
+        if (!template.stages.includes(stage)) {
+          throw new AppError({
+            title: 'Validation Error',
+            status: 400,
+            detail: `Stage '${stage}' does not belong to workflow template '${template.code}'.`,
+          });
+        }
+        const emp = this.employees.find(
+          (e) => e.id === reviewerId && (e.organisationId ?? 'org-scipl') === orgId
+        );
+        const isAuthenticatedActor = reviewerId === (ctx.employeeId || ctx.userId);
+        if (!emp && !isAuthenticatedActor) {
+          throw new AppError({
+            title: 'Invalid Reviewer',
+            status: 400,
+            detail: `Designated reviewer '${reviewerId}' for stage '${stage}' is invalid or outside organisation.`,
+          });
+        }
+        if (
+          DEV_SIMULATION_POLICY_BOUNDARIES.enforceSeparationOfDuties &&
+          reviewerId === recipientEmployeeId
+        ) {
+          throw new AppError({
+            title: 'Separation of Duties Violation',
+            status: 400,
+            detail: `Assignee '${emp?.name || reviewerId}' cannot be designated reviewer for stage '${stage}'.`,
+          });
+        }
+        const assignments = this.getRoleAssignmentsForEmployee(reviewerId, ctx);
+        const eligible = this.isEmployeeEligibleForStage(assignments, stage, template, {
+          organisationId: orgId,
+          divisionId: scope.divisionId,
+          teamId: scope.teamId,
+          projectId: scope.projectId,
         });
+        if (!eligible) {
+          throw new AppError({
+            title: 'Ineligible Reviewer',
+            status: 400,
+            detail: `Designated reviewer '${emp?.name || reviewerId}' lacks required capability or scope for stage '${stage}'.`,
+          });
+        }
       }
-      const emp = this.employees.find(
-        (e) => e.id === reviewerId && (e.organisationId ?? 'org-scipl') === orgId
+    }
+
+    // Prevent assigning a workflow that has a verification stage with no eligible verifier
+    const verificationStages = template.stages.filter((s) =>
+      Boolean(template.stageCapabilities?.[s]?.length)
+    );
+    for (const stage of verificationStages) {
+      if (designatedReviewers?.[stage]) continue;
+      const eligible = this.getEligibleReviewers(
+        {
+          workflowTemplateCode: template.code,
+          stageCode: stage,
+          divisionId: scope.divisionId,
+          teamId: scope.teamId,
+          projectId: scope.projectId,
+          excludeEmployeeId: recipientEmployeeId,
+        },
+        ctx
       );
-      const isAuthenticatedActor = reviewerId === (ctx.employeeId || ctx.userId);
-      if (!emp && !isAuthenticatedActor) {
+      if (eligible.length === 0) {
         throw new AppError({
-          title: 'Invalid Reviewer',
+          title: 'No Eligible Verifier',
           status: 400,
-          detail: `Designated reviewer '${reviewerId}' for stage '${stage}' is invalid or outside organisation.`,
-        });
-      }
-      if (
-        DEV_SIMULATION_POLICY_BOUNDARIES.enforceSeparationOfDuties &&
-        reviewerId === recipientEmployeeId
-      ) {
-        throw new AppError({
-          title: 'Separation of Duties Violation',
-          status: 400,
-          detail: `Assignee '${emp?.name || reviewerId}' cannot be designated reviewer for stage '${stage}'.`,
+          detail: `Cannot assign workflow '${template.code}': no eligible verifier exists for stage '${stage}'.`,
         });
       }
     }
@@ -1367,23 +1808,45 @@ class MockTransportService {
     const employee = this.validateRecipientForAssignment(req.recipient, ctx, allowedCapabilities);
     const actor = this.getActorIdentity(ctx);
 
+    const effectiveDivisionId = req.recipient.divisionId ?? employee.divisionId;
+    if (req.recipient.divisionId) {
+      const div = this.divisions.find(
+        (d) => d.id === req.recipient.divisionId && (d.organisationId ?? 'org-scipl') === ctx.organisationId
+      );
+      if (!div) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown divisionId '${req.recipient.divisionId}' in recipient context.`,
+        });
+      }
+    }
+
+    let resolvedTeamId = employee.teamId;
     let resolvedTeamName = employee.teamName;
     if (req.recipient.teamId) {
       const team = this.teams.find(
         (tm) => tm.id === req.recipient.teamId && (tm.organisationId ?? 'org-scipl') === ctx.organisationId
       );
-      if (!team && employee.teamId !== req.recipient.teamId) {
+      if (!team) {
         throw new AppError({
           title: 'Validation Error',
           status: 400,
           detail: `Unknown teamId '${req.recipient.teamId}' in recipient context.`,
         });
       }
-      if (team) {
-        resolvedTeamName = team.name;
+      if (effectiveDivisionId && team.divisionId !== effectiveDivisionId) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Team '${team.name}' (${team.id}) does not belong to division '${effectiveDivisionId}'.`,
+        });
       }
+      resolvedTeamId = team.id;
+      resolvedTeamName = team.name;
     }
 
+    let resolvedProjectId: string | undefined = req.recipient.projectId;
     let resolvedProjectName: string | undefined;
     if (req.recipient.projectId) {
       const project = this.projects.find(
@@ -1396,11 +1859,29 @@ class MockTransportService {
           detail: `Unknown projectId '${req.recipient.projectId}' in recipient context.`,
         });
       }
+      if (effectiveDivisionId && project.divisionId !== effectiveDivisionId) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Project '${project.name}' (${project.id}) does not belong to division '${effectiveDivisionId}'.`,
+        });
+      }
+      resolvedProjectId = project.id;
       resolvedProjectName = project.name;
     }
 
     const template = getLatestWorkflowTemplate(req.workflowTemplateCode ?? 'general');
-    this.validateDesignatedReviewers(req.designatedReviewers, template, employee.id, ctx);
+    this.validateDesignatedReviewers(
+      req.designatedReviewers,
+      template,
+      employee.id,
+      {
+        divisionId: effectiveDivisionId,
+        teamId: resolvedTeamId,
+        projectId: resolvedProjectId,
+      },
+      ctx
+    );
 
     const taskId = `tsk_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
     const verifiedAttachments =
@@ -1452,6 +1933,9 @@ class MockTransportService {
         name: employee.name,
         designation: employee.designation,
       },
+      divisionId: effectiveDivisionId,
+      teamId: resolvedTeamId,
+      projectId: resolvedProjectId,
       teamName: resolvedTeamName,
       projectName: resolvedProjectName,
       divisionName: employee.divisionName,
@@ -1547,33 +2031,63 @@ class MockTransportService {
     tasks: TaskItem[];
   } {
     const ctx = this.requireAuthContext(authContext);
-    const template = getLatestWorkflowTemplate(req.workflowTemplateCode ?? 'general');
-    for (const rec of req.recipients) {
-      this.validateRecipientForAssignment(rec, ctx, ['tasks.assign']);
-      this.validateDesignatedReviewers(req.designatedReviewers, template, rec.employeeId, ctx);
+    if (!req.title?.trim() || !req.recipients || req.recipients.length === 0) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: 'Recurring task title and at least one recipient are required.',
+      });
     }
+    const template = getLatestWorkflowTemplate(req.workflowTemplateCode ?? 'general');
+    // Pre-validate all recipients, team/project ownership, reviewers, and attachments before mutating state
+    if (req.attachmentIds && req.attachmentIds.length > 0) {
+      this.resolveAndValidateAttachmentIds(req.attachmentIds, new Set<string>(), 'precheck', ctx);
+    }
+    for (const rec of req.recipients) {
+      const emp = this.validateRecipientForAssignment(rec, ctx, ['tasks.assign']);
+      const effectiveDivisionId = rec.divisionId ?? emp.divisionId;
+      if (rec.teamId) {
+        const team = this.teams.find(
+          (tm) => tm.id === rec.teamId && (tm.organisationId ?? 'org-scipl') === ctx.organisationId
+        );
+        if (!team || (effectiveDivisionId && team.divisionId !== effectiveDivisionId)) {
+          throw new AppError({
+            title: 'Validation Error',
+            status: 400,
+            detail: `Invalid teamId '${rec.teamId}' for recipient '${emp.id}'.`,
+          });
+        }
+      }
+      if (rec.projectId) {
+        const proj = this.projects.find(
+          (p) => p.id === rec.projectId && (p.organisationId ?? 'org-scipl') === ctx.organisationId
+        );
+        if (!proj || (effectiveDivisionId && proj.divisionId !== effectiveDivisionId)) {
+          throw new AppError({
+            title: 'Validation Error',
+            status: 400,
+            detail: `Invalid projectId '${rec.projectId}' for recipient '${emp.id}'.`,
+          });
+        }
+      }
+      this.validateDesignatedReviewers(
+        req.designatedReviewers,
+        template,
+        emp.id,
+        {
+          divisionId: effectiveDivisionId,
+          teamId: rec.teamId ?? emp.teamId,
+          projectId: rec.projectId,
+        },
+        ctx
+      );
+    }
+
     const scheduleId = `sched_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
     const frequency = req.schedule.frequency === 'Weekdays' ? 'Weekly' : req.schedule.frequency;
     const interval = req.schedule.interval || 1;
     const label = `${req.schedule.frequency} (Active)`;
-
-    this.recurrenceSchedules.set(scheduleId, {
-      scheduleId,
-      organisationId: ctx.organisationId!,
-      title: req.title,
-      description: req.description,
-      priority: req.priority,
-      recipients: req.recipients,
-      frequency: req.schedule.frequency,
-      interval,
-      estimatedDurationMinutes: req.estimatedDurationMinutes || 60,
-      workflowTemplateCode: req.workflowTemplateCode,
-      designatedReviewers: req.designatedReviewers,
-      checklistItems: req.checklistItems,
-      attachmentIds: req.attachmentIds,
-      active: true,
-      occurrencesGenerated: req.recipients.length,
-    });
+    const initialOccurrenceKey = 'occ_1';
 
     const generatedTasks = req.recipients.map((rec) => {
       return this.createTaskWithCapabilities(
@@ -1583,7 +2097,7 @@ class MockTransportService {
           priority: req.priority,
           dueAtUtc: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
           estimatedDurationMinutes: req.estimatedDurationMinutes,
-          workflowTemplateCode: req.workflowTemplateCode,
+          workflowTemplateCode: template.code,
           designatedReviewers: req.designatedReviewers,
           checklistItems: req.checklistItems,
           attachmentIds: req.attachmentIds,
@@ -1599,6 +2113,26 @@ class MockTransportService {
       );
     });
 
+    this.recurrenceSchedules.set(scheduleId, {
+      scheduleId,
+      organisationId: ctx.organisationId!,
+      title: req.title,
+      description: req.description,
+      priority: req.priority,
+      recipients: req.recipients,
+      frequency: req.schedule.frequency,
+      interval,
+      estimatedDurationMinutes: req.estimatedDurationMinutes || 60,
+      workflowTemplateCode: template.code,
+      workflowVersion: template.version,
+      designatedReviewers: req.designatedReviewers,
+      checklistItems: req.checklistItems,
+      attachmentIds: req.attachmentIds,
+      active: true,
+      occurrencesGenerated: generatedTasks.length,
+      generatedOccurrenceKeys: new Set([initialOccurrenceKey]),
+    });
+
     return {
       scheduleId,
       message: `Recurring schedule activated with ${req.schedule.frequency} cadence. First occurrence dispatched.`,
@@ -1609,7 +2143,8 @@ class MockTransportService {
 
   public generateNextRecurringOccurrence(
     scheduleId: string,
-    authContext?: MockAuthContext | null
+    authContext?: MockAuthContext | null,
+    occurrenceKey?: string
   ): TaskItem[] {
     const ctx = this.requireAuthContext(authContext);
     const schedule = this.recurrenceSchedules.get(scheduleId);
@@ -1625,6 +2160,15 @@ class MockTransportService {
         title: 'Schedule Stopped',
         status: 409,
         detail: `Recurrence schedule '${scheduleId}' has been stopped and cannot generate new occurrences.`,
+      });
+    }
+    const resolvedKey =
+      occurrenceKey?.trim() || `occ_${schedule.generatedOccurrenceKeys.size + 1}`;
+    if (schedule.generatedOccurrenceKeys.has(resolvedKey)) {
+      throw new AppError({
+        title: 'Duplicate Occurrence',
+        status: 409,
+        detail: `Occurrence '${resolvedKey}' has already been generated for schedule '${scheduleId}'.`,
       });
     }
     const frequency = schedule.frequency === 'Weekdays' ? 'Weekly' : (schedule.frequency as 'Once' | 'Daily' | 'Weekly' | 'Monthly');
@@ -1648,6 +2192,7 @@ class MockTransportService {
         { scheduleId, label: `${schedule.frequency} (Active)` }
       )
     );
+    schedule.generatedOccurrenceKeys.add(resolvedKey);
     schedule.occurrencesGenerated += tasks.length;
     return tasks;
   }
@@ -1897,16 +2442,50 @@ class MockTransportService {
             'tasks.reassign',
             'tasks.assign',
           ]);
+          const effectiveDivisionId = req.recipient.divisionId ?? newEmp.divisionId;
+          let nextTeamId = newEmp.teamId;
+          let nextTeamName = newEmp.teamName;
+          if (req.recipient.teamId) {
+            const tm = this.teams.find(
+              (t) => t.id === req.recipient?.teamId && (t.organisationId ?? 'org-scipl') === ctx.organisationId
+            );
+            if (!tm || (effectiveDivisionId && tm.divisionId !== effectiveDivisionId)) {
+              throw new AppError({
+                title: 'Validation Error',
+                status: 400,
+                detail: `Invalid teamId '${req.recipient.teamId}' for reassignment.`,
+              });
+            }
+            nextTeamId = tm.id;
+            nextTeamName = tm.name;
+          }
+          let nextProjectId = rawTask.projectId;
+          let nextProjectName = rawTask.projectName;
+          if (req.recipient.projectId) {
+            const proj = this.projects.find(
+              (p) => p.id === req.recipient?.projectId && (p.organisationId ?? 'org-scipl') === ctx.organisationId
+            );
+            if (!proj || (effectiveDivisionId && proj.divisionId !== effectiveDivisionId)) {
+              throw new AppError({
+                title: 'Validation Error',
+                status: 400,
+                detail: `Invalid projectId '${req.recipient.projectId}' for reassignment.`,
+              });
+            }
+            nextProjectId = proj.id;
+            nextProjectName = proj.name;
+          }
           rawTask.assignedTo = {
             id: newEmp.id,
             name: newEmp.name,
             designation: newEmp.designation,
           };
+          rawTask.divisionId = effectiveDivisionId;
           rawTask.divisionName = newEmp.divisionName;
-          rawTask.teamName = newEmp.teamName;
-          rawTask.projectName = req.recipient.projectId
-            ? this.projects.find((p) => p.id === req.recipient?.projectId)?.name ?? rawTask.projectName
-            : rawTask.projectName;
+          rawTask.teamId = nextTeamId;
+          rawTask.teamName = nextTeamName;
+          rawTask.projectId = nextProjectId;
+          rawTask.projectName = nextProjectName;
           break;
         }
       }
@@ -2355,32 +2934,10 @@ class MockTransportService {
       },
       period,
       asOfUtc: new Date().toISOString(),
-      taskSummary: canViewTasks
-        ? this.getTaskSummary({ divisionId: resource.id }, ctx)
-        : {
-            total: 0,
-            open: 0,
-            closed: 0,
-            hold: 0,
-            reopened: 0,
-            dueToday: 0,
-            overdue: 0,
-            completionPercentage: 0,
-            asOfUtc: new Date().toISOString(),
-          },
-      attendanceSummary: canViewAttendance
-        ? resource.attendanceKpis
-        : {
-            totalRecords: 0,
-            uniqueEmployeeCount: 0,
-            present: 0,
-            late: 0,
-            absent: 0,
-            leave: 0,
-            off: 0,
-            unknown: 0,
-            unit: resource.attendanceKpis.unit,
-          },
+      taskSummary: canViewTasks ? this.getTaskSummary({ divisionId: resource.id }, ctx) : null,
+      attendanceSummary: canViewAttendance ? resource.attendanceKpis : null,
+      isTasksRestricted: !canViewTasks,
+      isAttendanceRestricted: !canViewAttendance,
       leaders,
       people,
       teams,
@@ -2630,91 +3187,1426 @@ class MockTransportService {
     return proj;
   }
 
-  public listAuditLogs(authContext?: MockAuthContext | null) {
+  public listAuditLogs(authContext?: MockAuthContext | null): AuditLogItem[] {
     const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
     if (
-      !hasAnyCapability(ctx.roleAssignments, 'admin.view', ctx.organisationId) &&
-      !hasAnyCapability(ctx.roleAssignments, 'admin.manage', ctx.organisationId)
+      !hasAnyCapability(ctx.roleAssignments, 'audit.view', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'admin.audit.view', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'roles.read', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'admin.view', orgId)
     ) {
       throw new AppError({
         title: 'Forbidden',
         status: 403,
-        detail: 'Administrator permission required to view audit logs.',
+        detail: 'Audit view permission required to inspect audit logs.',
       });
     }
-    return [
-      {
-        id: 'aud_1',
-        action: 'TASK_ASSIGNED',
-        actor: 'Ashok Rao (MD)',
-        target: 'Task: Monsoon Culvert Desilting (tsk_101)',
-        timestampUtc: new Date(Date.now() - 3600000).toISOString(),
-        ipAddress: '192.168.1.104',
-        status: 'SUCCESS',
-      },
-      {
-        id: 'aud_2',
-        action: 'WORKSPACE_SWITCHED',
-        actor: 'Ashok Rao (MD)',
-        target: 'Workspace: Managing Director (1)',
-        timestampUtc: new Date(Date.now() - 7200000).toISOString(),
-        ipAddress: '192.168.1.104',
-        status: 'SUCCESS',
-      },
-      {
-        id: 'aud_3',
-        action: 'ROLE_DELEGATION_UPDATED',
-        actor: 'Sunita Patil (ED)',
-        target: 'Delegation: Ward Operations Lead',
-        timestampUtc: new Date(Date.now() - 86400000).toISOString(),
-        ipAddress: '192.168.1.112',
-        status: 'SUCCESS',
-      },
-    ];
+    return this.auditLogs.filter((a) => (a.organisationId ?? 'org-scipl') === orgId);
   }
 
-  public listRoleDelegations(authContext?: MockAuthContext | null) {
+  public listRoleDelegations(authContext?: MockAuthContext | null): RoleDelegationItem[] {
     const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
     if (
-      !hasAnyCapability(ctx.roleAssignments, 'admin.view', ctx.organisationId) &&
-      !hasAnyCapability(ctx.roleAssignments, 'admin.manage', ctx.organisationId)
+      !hasAnyCapability(ctx.roleAssignments, 'delegations.read', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'delegations.manage', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'admins.manage_delegations', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'admin.view', orgId)
     ) {
       throw new AppError({
         title: 'Forbidden',
         status: 403,
-        detail: 'Administrator permission required to view role delegations.',
+        detail: 'Delegation read permission required to view role delegations.',
       });
     }
-    return [
+    const nowMs = Date.now();
+    return this.delegations
+      .filter((d) => (d.organisationId ?? 'org-scipl') === orgId)
+      .map((d) => {
+        const expired = new Date(d.validUntilUtc).getTime() <= nowMs;
+        return {
+          ...d,
+          active: d.active && !expired && !d.revokedAtUtc,
+        };
+      });
+  }
+
+  private departments: DepartmentItem[] = [
+    {
+      id: 'dept_civil',
+      organisationId: 'org-scipl',
+      name: 'Civil Design & Drainage',
+      code: 'CIV-DES',
+      divisionId: '1',
+      divisionName: 'Ward Infrastructure & Civil',
+      headEmployeeId: 'emp_1',
+      headName: 'Rajesh Sharma',
+      isActive: true,
+    },
+    {
+      id: 'dept_water',
+      organisationId: 'org-scipl',
+      name: 'Water Quality & Metering',
+      code: 'WAT-QM',
+      divisionId: '2',
+      divisionName: 'Water Supply & Quality',
+      headEmployeeId: 'emp_2',
+      headName: 'Sunita Patil',
+      isActive: true,
+    },
+  ];
+
+  private customRoles: CustomRoleDefinition[] = [
+    {
+      id: 'role-md',
+      organisationId: 'org-scipl',
+      code: 'MD',
+      name: 'Managing Director',
+      description: 'Executive organisation leadership role',
+      capabilities: [
+        'dashboard.view',
+        'tasks.view',
+        'tasks.assign',
+        'tasks.assign.bulk',
+        'tasks.approve',
+        'tasks.close',
+        'tasks.reopen',
+        'divisions.view',
+        'divisions.manage',
+        'projects.view',
+        'projects.manage',
+        'teams.view',
+        'teams.manage',
+        'employees.view',
+        'employees.manage',
+        'org.units.manage',
+        'memberships.manage',
+        'attendance.view',
+        'roles.read',
+        'roles.manage',
+        'delegations.read',
+        'delegations.manage',
+        'audit.view',
+        'config.manage',
+      ],
+      isSystemRole: true,
+      isActive: true,
+    },
+    {
+      id: 'role-dm',
+      organisationId: 'org-scipl',
+      code: 'DIVISION_MANAGER',
+      name: 'Division Manager',
+      description: 'Scoped division manager',
+      capabilities: ['dashboard.view', 'tasks.view', 'tasks.assign', 'tasks.approve', 'divisions.view', 'employees.view', 'attendance.view'],
+      isSystemRole: true,
+      isActive: true,
+    },
+    {
+      id: 'role-emp',
+      organisationId: 'org-scipl',
+      code: 'EMPLOYEE',
+      name: 'Employee',
+      description: 'Standard self-scoped employee access',
+      capabilities: ['dashboard.view', 'tasks.view', 'attendance.view'],
+      isSystemRole: true,
+      isActive: true,
+    },
+  ];
+
+  private employeeAdminMeta = new Map<
+    string,
+    {
+      isActive: boolean;
+      accountId?: string;
+      accountStatus: 'Active' | 'Deactivated' | 'None';
+      verificationStatus: 'Pending' | 'Verified';
+      reportingManagerId?: string;
+      projectIds: string[];
+    }
+  >();
+
+  private auditLogs: AuditLogItem[] = [
+    {
+      id: 'aud_1',
+      organisationId: 'org-scipl',
+      action: 'TASK_ASSIGNED',
+      actor: 'Ashok Rao (MD)',
+      actorEmployeeId: 'emp_1',
+      target: 'Task: Monsoon Culvert Desilting (tsk_101)',
+      targetType: 'Division',
+      timestampUtc: new Date(Date.now() - 3600000).toISOString(),
+      ipAddress: '192.168.1.104',
+      status: 'SUCCESS',
+      isDevFixture: true,
+    },
+    {
+      id: 'aud_2',
+      organisationId: 'org-scipl',
+      action: 'ROLE_DELEGATION_UPDATED',
+      actor: 'Sunita Patil (ED)',
+      actorEmployeeId: 'emp_2',
+      target: 'Delegation: Ward Operations Lead',
+      targetType: 'Delegation',
+      timestampUtc: new Date(Date.now() - 86400000).toISOString(),
+      ipAddress: '192.168.1.112',
+      status: 'SUCCESS',
+      isDevFixture: true,
+    },
+  ];
+
+  private delegations: RoleDelegationItem[] = [
+    {
+      id: 'del_1',
+      organisationId: 'org-scipl',
+      delegatorId: 'emp_1',
+      delegatorName: 'Rajesh Sharma',
+      delegateeId: 'emp_10',
+      delegateeName: 'Vikas Jadhav',
+      scope: 'Ward Infrastructure & Civil',
+      scopeType: 'division',
+      scopeId: '1',
+      role: 'Acting Chief Engineer',
+      delegatedCapabilities: ['tasks.view', 'tasks.approve'],
+      startsAtUtc: new Date(Date.now() - 86400000).toISOString(),
+      validUntilUtc: new Date(Date.now() + 7 * 86400000).toISOString(),
+      active: true,
+    },
+    {
+      id: 'del_2',
+      organisationId: 'org-scipl',
+      delegatorId: 'emp_2',
+      delegatorName: 'Sunita Patil',
+      delegateeId: 'emp_11',
+      delegateeName: 'Snehal Deshmukh',
+      scope: 'Water Supply & Quality',
+      scopeType: 'division',
+      scopeId: '2',
+      role: 'Acting Technical Director',
+      delegatedCapabilities: ['tasks.view', 'tasks.assign'],
+      startsAtUtc: new Date(Date.now() - 86400000).toISOString(),
+      validUntilUtc: new Date(Date.now() + 14 * 86400000).toISOString(),
+      active: true,
+    },
+  ];
+
+  private appConfigs = new Map<string, AppConfigSettings>([
+    [
+      'org-scipl',
       {
-        id: 'del_1',
-        delegatorId: 'emp_1',
-        delegatorName: 'Rajesh Sharma',
-        delegateeId: 'emp_10',
-        delegateeName: 'Vikas Jadhav',
-        scope: 'Ward Infrastructure & Civil',
-        role: 'Acting Chief Engineer',
-        validUntilUtc: new Date(Date.now() + 7 * 86400000).toISOString(),
-        active: true,
+        organisationId: 'org-scipl',
+        organisationName: 'Sthapatya Consultant (I) Pvt. Ltd.',
+        timeZone: 'Asia/Kolkata',
+        defaultLanguage: 'en',
+        requireBiometricForApprovals: false,
+        allowOfflineTaskDrafts: true,
+        updatedAtUtc: new Date(Date.now() - 86400000).toISOString(),
+        updatedBy: 'System Default',
       },
-      {
-        id: 'del_2',
-        delegatorId: 'emp_2',
-        delegatorName: 'Sunita Patil',
-        delegateeId: 'emp_11',
-        delegateeName: 'Snehal Deshmukh',
-        scope: 'Water Supply & Quality',
-        role: 'Acting Technical Director',
-        validUntilUtc: new Date(Date.now() + 14 * 86400000).toISOString(),
-        active: true,
-      },
-    ];
+    ],
+  ]);
+
+  private appendAuditLog(
+    ctx: MockAuthContext,
+    action: string,
+    target: string,
+    targetType: AuditLogItem['targetType'],
+    targetId?: string
+  ): void {
+    const actor = this.getActorIdentity(ctx);
+    this.auditLogs.unshift({
+      id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      organisationId: ctx.organisationId!,
+      action,
+      actor: `${actor.name} (${actor.id})`,
+      actorAccountId: ctx.accountId || ctx.userId,
+      actorEmployeeId: actor.id,
+      target,
+      targetType,
+      targetId,
+      timestampUtc: new Date().toISOString(),
+      ipAddress: '127.0.0.1',
+      status: 'SUCCESS',
+      isDevFixture: false,
+    });
+  }
+
+  private getActorGrantableCapabilities(ctx: MockAuthContext): Set<string> {
+    const caps = new Set<string>();
+    for (const r of ctx.roleAssignments) {
+      for (const c of r.capabilities) {
+        caps.add(c);
+      }
+    }
+    return caps;
+  }
+
+  public listAdminDepartments(authContext?: MockAuthContext | null): DepartmentItem[] {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (
+      !hasAnyCapability(ctx.roleAssignments, 'org.units.manage', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'divisions.view', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'divisions.read', orgId)
+    ) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Missing org.units.manage or divisions.view capability.',
+      });
+    }
+    return this.departments.filter((d) => d.organisationId === orgId);
+  }
+
+  public upsertOrgUnit(
+    req: AdminOrgUnitUpsertRequest,
+    authContext?: MockAuthContext | null
+  ): { unitType: string; id: string; name: string } {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    const unitCapMap: Record<AdminOrgUnitUpsertRequest['unitType'], string[]> = {
+      division: ['org.units.manage', 'divisions.manage'],
+      department: ['org.units.manage', 'departments.manage'],
+      team: ['org.units.manage', 'teams.manage'],
+      project: ['org.units.manage', 'projects.manage'],
+    };
+    const allowed = unitCapMap[req.unitType].some((c) =>
+      hasAnyCapability(ctx.roleAssignments, c, orgId)
+    );
+    if (!allowed) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `Missing required permission to manage ${req.unitType}s.`,
+      });
+    }
+    const trimmedName = req.name?.trim();
+    if (!trimmedName) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: `${req.unitType} name is required.`,
+      });
+    }
+
+    if (req.unitType === 'division') {
+      const code = (req.code || trimmedName.slice(0, 4)).trim().toUpperCase();
+      const dup = this.divisions.find(
+        (d) =>
+          (d.organisationId ?? 'org-scipl') === orgId &&
+          d.id !== req.id &&
+          (d.code.toLowerCase() === code.toLowerCase() || d.name.toLowerCase() === trimmedName.toLowerCase())
+      );
+      if (dup) {
+        throw new AppError({
+          title: 'Conflict',
+          status: 409,
+          detail: `Division '${trimmedName}' (${code}) already exists.`,
+        });
+      }
+      const leaderEmp = req.leaderId
+        ? this.employees.find((e) => e.id === req.leaderId && (e.organisationId ?? 'org-scipl') === orgId)
+        : undefined;
+      if (req.id) {
+        const existing = this.divisions.find(
+          (d) => d.id === req.id && (d.organisationId ?? 'org-scipl') === orgId
+        );
+        if (!existing) {
+          throw new AppError({ title: 'Not Found', status: 404, detail: `Division '${req.id}' not found.` });
+        }
+        existing.name = trimmedName;
+        existing.code = code;
+        if (leaderEmp) {
+          existing.leader = { id: leaderEmp.id, name: leaderEmp.name, designation: leaderEmp.designation };
+        }
+        this.appendAuditLog(ctx, 'ORG_DIVISION_UPDATED', `${existing.name} (${existing.id})`, 'Division', existing.id);
+        return { unitType: 'division', id: existing.id, name: existing.name };
+      }
+      const id = `div_${Date.now()}`;
+      const created: DivisionItem = {
+        id,
+        organisationId: orgId,
+        name: trimmedName,
+        code,
+        peopleCount: 0,
+        teamsCount: 0,
+        projectsCount: 0,
+        leader: leaderEmp
+          ? { id: leaderEmp.id, name: leaderEmp.name, designation: leaderEmp.designation }
+          : { id: ctx.employeeId || 'emp_1', name: ctx.displayName || 'Director', designation: 'Director' },
+        taskKpis: { total: 0, open: 0, closed: 0, hold: 0, reopened: 0, completionPercentage: 0 },
+        attendanceKpis: {
+          totalRecords: 0,
+          uniqueEmployeeCount: 0,
+          present: 0,
+          late: 0,
+          absent: 0,
+          leave: 0,
+          off: 0,
+          unknown: 0,
+          unit: 'employees',
+        },
+      };
+      this.divisions.push(created);
+      this.appendAuditLog(ctx, 'ORG_DIVISION_CREATED', `${created.name} (${created.id})`, 'Division', created.id);
+      return { unitType: 'division', id: created.id, name: created.name };
+    }
+
+    if (!req.divisionId) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: `Parent divisionId is required for ${req.unitType}.`,
+      });
+    }
+    const parentDiv = this.divisions.find(
+      (d) => d.id === req.divisionId && (d.organisationId ?? 'org-scipl') === orgId
+    );
+    if (!parentDiv) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: `Unknown parent divisionId '${req.divisionId}' in organisation.`,
+      });
+    }
+
+    if (req.unitType === 'department') {
+      const code = (req.code || trimmedName.slice(0, 6)).trim().toUpperCase();
+      const dup = this.departments.find(
+        (d) => d.organisationId === orgId && d.id !== req.id && d.code.toLowerCase() === code.toLowerCase()
+      );
+      if (dup) {
+        throw new AppError({ title: 'Conflict', status: 409, detail: `Department code '${code}' already exists.` });
+      }
+      const head = req.leaderId
+        ? this.employees.find((e) => e.id === req.leaderId && (e.organisationId ?? 'org-scipl') === orgId)
+        : undefined;
+      if (req.id) {
+        const existing = this.departments.find((d) => d.id === req.id && d.organisationId === orgId);
+        if (!existing) {
+          throw new AppError({ title: 'Not Found', status: 404, detail: `Department '${req.id}' not found.` });
+        }
+        existing.name = trimmedName;
+        existing.code = code;
+        existing.divisionId = parentDiv.id;
+        existing.divisionName = parentDiv.name;
+        if (typeof req.isActive === 'boolean') existing.isActive = req.isActive;
+        if (head) {
+          existing.headEmployeeId = head.id;
+          existing.headName = head.name;
+        }
+        this.appendAuditLog(ctx, 'ORG_DEPARTMENT_UPDATED', `${existing.name} (${existing.id})`, 'Department', existing.id);
+        return { unitType: 'department', id: existing.id, name: existing.name };
+      }
+      const id = `dept_${Date.now()}`;
+      this.departments.push({
+        id,
+        organisationId: orgId,
+        name: trimmedName,
+        code,
+        divisionId: parentDiv.id,
+        divisionName: parentDiv.name,
+        headEmployeeId: head?.id,
+        headName: head?.name,
+        isActive: req.isActive ?? true,
+      });
+      this.appendAuditLog(ctx, 'ORG_DEPARTMENT_CREATED', `${trimmedName} (${id})`, 'Department', id);
+      return { unitType: 'department', id, name: trimmedName };
+    }
+
+    if (req.unitType === 'team') {
+      const leadEmp = req.leaderId
+        ? this.employees.find((e) => e.id === req.leaderId && (e.organisationId ?? 'org-scipl') === orgId)
+        : undefined;
+      if (req.id) {
+        const existing = this.teams.find(
+          (t) => t.id === req.id && (t.organisationId ?? 'org-scipl') === orgId
+        );
+        if (!existing) {
+          throw new AppError({ title: 'Not Found', status: 404, detail: `Team '${req.id}' not found.` });
+        }
+        existing.name = trimmedName;
+        existing.divisionId = parentDiv.id;
+        existing.divisionName = parentDiv.name;
+        if (leadEmp) {
+          existing.lead = { id: leadEmp.id, name: leadEmp.name, designation: leadEmp.designation };
+        }
+        this.appendAuditLog(ctx, 'ORG_TEAM_UPDATED', `${existing.name} (${existing.id})`, 'Team', existing.id);
+        return { unitType: 'team', id: existing.id, name: existing.name };
+      }
+      const id = `team_${Date.now()}`;
+      this.teams.push({
+        id,
+        organisationId: orgId,
+        name: trimmedName,
+        divisionId: parentDiv.id,
+        divisionName: parentDiv.name,
+        lead: leadEmp
+          ? { id: leadEmp.id, name: leadEmp.name, designation: leadEmp.designation }
+          : parentDiv.leader,
+        memberCount: 0,
+        openTasksCount: 0,
+      });
+      this.appendAuditLog(ctx, 'ORG_TEAM_CREATED', `${trimmedName} (${id})`, 'Team', id);
+      return { unitType: 'team', id, name: trimmedName };
+    }
+
+    // project
+    const mgrEmp = req.leaderId
+      ? this.employees.find((e) => e.id === req.leaderId && (e.organisationId ?? 'org-scipl') === orgId)
+      : undefined;
+    if (req.id) {
+      const existing = this.projects.find(
+        (p) => p.id === req.id && (p.organisationId ?? 'org-scipl') === orgId
+      );
+      if (!existing) {
+        throw new AppError({ title: 'Not Found', status: 404, detail: `Project '${req.id}' not found.` });
+      }
+      existing.name = trimmedName;
+      existing.divisionId = parentDiv.id;
+      existing.divisionName = parentDiv.name;
+      if (mgrEmp) {
+        existing.manager = { id: mgrEmp.id, name: mgrEmp.name, designation: mgrEmp.designation };
+      }
+      this.appendAuditLog(ctx, 'ORG_PROJECT_UPDATED', `${existing.name} (${existing.id})`, 'Project', existing.id);
+      return { unitType: 'project', id: existing.id, name: existing.name };
+    }
+    const id = `proj_${Date.now()}`;
+    this.projects.push({
+      id,
+      organisationId: orgId,
+      name: trimmedName,
+      divisionId: parentDiv.id,
+      divisionName: parentDiv.name,
+      manager: mgrEmp
+        ? { id: mgrEmp.id, name: mgrEmp.name, designation: mgrEmp.designation }
+        : parentDiv.leader,
+      memberCount: 0,
+      completionPercentage: 0,
+    });
+    this.appendAuditLog(ctx, 'ORG_PROJECT_CREATED', `${trimmedName} (${id})`, 'Project', id);
+    return { unitType: 'project', id, name: trimmedName };
+  }
+
+  public deleteOrgUnit(
+    unitType: AdminOrgUnitUpsertRequest['unitType'],
+    id: string,
+    authContext?: MockAuthContext | null
+  ): { deleted: true } {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (!hasAnyCapability(ctx.roleAssignments, 'org.units.manage', orgId)) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Missing org.units.manage permission.',
+      });
+    }
+    const hasActiveTaskRef = this.tasks.some((t) => {
+      if ((t.organisationId ?? 'org-scipl') !== orgId) return false;
+      if (unitType === 'division') return t.divisionId === id;
+      if (unitType === 'team') return t.teamId === id;
+      if (unitType === 'project') return t.projectId === id;
+      return false;
+    });
+    if (hasActiveTaskRef) {
+      throw new AppError({
+        title: 'Conflict',
+        status: 409,
+        detail: `Cannot delete ${unitType} '${id}' because it is referenced by active or historical tasks.`,
+      });
+    }
+    if (unitType === 'division') {
+      const hasChildren =
+        this.teams.some((t) => t.divisionId === id && (t.organisationId ?? 'org-scipl') === orgId) ||
+        this.projects.some((p) => p.divisionId === id && (p.organisationId ?? 'org-scipl') === orgId);
+      if (hasChildren) {
+        throw new AppError({
+          title: 'Conflict',
+          status: 409,
+          detail: `Cannot delete division '${id}' while teams or projects belong to it.`,
+        });
+      }
+      this.divisions = this.divisions.filter((d) => !(d.id === id && (d.organisationId ?? 'org-scipl') === orgId));
+    } else if (unitType === 'department') {
+      this.departments = this.departments.filter((d) => !(d.id === id && d.organisationId === orgId));
+    } else if (unitType === 'team') {
+      this.teams = this.teams.filter((t) => !(t.id === id && (t.organisationId ?? 'org-scipl') === orgId));
+    } else if (unitType === 'project') {
+      this.projects = this.projects.filter((p) => !(p.id === id && (p.organisationId ?? 'org-scipl') === orgId));
+    }
+    this.appendAuditLog(ctx, 'ORG_UNIT_DELETED', `${unitType}:${id}`, 'Division', id);
+    return { deleted: true };
+  }
+
+  public listAdminEmployees(authContext?: MockAuthContext | null): AdminEmployeeRecord[] {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (
+      !hasAnyCapability(ctx.roleAssignments, 'employees.manage', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'employees.view', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'employees.read', orgId)
+    ) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Missing employees.manage or employees.view permission.',
+      });
+    }
+    return this.employees
+      .filter((e) => (e.organisationId ?? 'org-scipl') === orgId)
+      .map((e) => {
+        const meta = this.employeeAdminMeta.get(e.id);
+        const mgr = meta?.reportingManagerId
+          ? this.employees.find((m) => m.id === meta.reportingManagerId)
+          : undefined;
+        return {
+          id: e.id,
+          organisationId: e.organisationId ?? 'org-scipl',
+          employeeCode: e.employeeCode,
+          name: e.name,
+          designation: e.designation,
+          phone: e.phone,
+          email: e.email,
+          divisionId: e.divisionId,
+          divisionName: e.divisionName,
+          teamId: e.teamId,
+          teamName: e.teamName,
+          projectIds: meta?.projectIds ?? [],
+          reportingManagerId: meta?.reportingManagerId,
+          reportingManagerName: mgr?.name,
+          isActive: meta?.isActive ?? true,
+          accountId: meta?.accountId ?? `acc_${e.id}`,
+          accountStatus: meta?.accountStatus ?? 'Active',
+          verificationStatus: meta?.verificationStatus ?? 'Verified',
+        };
+      });
+  }
+
+  public onboardEmployee(
+    req: AdminEmployeeOnboardRequest,
+    authContext?: MockAuthContext | null
+  ): AdminEmployeeRecord {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (!hasAnyCapability(ctx.roleAssignments, 'employees.manage', orgId)) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Missing employees.manage permission to onboard employees.',
+      });
+    }
+    const code = req.employeeCode?.trim().toUpperCase();
+    const name = req.name?.trim();
+    const phone = req.phone?.trim();
+    if (!code || !name || !phone || !req.divisionId) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: 'employeeCode, name, phone, and divisionId are required.',
+      });
+    }
+    const dupCode = this.employees.find(
+      (e) => (e.organisationId ?? 'org-scipl') === orgId && e.employeeCode.toUpperCase() === code
+    );
+    if (dupCode) {
+      throw new AppError({
+        title: 'Conflict',
+        status: 409,
+        detail: `Employee code '${code}' already exists in this organisation.`,
+      });
+    }
+    const dupPhone = this.employees.find(
+      (e) => (e.organisationId ?? 'org-scipl') === orgId && e.phone === phone
+    );
+    if (dupPhone) {
+      throw new AppError({
+        title: 'Conflict',
+        status: 409,
+        detail: `Phone '${phone}' is already registered to another employee.`,
+      });
+    }
+    const div = this.divisions.find(
+      (d) => d.id === req.divisionId && (d.organisationId ?? 'org-scipl') === orgId
+    );
+    if (!div) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: `Unknown divisionId '${req.divisionId}'.`,
+      });
+    }
+    let teamName: string | undefined;
+    if (req.teamId) {
+      const tm = this.teams.find(
+        (t) => t.id === req.teamId && (t.organisationId ?? 'org-scipl') === orgId && t.divisionId === div.id
+      );
+      if (!tm) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Team '${req.teamId}' not found in division '${div.id}'.`,
+        });
+      }
+      teamName = tm.name;
+    }
+
+    const employeeId = `emp_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    const accountId = req.createAccount ? `acc_${Date.now()}` : undefined;
+    const newEmp: EmployeeItem = {
+      id: employeeId,
+      organisationId: orgId,
+      employeeCode: code,
+      name,
+      designation: req.designation?.trim() || 'Employee',
+      divisionId: div.id,
+      divisionName: div.name,
+      teamId: req.teamId,
+      teamName,
+      todayAttendance: 'Present',
+      openTasksCount: 0,
+      closedTasksCount: 0,
+      phone,
+      email: req.email?.trim(),
+    };
+    this.employees.push(newEmp);
+    this.employeeAdminMeta.set(employeeId, {
+      isActive: true,
+      accountId,
+      accountStatus: req.createAccount ? 'Active' : 'None',
+      verificationStatus: req.createAccount ? 'Pending' : 'Verified',
+      reportingManagerId: req.reportingManagerId,
+      projectIds: req.projectIds ?? [],
+    });
+
+    if (req.roleAssignments && req.roleAssignments.length > 0) {
+      for (const ra of req.roleAssignments) {
+        this.assignScopedRole(
+          { employeeId, roleId: ra.roleId, scopeType: ra.scopeType, scopeId: ra.scopeId },
+          ctx
+        );
+      }
+    }
+    this.appendAuditLog(ctx, 'EMPLOYEE_ONBOARDED', `${name} (${code})`, 'Employee', employeeId);
+    return this.listAdminEmployees(ctx).find((e) => e.id === employeeId)!;
+  }
+
+  public setEmployeeActivation(
+    employeeId: string,
+    isActive: boolean,
+    authContext?: MockAuthContext | null
+  ): AdminEmployeeRecord {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (!hasAnyCapability(ctx.roleAssignments, 'employees.manage', orgId)) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Missing employees.manage permission.',
+      });
+    }
+    const emp = this.employees.find(
+      (e) => e.id === employeeId && (e.organisationId ?? 'org-scipl') === orgId
+    );
+    if (!emp) {
+      throw new AppError({ title: 'Not Found', status: 404, detail: `Employee '${employeeId}' not found.` });
+    }
+    if (!isActive && employeeId === (ctx.employeeId || ctx.userId)) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'You cannot deactivate your own active account.',
+      });
+    }
+    const prev = this.employeeAdminMeta.get(employeeId) ?? {
+      isActive: true,
+      accountId: `acc_${employeeId}`,
+      accountStatus: 'Active' as const,
+      verificationStatus: 'Verified' as const,
+      projectIds: [],
+    };
+    this.employeeAdminMeta.set(employeeId, {
+      ...prev,
+      isActive,
+      accountStatus: prev.accountStatus === 'None' ? 'None' : isActive ? 'Active' : 'Deactivated',
+    });
+    this.appendAuditLog(
+      ctx,
+      isActive ? 'EMPLOYEE_ACTIVATED' : 'EMPLOYEE_DEACTIVATED',
+      `${emp.name} (${emp.employeeCode})`,
+      'Employee',
+      employeeId
+    );
+    return this.listAdminEmployees(ctx).find((e) => e.id === employeeId)!;
+  }
+
+  public listCustomRoles(authContext?: MockAuthContext | null): CustomRoleDefinition[] {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (
+      !hasAnyCapability(ctx.roleAssignments, 'roles.read', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'roles.manage', orgId)
+    ) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Missing roles.read or roles.manage permission.',
+      });
+    }
+    return this.customRoles.filter((r) => r.organisationId === orgId);
+  }
+
+  public createCustomRole(
+    req: CreateCustomRoleRequest,
+    authContext?: MockAuthContext | null
+  ): CustomRoleDefinition {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (!hasAnyCapability(ctx.roleAssignments, 'roles.manage', orgId)) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Missing roles.manage permission to create custom roles.',
+      });
+    }
+    const code = req.code?.trim().toUpperCase();
+    const name = req.name?.trim();
+    if (!code || !name || !req.capabilities || req.capabilities.length === 0) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: 'Role code, name, and at least one capability are required.',
+      });
+    }
+    if (this.customRoles.some((r) => r.organisationId === orgId && r.code === code)) {
+      throw new AppError({
+        title: 'Conflict',
+        status: 409,
+        detail: `Role code '${code}' already exists in this organisation.`,
+      });
+    }
+    const actorCaps = this.getActorGrantableCapabilities(ctx);
+    const unauthorisedCaps = req.capabilities.filter((c) => !actorCaps.has(c));
+    if (unauthorisedCaps.length > 0) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `Cannot create role with capabilities beyond your grant authority: ${unauthorisedCaps.join(', ')}`,
+      });
+    }
+    const role: CustomRoleDefinition = {
+      id: `role_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      organisationId: orgId,
+      code,
+      name,
+      description: req.description?.trim(),
+      capabilities: Array.from(new Set(req.capabilities)),
+      isSystemRole: false,
+      isActive: true,
+    };
+    this.customRoles.push(role);
+    this.appendAuditLog(ctx, 'CUSTOM_ROLE_CREATED', `${role.name} (${role.code})`, 'Role', role.id);
+    return role;
+  }
+
+  public toggleCustomRoleStatus(
+    roleId: string,
+    isActive: boolean,
+    authContext?: MockAuthContext | null
+  ): CustomRoleDefinition {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (!hasAnyCapability(ctx.roleAssignments, 'roles.manage', orgId)) {
+      throw new AppError({ title: 'Forbidden', status: 403, detail: 'Missing roles.manage permission.' });
+    }
+    const role = this.customRoles.find((r) => r.id === roleId && r.organisationId === orgId);
+    if (!role) {
+      throw new AppError({ title: 'Not Found', status: 404, detail: `Role '${roleId}' not found.` });
+    }
+    role.isActive = isActive;
+    this.appendAuditLog(
+      ctx,
+      isActive ? 'ROLE_ACTIVATED' : 'ROLE_DEACTIVATED',
+      `${role.name} (${role.code})`,
+      'Role',
+      role.id
+    );
+    return role;
+  }
+
+  public assignScopedRole(
+    req: AssignScopedRoleRequest,
+    authContext?: MockAuthContext | null
+  ): ScopedRoleAssignment[] {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (!hasAnyCapability(ctx.roleAssignments, 'roles.manage', orgId)) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Missing roles.manage permission to assign roles.',
+      });
+    }
+    const actorEmpId = ctx.employeeId || ctx.userId;
+    if (req.employeeId === actorEmpId) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Self-escalation is prohibited: you cannot assign roles to your own account.',
+      });
+    }
+    const emp = this.employees.find(
+      (e) => e.id === req.employeeId && (e.organisationId ?? 'org-scipl') === orgId
+    );
+    if (!emp) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `Employee '${req.employeeId}' is not in your organisation.`,
+      });
+    }
+    const role = this.customRoles.find((r) => r.id === req.roleId && r.organisationId === orgId);
+    if (!role || !role.isActive) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: `Role '${req.roleId}' does not exist or is inactive.`,
+      });
+    }
+    const actorCaps = this.getActorGrantableCapabilities(ctx);
+    const exceedsAuthority = role.capabilities.filter((c) => !actorCaps.has(c));
+    if (exceedsAuthority.length > 0) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `Cannot grant role '${role.code}' because it exceeds your grant authority.`,
+      });
+    }
+    if (req.scopeType === 'organisation' && req.scopeId !== orgId) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Cross-organisation role assignment is prohibited.',
+      });
+    }
+    if (req.scopeType === 'division') {
+      const divExists = this.divisions.some(
+        (d) => d.id === req.scopeId && (d.organisationId ?? 'org-scipl') === orgId
+      );
+      if (!divExists) {
+        throw new AppError({ title: 'Validation Error', status: 400, detail: `Unknown division scope '${req.scopeId}'.` });
+      }
+    }
+    if (req.scopeType === 'team') {
+      const teamExists = this.teams.some(
+        (t) => t.id === req.scopeId && (t.organisationId ?? 'org-scipl') === orgId
+      );
+      if (!teamExists) {
+        throw new AppError({ title: 'Validation Error', status: 400, detail: `Unknown team scope '${req.scopeId}'.` });
+      }
+    }
+    if (req.scopeType === 'project') {
+      const projExists = this.projects.some(
+        (p) => p.id === req.scopeId && (p.organisationId ?? 'org-scipl') === orgId
+      );
+      if (!projExists) {
+        throw new AppError({ title: 'Validation Error', status: 400, detail: `Unknown project scope '${req.scopeId}'.` });
+      }
+    }
+
+    const current = [...(this.employeeRoleAssignments.get(req.employeeId) ?? [])];
+    const alreadyAssigned = current.some(
+      (a) => a.roleId === role.id && a.scopeType === req.scopeType && a.scopeId === req.scopeId
+    );
+    if (!alreadyAssigned) {
+      current.push({
+        roleId: role.id,
+        roleCode: role.code,
+        roleName: role.name,
+        scopeType: req.scopeType,
+        scopeId: req.scopeId,
+        capabilities: role.capabilities,
+      });
+      this.employeeRoleAssignments.set(req.employeeId, current);
+      this.appendAuditLog(
+        ctx,
+        'SCOPED_ROLE_ASSIGNED',
+        `${role.code} -> ${emp.name} (${req.scopeType}:${req.scopeId})`,
+        'Role',
+        role.id
+      );
+    }
+    return current;
+  }
+
+  public revokeScopedRole(
+    employeeId: string,
+    roleId: string,
+    scopeType: string,
+    scopeId: string,
+    authContext?: MockAuthContext | null
+  ): ScopedRoleAssignment[] {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (!hasAnyCapability(ctx.roleAssignments, 'roles.manage', orgId)) {
+      throw new AppError({ title: 'Forbidden', status: 403, detail: 'Missing roles.manage permission.' });
+    }
+    if (employeeId === (ctx.employeeId || ctx.userId)) {
+      throw new AppError({ title: 'Forbidden', status: 403, detail: 'Self-modification of roles is prohibited.' });
+    }
+    const current = this.employeeRoleAssignments.get(employeeId) ?? [];
+    const next = current.filter(
+      (a) => !(a.roleId === roleId && a.scopeType === scopeType && a.scopeId === scopeId)
+    );
+    this.employeeRoleAssignments.set(employeeId, next);
+    this.appendAuditLog(ctx, 'SCOPED_ROLE_REVOKED', `${roleId} from ${employeeId}`, 'Role', roleId);
+    return next;
+  }
+
+  public getEmployeeRoleAssignmentsSummary(
+    employeeId: string,
+    authContext?: MockAuthContext | null
+  ): ScopedRoleAssignment[] {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (
+      !hasAnyCapability(ctx.roleAssignments, 'roles.read', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'roles.manage', orgId)
+    ) {
+      throw new AppError({ title: 'Forbidden', status: 403, detail: 'Missing roles.read permission.' });
+    }
+    return [...(this.employeeRoleAssignments.get(employeeId) ?? [])];
+  }
+
+  public createDelegation(
+    req: CreateDelegationRequest,
+    authContext?: MockAuthContext | null
+  ): RoleDelegationItem {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (
+      !hasAnyCapability(ctx.roleAssignments, 'delegations.manage', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'admins.manage_delegations', orgId)
+    ) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Missing delegations.manage permission.',
+      });
+    }
+    const actorEmpId = ctx.employeeId || ctx.userId || '';
+    if (req.delegateeId === actorEmpId) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: 'Cannot delegate authority to yourself.',
+      });
+    }
+    const delegatee = this.employees.find(
+      (e) => e.id === req.delegateeId && (e.organisationId ?? 'org-scipl') === orgId
+    );
+    if (!delegatee) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `Delegatee '${req.delegateeId}' not found in organisation.`,
+      });
+    }
+    const startMs = Date.parse(req.startsAtUtc);
+    const endMs = Date.parse(req.validUntilUtc);
+    if (Number.isNaN(startMs) || Number.isNaN(endMs) || startMs >= endMs) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: 'Delegation requires valid startsAtUtc earlier than validUntilUtc.',
+      });
+    }
+    const actorCaps = this.getActorGrantableCapabilities(ctx);
+    const exceeds = req.delegatedCapabilities.filter((c) => !actorCaps.has(c));
+    if (exceeds.length > 0) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `Delegation cannot exceed delegator's grantable authority: ${exceeds.join(', ')}`,
+      });
+    }
+    const actor = this.getActorIdentity(ctx);
+    const item: RoleDelegationItem = {
+      id: `del_${Date.now()}`,
+      organisationId: orgId,
+      delegatorId: actor.id,
+      delegatorName: actor.name,
+      delegateeId: delegatee.id,
+      delegateeName: delegatee.name,
+      scope: `${req.scopeType}:${req.scopeId}`,
+      scopeType: req.scopeType,
+      scopeId: req.scopeId,
+      role: req.role,
+      delegatedCapabilities: req.delegatedCapabilities,
+      startsAtUtc: req.startsAtUtc,
+      validUntilUtc: req.validUntilUtc,
+      active: endMs > Date.now(),
+    };
+    this.delegations.unshift(item);
+    this.appendAuditLog(
+      ctx,
+      'DELEGATION_CREATED',
+      `${req.role} -> ${delegatee.name} (${item.scope})`,
+      'Delegation',
+      item.id
+    );
+    return item;
+  }
+
+  public revokeDelegation(
+    delegationId: string,
+    authContext?: MockAuthContext | null
+  ): RoleDelegationItem {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (
+      !hasAnyCapability(ctx.roleAssignments, 'delegations.manage', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'admins.manage_delegations', orgId)
+    ) {
+      throw new AppError({ title: 'Forbidden', status: 403, detail: 'Missing delegations.manage permission.' });
+    }
+    const del = this.delegations.find((d) => d.id === delegationId && (d.organisationId ?? 'org-scipl') === orgId);
+    if (!del) {
+      throw new AppError({ title: 'Not Found', status: 404, detail: `Delegation '${delegationId}' not found.` });
+    }
+    del.active = false;
+    del.revokedAtUtc = new Date().toISOString();
+    this.appendAuditLog(ctx, 'DELEGATION_REVOKED', `${del.role} (${del.delegateeName})`, 'Delegation', del.id);
+    return del;
+  }
+
+  public getAppConfig(authContext?: MockAuthContext | null): AppConfigSettings {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (
+      !hasAnyCapability(ctx.roleAssignments, 'config.manage', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'admin.view', orgId)
+    ) {
+      throw new AppError({ title: 'Forbidden', status: 403, detail: 'Missing config.manage permission.' });
+    }
+    return (
+      this.appConfigs.get(orgId) ?? {
+        organisationId: orgId,
+        organisationName: 'SCIPL Office',
+        timeZone: 'Asia/Kolkata',
+        defaultLanguage: 'en',
+        requireBiometricForApprovals: false,
+        allowOfflineTaskDrafts: true,
+        updatedAtUtc: new Date().toISOString(),
+        updatedBy: 'System',
+      }
+    );
+  }
+
+  public updateAppConfig(
+    patch: Partial<Omit<AppConfigSettings, 'organisationId' | 'updatedAtUtc' | 'updatedBy'>>,
+    authContext?: MockAuthContext | null
+  ): AppConfigSettings {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (!hasAnyCapability(ctx.roleAssignments, 'config.manage', orgId)) {
+      throw new AppError({ title: 'Forbidden', status: 403, detail: 'Missing config.manage permission.' });
+    }
+    const current = this.getAppConfig(ctx);
+    const actor = this.getActorIdentity(ctx);
+    const updated: AppConfigSettings = {
+      ...current,
+      ...patch,
+      organisationId: orgId,
+      updatedAtUtc: new Date().toISOString(),
+      updatedBy: actor.name,
+    };
+    this.appConfigs.set(orgId, updated);
+    this.appendAuditLog(ctx, 'APP_CONFIG_UPDATED', `Organisation settings (${orgId})`, 'Config', orgId);
+    return updated;
+  }
+
+  private attendanceRecords: AttendanceRecord[] = mockAttendanceRecords.map((r) => ({ ...r }));
+
+  private filterAuthorizedAttendanceRecords(
+    params?: {
+      period?: string;
+      from?: string;
+      to?: string;
+      timeZone?: string;
+      divisionId?: string;
+      teamId?: string;
+      projectId?: string;
+      employeeId?: string;
+      status?: string;
+      query?: string;
+    },
+    authContext?: MockAuthContext | null
+  ): AttendanceRecord[] {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    const attCaps = ['attendance.view', 'attendance.read_scope'];
+    const empId = ctx.employeeId || ctx.userId;
+
+    const hasOrgAtt = this.canAccessAny(ctx.roleAssignments, attCaps, {
+      organisationId: orgId,
+      activeOrganisationId: orgId,
+      scopeType: 'organisation',
+    });
+    const hasAnyDivisionOrTeamOrSelfAtt =
+      hasOrgAtt ||
+      this.divisions.some(
+        (d) =>
+          (d.organisationId ?? 'org-scipl') === orgId &&
+          this.canAccessAny(ctx.roleAssignments, attCaps, {
+            organisationId: orgId,
+            activeOrganisationId: orgId,
+            scopeType: 'division',
+            scopeId: d.id,
+          })
+      ) ||
+      this.teams.some(
+        (t) =>
+          (t.organisationId ?? 'org-scipl') === orgId &&
+          this.canAccessAny(ctx.roleAssignments, attCaps, {
+            organisationId: orgId,
+            activeOrganisationId: orgId,
+            scopeType: 'team',
+            scopeId: t.id,
+          })
+      ) ||
+      this.projects.some(
+        (p) =>
+          (p.organisationId ?? 'org-scipl') === orgId &&
+          this.canAccessAny(ctx.roleAssignments, attCaps, {
+            organisationId: orgId,
+            activeOrganisationId: orgId,
+            scopeType: 'project',
+            scopeId: p.id,
+          })
+      ) ||
+      (Boolean(empId) &&
+        this.canAccessAny(ctx.roleAssignments, attCaps, {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'self',
+          scopeId: empId,
+        }));
+
+    if (!hasAnyDivisionOrTeamOrSelfAtt) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'You do not have permission to view attendance records.',
+      });
+    }
+
+    // Validate filters — never silently ignore invalid filters
+    const validStatuses = new Set(['Present', 'Late', 'Absent', 'Leave', 'Off']);
+    if (params?.status && !validStatuses.has(params.status)) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: `Invalid attendance status filter '${params.status}'.`,
+      });
+    }
+    if (params?.divisionId) {
+      const div = this.divisions.find(
+        (d) => d.id === params.divisionId && (d.organisationId ?? 'org-scipl') === orgId
+      );
+      if (!div) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown divisionId filter '${params.divisionId}'.`,
+        });
+      }
+      if (
+        !hasOrgAtt &&
+        !this.canAccessAny(ctx.roleAssignments, attCaps, {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'division',
+          scopeId: params.divisionId,
+        })
+      ) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: `Division '${params.divisionId}' attendance is outside your authorised scope.`,
+        });
+      }
+    }
+    if (params?.teamId) {
+      const tm = this.teams.find(
+        (t) => t.id === params.teamId && (t.organisationId ?? 'org-scipl') === orgId
+      );
+      if (!tm) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown teamId filter '${params.teamId}'.`,
+        });
+      }
+    }
+    if (params?.projectId) {
+      const proj = this.projects.find(
+        (p) => p.id === params.projectId && (p.organisationId ?? 'org-scipl') === orgId
+      );
+      if (!proj) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown projectId filter '${params.projectId}'.`,
+        });
+      }
+    }
+    if (params?.employeeId) {
+      const emp = this.employees.find(
+        (e) => e.id === params.employeeId && (e.organisationId ?? 'org-scipl') === orgId
+      );
+      if (!emp && params.employeeId !== empId) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown employeeId filter '${params.employeeId}'.`,
+        });
+      }
+    }
+
+    const tz = params?.timeZone || 'Asia/Kolkata';
+    let fromDateKey: string | null = null;
+    let toDateKey: string | null = null;
+    if (params?.from || params?.to || params?.period) {
+      const preset: PeriodPreset =
+        params?.period === 'week' || params?.period === 'month' || params?.period === 'custom'
+          ? params.period
+          : 'today';
+      const resolvedRange =
+        params?.from || params?.to
+          ? { from: params.from, to: params.to, timeZone: tz }
+          : resolvePeriodQueryParams(preset, { timeZone: tz });
+      if (resolvedRange.from) {
+        const ms = Date.parse(resolvedRange.from);
+        if (Number.isNaN(ms)) {
+          throw new AppError({
+            title: 'Validation Error',
+            status: 400,
+            detail: `Invalid 'from' date: '${resolvedRange.from}'.`,
+          });
+        }
+        fromDateKey = this.getLocalDateKey(resolvedRange.from, tz);
+      }
+      if (resolvedRange.to) {
+        const ms = Date.parse(resolvedRange.to);
+        if (Number.isNaN(ms)) {
+          throw new AppError({
+            title: 'Validation Error',
+            status: 400,
+            detail: `Invalid 'to' date: '${resolvedRange.to}'.`,
+          });
+        }
+        toDateKey = this.getLocalDateKey(resolvedRange.to, tz);
+      }
+      if (fromDateKey && toDateKey && fromDateKey > toDateKey) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `'from' date cannot be later than 'to' date.`,
+        });
+      }
+    }
+
+    let list = this.attendanceRecords.filter((r) => {
+      if ((r.organisationId ?? 'org-scipl') !== orgId) return false;
+      if (hasOrgAtt) return true;
+      if (
+        r.divisionId &&
+        this.canAccessAny(ctx.roleAssignments, attCaps, {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'division',
+          scopeId: r.divisionId,
+        })
+      ) {
+        return true;
+      }
+      if (
+        r.teamId &&
+        this.canAccessAny(ctx.roleAssignments, attCaps, {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'team',
+          scopeId: r.teamId,
+        })
+      ) {
+        return true;
+      }
+      if (
+        r.projectId &&
+        this.canAccessAny(ctx.roleAssignments, attCaps, {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'project',
+          scopeId: r.projectId,
+        })
+      ) {
+        return true;
+      }
+      return (
+        Boolean(empId) &&
+        r.employeeId === empId &&
+        this.canAccessAny(ctx.roleAssignments, attCaps, {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'self',
+          scopeId: empId,
+        })
+      );
+    });
+
+    if (fromDateKey) {
+      list = list.filter((r) => r.businessDate >= fromDateKey!);
+    }
+    if (toDateKey) {
+      list = list.filter((r) => r.businessDate <= toDateKey!);
+    }
+    if (params?.divisionId) {
+      list = list.filter((r) => r.divisionId === params.divisionId);
+    }
+    if (params?.teamId) {
+      list = list.filter((r) => r.teamId === params.teamId);
+    }
+    if (params?.projectId) {
+      list = list.filter((r) => r.projectId === params.projectId);
+    }
+    if (params?.employeeId) {
+      list = list.filter((r) => r.employeeId === params.employeeId);
+    }
+    if (params?.query) {
+      const q = params.query.toLowerCase();
+      list = list.filter(
+        (r) =>
+          r.employeeName.toLowerCase().includes(q) ||
+          r.employeeCode.toLowerCase().includes(q) ||
+          r.teamName.toLowerCase().includes(q)
+      );
+    }
+    if (params?.status) {
+      list = list.filter((r) => r.status === params.status);
+    }
+    return list;
   }
 
   public getAttendanceRecords(
     statusOrParams?:
       | string
       | {
+          period?: string;
+          from?: string;
+          to?: string;
+          timeZone?: string;
           status?: string;
           divisionId?: string;
           teamId?: string;
@@ -2726,72 +4618,7 @@ class MockTransportService {
   ): AttendanceRecord[] {
     const params =
       typeof statusOrParams === 'string' ? { status: statusOrParams } : (statusOrParams ?? {});
-    const ctx = this.requireAuthContext(authContext);
-    const orgId = ctx.organisationId!;
-    const attCaps = ['attendance.view', 'attendance.read_scope'];
-    const hasOrgAtt = this.canAccessAny(ctx.roleAssignments, attCaps, {
-      organisationId: orgId,
-      activeOrganisationId: orgId,
-      scopeType: 'organisation',
-    });
-    const empId = ctx.employeeId || ctx.userId;
-
-    let list = this.employees
-      .filter((e) => {
-        if ((e.organisationId ?? 'org-scipl') !== orgId) return false;
-        if (hasOrgAtt) return true;
-        return (
-          this.canAccessAny(ctx.roleAssignments, attCaps, {
-            organisationId: orgId,
-            activeOrganisationId: orgId,
-            scopeType: 'division',
-            scopeId: e.divisionId,
-          }) ||
-          (e.id === empId &&
-            this.canAccessAny(ctx.roleAssignments, attCaps, {
-              organisationId: orgId,
-              activeOrganisationId: orgId,
-              scopeType: 'self',
-              scopeId: empId,
-            }))
-        );
-      })
-      .map((e) => ({
-        id: `att_rec_${e.id}`,
-        employeeId: e.id,
-        employeeName: e.name,
-        employeeCode: e.employeeCode,
-        teamName: e.teamName || 'General Operations',
-        divisionName: e.divisionName,
-        businessDate: new Date().toISOString().split('T')[0],
-        checkInTime: e.todayAttendance === 'Absent' || e.todayAttendance === 'Leave' ? undefined : '09:12 AM',
-        checkOutTime: e.todayAttendance === 'Present' ? '06:05 PM' : undefined,
-        status: e.todayAttendance,
-      }));
-    if (params.divisionId) {
-      const divName = this.divisions.find((d) => d.id === params.divisionId)?.name;
-      if (divName) list = list.filter((r) => r.divisionName === divName);
-    }
-    if (params.teamId) {
-      const teamName = this.teams.find((t) => t.id === params.teamId)?.name;
-      if (teamName) list = list.filter((r) => r.teamName === teamName);
-    }
-    if (params.employeeId) {
-      list = list.filter((r) => r.employeeId === params.employeeId);
-    }
-    if (params.query) {
-      const q = params.query.toLowerCase();
-      list = list.filter(
-        (r) =>
-          r.employeeName.toLowerCase().includes(q) ||
-          r.employeeCode.toLowerCase().includes(q) ||
-          r.teamName.toLowerCase().includes(q)
-      );
-    }
-    if (params.status) {
-      return list.filter((r) => r.status === params.status);
-    }
-    return list;
+    return this.filterAuthorizedAttendanceRecords(params, authContext);
   }
 
   public getCompareAnalytics(
@@ -2811,7 +4638,14 @@ class MockTransportService {
       });
     }
     const dimension: CompareDimension = params?.dimension ?? 'division';
-    const period = params?.period || 'month';
+    const period: PeriodPreset =
+      params?.period === 'today' ||
+      params?.period === 'week' ||
+      params?.period === 'month' ||
+      params?.period === 'custom'
+        ? params.period
+        : 'month';
+    const periodRange = resolvePeriodQueryParams(period);
 
     const metricsCatalog: CompareAnalyticsResponse['metricsCatalog'] = [
       { key: 'completionPct', label: 'Completion Rate', unit: '%', targetValue: 85 },
@@ -2819,48 +4653,123 @@ class MockTransportService {
       { key: 'attendancePct', label: 'Attendance Rate', unit: '%', targetValue: 90 },
     ];
 
+    const hasTaskScope = (scopeType: 'division' | 'team' | 'project', scopeId: string) =>
+      this.canAccessAny(ctx.roleAssignments, ['tasks.view', 'tasks.read'], {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: 'organisation',
+      }) ||
+      this.canAccessAny(ctx.roleAssignments, ['tasks.view', 'tasks.read'], {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType,
+        scopeId,
+      });
+
+    const hasAttScope = (scopeType: 'division' | 'team' | 'project', scopeId: string) =>
+      this.canAccessAny(ctx.roleAssignments, ['attendance.view', 'attendance.read_scope'], {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: 'organisation',
+      }) ||
+      this.canAccessAny(ctx.roleAssignments, ['attendance.view', 'attendance.read_scope'], {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType,
+        scopeId,
+      });
+
     let rows: CompareAnalyticsResponse['rows'] = [];
     if (dimension === 'division') {
       rows = this.listDivisions(ctx).map((d) => {
-        const attTotal = d.attendanceKpis.present + d.attendanceKpis.late + d.attendanceKpis.absent + d.attendanceKpis.leave;
+        const canTasks = hasTaskScope('division', d.id);
+        const canAtt = hasAttScope('division', d.id);
+        const taskSummary = canTasks
+          ? this.getTaskSummary(
+              { divisionId: d.id, from: periodRange.from, to: periodRange.to, timeZone: periodRange.timeZone },
+              ctx
+            )
+          : null;
+        const attKpis = canAtt
+          ? this.getAttendanceKpis(
+              { divisionId: d.id, period, from: periodRange.from, to: periodRange.to, timeZone: periodRange.timeZone },
+              ctx
+            )
+          : null;
         const attPct =
-          attTotal > 0 ? Math.round(((d.attendanceKpis.present + d.attendanceKpis.late) / attTotal) * 100) : null;
+          attKpis && attKpis.totalRecords > 0
+            ? Math.round(((attKpis.present + attKpis.late) / attKpis.totalRecords) * 100)
+            : null;
         return {
           entityId: d.id,
           entityName: d.name,
           subtitle: `${d.peopleCount} staff`,
           metrics: {
-            completionPct: d.taskKpis.total > 0 ? d.taskKpis.completionPercentage : null,
-            openCount: d.taskKpis.open,
+            completionPct: taskSummary && taskSummary.total > 0 ? taskSummary.completionPercentage : null,
+            openCount: taskSummary ? taskSummary.open : null,
             attendancePct: attPct,
           },
         };
       });
     } else if (dimension === 'team') {
       rows = this.listTeams(undefined, ctx).map((t) => {
-        const summary = this.getTaskSummary({ teamId: t.id }, ctx);
+        const canTasks = hasTaskScope('team', t.id);
+        const canAtt = hasAttScope('team', t.id);
+        const summary = canTasks
+          ? this.getTaskSummary(
+              { teamId: t.id, from: periodRange.from, to: periodRange.to, timeZone: periodRange.timeZone },
+              ctx
+            )
+          : null;
+        const attKpis = canAtt
+          ? this.getAttendanceKpis(
+              { teamId: t.id, period, from: periodRange.from, to: periodRange.to, timeZone: periodRange.timeZone },
+              ctx
+            )
+          : null;
+        const attPct =
+          attKpis && attKpis.totalRecords > 0
+            ? Math.round(((attKpis.present + attKpis.late) / attKpis.totalRecords) * 100)
+            : null;
         return {
           entityId: t.id,
           entityName: t.name,
           subtitle: t.divisionName,
           metrics: {
-            completionPct: summary.total > 0 ? summary.completionPercentage : null,
-            openCount: summary.open,
-            attendancePct: null,
+            completionPct: summary && summary.total > 0 ? summary.completionPercentage : null,
+            openCount: summary ? summary.open : null,
+            attendancePct: attPct,
           },
         };
       });
     } else {
       rows = this.listProjects(undefined, ctx).map((p) => {
-        const summary = this.getTaskSummary({ projectId: p.id }, ctx);
+        const canTasks = hasTaskScope('project', p.id);
+        const canAtt = hasAttScope('project', p.id);
+        const summary = canTasks
+          ? this.getTaskSummary(
+              { projectId: p.id, from: periodRange.from, to: periodRange.to, timeZone: periodRange.timeZone },
+              ctx
+            )
+          : null;
+        const attKpis = canAtt
+          ? this.getAttendanceKpis(
+              { projectId: p.id, period, from: periodRange.from, to: periodRange.to, timeZone: periodRange.timeZone },
+              ctx
+            )
+          : null;
+        const attPct =
+          attKpis && attKpis.totalRecords > 0
+            ? Math.round(((attKpis.present + attKpis.late) / attKpis.totalRecords) * 100)
+            : null;
         return {
           entityId: p.id,
           entityName: p.name,
           subtitle: p.divisionName,
           metrics: {
-            completionPct: summary.total > 0 ? summary.completionPercentage : p.completionPercentage,
-            openCount: summary.open,
-            attendancePct: null,
+            completionPct: summary && summary.total > 0 ? summary.completionPercentage : null,
+            openCount: summary ? summary.open : null,
+            attendancePct: attPct,
           },
         };
       });
@@ -2882,6 +4791,7 @@ class MockTransportService {
   ): TrendSeriesResponse {
     const ctx = this.requireAuthContext(authContext);
     const orgId = ctx.organisationId!;
+    const trendCaps = ['analytics.trends', 'analytics.view'];
     if (
       !hasAnyCapability(ctx.roleAssignments, 'analytics.trends', orgId) &&
       !hasAnyCapability(ctx.roleAssignments, 'analytics.view', orgId)
@@ -2892,8 +4802,52 @@ class MockTransportService {
         detail: 'Missing analytics.trends or analytics.view capability.',
       });
     }
+    const hasOrgTrends = this.canAccessAny(ctx.roleAssignments, trendCaps, {
+      organisationId: orgId,
+      activeOrganisationId: orgId,
+      scopeType: 'organisation',
+    });
+
+    let divisionOffset = 0;
+    let scopeLabel = 'Organisation';
+    if (params?.divisionId) {
+      const div = this.divisions.find(
+        (d) => d.id === params.divisionId && (d.organisationId ?? 'org-scipl') === orgId
+      );
+      if (!div) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown divisionId '${params.divisionId}' for trends.`,
+        });
+      }
+      const canScopeDiv =
+        hasOrgTrends ||
+        this.canAccessAny(ctx.roleAssignments, trendCaps, {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'division',
+          scopeId: div.id,
+        });
+      if (!canScopeDiv) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: `Division '${params.divisionId}' trends are outside your authorised scope.`,
+        });
+      }
+      scopeLabel = div.name;
+      divisionOffset = (div.id.charCodeAt(0) % 7) - 3;
+    } else if (!hasOrgTrends) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Organisation-wide historical trend series requires organisation-scoped analytics permission.',
+      });
+    }
+
     const period = params?.period || 'week';
-    const points =
+    const basePoints =
       period === 'month'
         ? [
             { label: 'Wk 1', value: 74, target: 85 },
@@ -2901,21 +4855,32 @@ class MockTransportService {
             { label: 'Wk 3', value: 83, target: 85 },
             { label: 'Wk 4', value: 86, target: 85 },
           ]
-        : [
-            { label: 'Mon', value: 72, target: 85 },
-            { label: 'Tue', value: 76, target: 85 },
-            { label: 'Wed', value: 81, target: 85 },
-            { label: 'Thu', value: 79, target: 85 },
-            { label: 'Fri', value: 84, target: 85 },
-          ];
+        : period === 'today'
+          ? [
+              { label: '09:00', value: 68, target: 85 },
+              { label: '12:00', value: 75, target: 85 },
+              { label: '15:00', value: 80, target: 85 },
+              { label: '18:00', value: 84, target: 85 },
+            ]
+          : [
+              { label: 'Mon', value: 72, target: 85 },
+              { label: 'Tue', value: 76, target: 85 },
+              { label: 'Wed', value: 81, target: 85 },
+              { label: 'Thu', value: 79, target: 85 },
+              { label: 'Fri', value: 84, target: 85 },
+            ];
+    const points = basePoints.map((pt) => ({
+      ...pt,
+      value: Math.max(0, Math.min(100, pt.value + divisionOffset)),
+    }));
 
     return {
       period,
       unit: '%',
-      metricLabel: 'Task Completion Rate',
+      metricLabel: `Task Completion Rate (${scopeLabel})`,
       targetLabel: 'Provisional Target: 85%',
       isProvisionalDevFixture: true,
-      sourceLabel: 'Development Mock Dataset · Historical Series',
+      sourceLabel: `Development Mock Dataset · ${scopeLabel} Historical Series`,
       points,
     };
   }

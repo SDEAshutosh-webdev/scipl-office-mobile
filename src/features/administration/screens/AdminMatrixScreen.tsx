@@ -13,10 +13,24 @@ export const AdminMatrixScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
   const navigation = useNavigation<any>();
   const profile = useSessionStore((s) => s.profile);
+  const canSee = useSessionStore((s) => s.canSee);
   const primaryRole = profile?.roleAssignments[0];
 
+  const canManageOrg =
+    canSee('org.units.manage') ||
+    canSee('divisions.manage') ||
+    canSee('teams.manage') ||
+    canSee('projects.manage');
+  const canManageEmployees = canSee('employees.manage');
+  const canManageRoles = canSee('roles.read') || canSee('roles.manage');
+  const canManageDelegations =
+    canSee('delegations.read') ||
+    canSee('delegations.manage') ||
+    canSee('admins.manage_delegations');
+  const canViewAudit = canSee('audit.view') || canSee('admin.audit.view') || canSee('roles.read');
+
   const { data: matrix, isLoading: isMatrixLoading } = useCapabilityMatrixQuery();
-  const { data: delegations } = useRoleDelegationsQuery();
+  const { data: delegations } = useRoleDelegationsQuery(canManageDelegations);
 
   if (isMatrixLoading) {
     return (
@@ -63,15 +77,82 @@ export const AdminMatrixScreen: React.FC = () => {
           <AppText variant="caption" tone="secondary">
             Role Code: <AppText variant="caption" weight="700">{primaryRole?.roleCode || 'NONE'}</AppText> • Version: {profile?.permissionVersion || 'v1'}
           </AppText>
-          <Pressable
-            style={[styles.auditBtn, { backgroundColor: theme.primary + '15' }]}
-            onPress={() => navigation.navigate('AuditLog')}
-          >
-            <AppIcon name="Shield" size={14} color={theme.primary} />
-            <AppText variant="caption" tone="primary" weight="700" style={{ marginLeft: 4 }}>
-              Audit Logs
-            </AppText>
-          </Pressable>
+          {canViewAudit ? (
+            <Pressable
+              style={[styles.auditBtn, { backgroundColor: theme.primary + '15' }]}
+              onPress={() => navigation.navigate('AuditLog')}
+            >
+              <AppIcon name="Shield" size={14} color={theme.primary} />
+              <AppText variant="caption" tone="primary" weight="700" style={{ marginLeft: 4 }}>
+                Audit Logs
+              </AppText>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+
+      {/* Capability-Gated Administration Modules */}
+      <View style={styles.section}>
+        <AppText variant="label" weight="700" style={styles.sectionTitle}>
+          Administration Modules
+        </AppText>
+        <View style={{ gap: 8 }}>
+          {canManageOrg ? (
+            <Pressable
+              style={[
+                styles.delegationCard,
+                { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: radius.md },
+              ]}
+              onPress={() => navigation.navigate('OrgManagement')}
+            >
+              <AppText variant="label" weight="700">Organisation Management</AppText>
+              <AppText variant="caption" tone="muted">
+                Divisions, departments, teams, projects & leadership
+              </AppText>
+            </Pressable>
+          ) : null}
+          {canManageEmployees ? (
+            <Pressable
+              style={[
+                styles.delegationCard,
+                { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: radius.md },
+              ]}
+              onPress={() => navigation.navigate('EmployeeManagement')}
+            >
+              <AppText variant="label" weight="700">Employee Onboarding & Staff</AppText>
+              <AppText variant="caption" tone="muted">
+                Onboard staff, memberships, verification & activation
+              </AppText>
+            </Pressable>
+          ) : null}
+          {canManageRoles ? (
+            <Pressable
+              style={[
+                styles.delegationCard,
+                { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: radius.md },
+              ]}
+              onPress={() => navigation.navigate('RoleManagement')}
+            >
+              <AppText variant="label" weight="700">Custom Roles & Scoped RBAC</AppText>
+              <AppText variant="caption" tone="muted">
+                Custom roles, multi-role bindings & permission preview
+              </AppText>
+            </Pressable>
+          ) : null}
+          {canManageDelegations ? (
+            <Pressable
+              style={[
+                styles.delegationCard,
+                { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: radius.md },
+              ]}
+              onPress={() => navigation.navigate('DelegationManagement')}
+            >
+              <AppText variant="label" weight="700">Authority Delegations</AppText>
+              <AppText variant="caption" tone="muted">
+                Time-bounded capability delegation & revocation
+              </AppText>
+            </Pressable>
+          ) : null}
         </View>
       </View>
 

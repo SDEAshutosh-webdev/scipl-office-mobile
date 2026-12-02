@@ -193,12 +193,22 @@ export const ROUTE_CAPABILITY_MATRIX: Record<string, string[] | null> = {
 
   AdminMatrix: [
     'roles.read',
+    'roles.manage',
+    'employees.manage',
+    'org.units.manage',
+    'delegations.read',
+    'delegations.manage',
     'admins.manage_delegations',
+    'audit.view',
+    'config.manage',
     'admin.view',
     'admin.manage',
-    'admin.roles.manage',
   ],
   AuditLog: ['audit.view', 'admin.audit.view', 'admin.view', 'roles.read'],
+  OrgManagement: ['org.units.manage', 'divisions.manage', 'teams.manage', 'projects.manage'],
+  EmployeeManagement: ['employees.manage'],
+  RoleManagement: ['roles.read', 'roles.manage'],
+  DelegationManagement: ['delegations.read', 'delegations.manage', 'admins.manage_delegations'],
 };
 
 const UNAVAILABLE_ROUTES = new Set<string>();

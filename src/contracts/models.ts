@@ -143,6 +143,9 @@ export interface TaskItem {
   progressPercentage: number;
   assignedBy: TaskActor;
   assignedTo: TaskActor;
+  divisionId?: string;
+  teamId?: string;
+  projectId?: string;
   teamName?: string;
   projectName?: string;
   divisionName?: string;
@@ -359,11 +362,25 @@ export interface EmployeeItem {
   email?: string;
 }
 
+export interface EligibleReviewerItem {
+  employeeId: string;
+  name: string;
+  designation: string;
+  divisionId: string;
+  divisionName: string;
+  teamId?: string;
+  eligibleStages: WorkflowStageCode[];
+}
+
 export interface AttendanceRecord {
   id: string;
+  organisationId?: string;
   employeeId: string;
   employeeName: string;
   employeeCode: string;
+  divisionId?: string;
+  teamId?: string;
+  projectId?: string;
   teamName: string;
   divisionName: string;
   businessDate: string;
@@ -462,8 +479,10 @@ export interface DivisionOverviewResponse {
   resource: DivisionItem;
   period: 'today' | 'week' | 'month' | 'custom';
   asOfUtc: string;
-  taskSummary: TaskKpis;
-  attendanceSummary: AttendanceKpis;
+  taskSummary: TaskKpis | null;
+  attendanceSummary: AttendanceKpis | null;
+  isTasksRestricted?: boolean;
+  isAttendanceRestricted?: boolean;
   leaders: EmployeeItem[];
   people: EmployeeItem[];
   teams: TeamItem[];

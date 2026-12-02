@@ -20,6 +20,7 @@ import {
   useBulkCreateTasksMutation,
   useCreateRecurringTasksMutation,
   useCreateTaskMutation,
+  useEligibleReviewersQuery,
 } from '../hooks/useTasks';
 import { RecurrenceFrequency, TaskPriority } from '@/contracts/models';
 import {
@@ -442,33 +443,23 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
       </View>
 
       {/* 2C. Per-Stage Designated Reviewers / Verifiers & Checklist Items */}
-      {getLatestWorkflowTemplate(workflowTemplateCode)
-        .stages.filter((s) => ['review', 'qa', 'qc', 'approval', 'verification'].includes(s))
-        .map((stage) => {
-          const selectedForStage = stageReviewers[stage];
-          return (
-            <View key={stage} style={styles.sectionBlock}>
-              <AppText variant="label" weight="700">
-                Designated {stage.toUpperCase()} Reviewer (Optional)
-              </AppText>
-              <ScopedEmployeeSearchPicker
-                selectionMode
-                selectedRecipients={selectedForStage ? [selectedForStage] : []}
-                onToggleRecipient={(emp) =>
-                  setStageReviewers((prev) => ({
-                    ...prev,
-                    [stage]: prev[stage]?.id === emp.id ? undefined : emp,
-                  }))
-                }
-                onRemoveRecipient={() =>
-                  setStageReviewers((prev) => ({ ...prev, [stage]: undefined }))
-                }
-                maxHeight={150}
-                pageSize={8}
-              />
-            </View>
-          );
-        })}
+      {(() => {
+        const template = getLatestWorkflowTemplate(workflowTemplateCode);
+        const verificationStages = template.stages.filter((s) =>
+          ['review', 'qa', 'qc', 'approval', 'verification'].includes(s)
+        );
+        if (verificationStages.length === 0) return null;
+        return <StageReviewerSection
+          workflowTemplateCode={workflowTemplateCode}
+          verificationStages={verificationStages}
+          divisionId={initialDivisionId ?? selectedRecipients[0]?.divisionId}
+          teamId={initialTeamId ?? selectedRecipients[0]?.teamId}
+          projectId={initialProjectId}
+          excludeEmployeeId={selectedRecipients.length === 1 ? selectedRecipients[0].id : undefined}
+          stageReviewers={stageReviewers}
+          setStageReviewers={setStageReviewers}
+        />;
+      })()}
 
       <View style={styles.sectionBlock}>
         <AppText variant="label" weight="700">
@@ -739,3 +730,69 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 });
+
+const StageReviewerSection: React.FC<{
+  workflowTemplateCode: WorkflowTemplateCode;
+  verificationStages: WorkflowStageCode[];
+  divisionId?: string;
+  teamId?: string;
+  projectId?: string;
+  excludeEmployeeId?: string;
+  stageReviewers: Partial<Record<WorkflowStageCode, EmployeeItem>>;
+  setStageReviewers: React.Dispatch<
+    React.SetStateAction<Partial<Record<WorkflowStageCode, EmployeeItem>>>
+  >;
+}> = ({
+  workflowTemplateCode,
+  verificationStages,
+  divisionId,
+  teamId,
+  projectId,
+  excludeEmployeeId,
+  stageReviewers,
+  setStageReviewers,
+}) => {
+  const { data: eligibleReviewers = [], isLoading } = useEligibleReviewersQuery({
+    workflowTemplateCode,
+    divisionId,
+    teamId,
+    projectId,
+    excludeEmployeeId,
+  });
+
+  return (
+    <>
+      {verificationStages.map((stage) => {
+        const selectedForStage = stageReviewers[stage];
+        const stageEligible = eligibleReviewers.filter((r) => r.eligibleStages.includes(stage));
+        return (
+          <View key={stage} style={styles.sectionBlock}>
+            <AppText variant="label" weight="700">
+              Designated {stage.toUpperCase()} Reviewer (Optional · {stageEligible.length} eligible)
+            </AppText>
+            {!isLoading && stageEligible.length === 0 ? (
+              <AppText variant="caption" tone="danger">
+                No eligible verifier found for {stage} in this scope.
+              </AppText>
+            ) : null}
+            <ScopedEmployeeSearchPicker
+              selectionMode
+              selectedRecipients={selectedForStage ? [selectedForStage] : []}
+              onToggleRecipient={(emp) =>
+                setStageReviewers((prev) => ({
+                  ...prev,
+                  [stage]: prev[stage]?.id === emp.id ? undefined : emp,
+                }))
+              }
+              onRemoveRecipient={() =>
+                setStageReviewers((prev) => ({ ...prev, [stage]: undefined }))
+              }
+              maxHeight={150}
+              pageSize={8}
+            />
+          </View>
+        );
+      })}
+    </>
+  );
+};

@@ -220,11 +220,7 @@ class ApiClient {
     const { signal, cleanup } = this.registerRequestController(config?.signal as AbortSignal | undefined);
     try {
       if (appConfig.useMockApi) {
-        throw new AppError({
-          title: 'Not Found',
-          status: 404,
-          detail: `Mock handler not registered for DELETE ${url}`,
-        });
+        return await this.handleMockDelete<T>(url, config);
       }
       const res: AxiosResponse<T> = await this.instance.delete(url, { ...config, signal });
       return res.data;
@@ -280,6 +276,10 @@ class ApiClient {
 
     if (url === '/tasks/review-queue/summary') {
       return mockTransport.getReviewQueueSummary(config?.params, this.authContext) as unknown as T;
+    }
+
+    if (url === '/tasks/eligible-reviewers') {
+      return mockTransport.getEligibleReviewers(config?.params, this.authContext) as unknown as T;
     }
 
     if (url.startsWith('/tasks/') && url.endsWith('/attachments')) {
@@ -397,12 +397,16 @@ class ApiClient {
     }
 
     if (url === '/attendance/summary') {
-      return mockTransport.getAttendanceKpis(this.authContext) as unknown as T;
+      return mockTransport.getAttendanceKpis(config?.params, this.authContext) as unknown as T;
     }
 
     if (url === '/attendance/records') {
       const filtered = mockTransport.getAttendanceRecords(
         {
+          period: config?.params?.period,
+          from: config?.params?.from,
+          to: config?.params?.to,
+          timeZone: config?.params?.timeZone,
           status: config?.params?.status,
           divisionId: config?.params?.divisionId,
           teamId: config?.params?.teamId,
@@ -518,6 +522,27 @@ class ApiClient {
 
     if (url === '/admin/delegations') {
       return mockTransport.listRoleDelegations(this.authContext) as unknown as T;
+    }
+
+    if (url === '/admin/departments') {
+      return mockTransport.listAdminDepartments(this.authContext) as unknown as T;
+    }
+
+    if (url === '/admin/employees') {
+      return mockTransport.listAdminEmployees(this.authContext) as unknown as T;
+    }
+
+    if (url === '/admin/roles') {
+      return mockTransport.listCustomRoles(this.authContext) as unknown as T;
+    }
+
+    if (url.startsWith('/admin/employees/') && url.endsWith('/permissions')) {
+      const parts = url.split('/');
+      return mockTransport.getEmployeeRoleAssignmentsSummary(parts[3], this.authContext) as unknown as T;
+    }
+
+    if (url === '/admin/config') {
+      return mockTransport.getAppConfig(this.authContext) as unknown as T;
     }
 
     if (url === '/notifications') {
@@ -662,6 +687,36 @@ class ApiClient {
       return mockTransport.addComment(parts[2], data.content, this.authContext) as unknown as T;
     }
 
+    if (url === '/admin/org-units') {
+      return mockTransport.upsertOrgUnit(data, this.authContext) as unknown as T;
+    }
+
+    if (url === '/admin/employees') {
+      return mockTransport.onboardEmployee(data, this.authContext) as unknown as T;
+    }
+
+    if (url === '/admin/roles') {
+      return mockTransport.createCustomRole(data, this.authContext) as unknown as T;
+    }
+
+    if (url === '/admin/role-assignments') {
+      return mockTransport.assignScopedRole(data, this.authContext) as unknown as T;
+    }
+
+    if (url === '/admin/role-assignments/revoke') {
+      return mockTransport.revokeScopedRole(
+        data.employeeId,
+        data.roleId,
+        data.scopeType,
+        data.scopeId,
+        this.authContext
+      ) as unknown as T;
+    }
+
+    if (url === '/admin/delegations') {
+      return mockTransport.createDelegation(data, this.authContext) as unknown as T;
+    }
+
     throw new AppError({
       title: 'Not Found',
       status: 404,
@@ -685,10 +740,64 @@ class ApiClient {
       return mockTransport.markNotificationAsRead(parts[2], this.authContext) as unknown as T;
     }
 
+    if (url.startsWith('/admin/employees/') && url.endsWith('/activation')) {
+      const parts = url.split('/');
+      return mockTransport.setEmployeeActivation(
+        parts[3],
+        Boolean(_data?.isActive),
+        this.authContext
+      ) as unknown as T;
+    }
+
+    if (url.startsWith('/admin/roles/') && url.endsWith('/status')) {
+      const parts = url.split('/');
+      return mockTransport.toggleCustomRoleStatus(
+        parts[3],
+        Boolean(_data?.isActive),
+        this.authContext
+      ) as unknown as T;
+    }
+
+    if (url.startsWith('/admin/delegations/') && url.endsWith('/revoke')) {
+      const parts = url.split('/');
+      return mockTransport.revokeDelegation(parts[3], this.authContext) as unknown as T;
+    }
+
+    if (url === '/admin/config') {
+      return mockTransport.updateAppConfig(_data, this.authContext) as unknown as T;
+    }
+
     throw new AppError({
       title: 'Not Found',
       status: 404,
       detail: `Mock handler not registered for PATCH ${url}`,
+    });
+  }
+
+  private async handleMockDelete<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    if (config?.signal?.aborted) {
+      throw new AppError({
+        title: 'Request Cancelled',
+        status: 499,
+        detail: `Request to ${url} was aborted due to workspace or navigation change.`,
+      });
+    }
+
+    if (url.startsWith('/admin/org-units/')) {
+      const parts = url.split('/');
+      return mockTransport.deleteOrgUnit(
+        parts[3] as 'division' | 'department' | 'team' | 'project',
+        parts[4],
+        this.authContext
+      ) as unknown as T;
+    }
+
+    throw new AppError({
+      title: 'Not Found',
+      status: 404,
+      detail: `Mock handler not registered for DELETE ${url}`,
     });
   }
 }

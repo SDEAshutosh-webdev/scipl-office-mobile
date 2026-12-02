@@ -93,12 +93,12 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
   const division = overview.resource;
   const kpis = overview.taskSummary;
   const taskKpiItems: KpiItem[] = [
-    { key: 'total', label: 'Total', value: kpis.total },
-    { key: 'open', label: 'Open', value: kpis.open, tone: 'info' },
-    { key: 'closed', label: 'Closed', value: kpis.closed, tone: 'success' },
-    { key: 'hold', label: 'Hold', value: kpis.hold, tone: 'danger' },
-    { key: 'reopen', label: 'Reopen', value: kpis.reopened, tone: 'warning' },
-    { key: 'done', label: 'Done %', value: `${kpis.completionPercentage}%`, tone: 'success' },
+    { key: 'total', label: 'Total', value: kpis ? kpis.total : '--' },
+    { key: 'open', label: 'Open', value: kpis ? kpis.open : '--', tone: 'info' },
+    { key: 'closed', label: 'Closed', value: kpis ? kpis.closed : '--', tone: 'success' },
+    { key: 'hold', label: 'Hold', value: kpis ? kpis.hold : '--', tone: 'danger' },
+    { key: 'reopen', label: 'Reopen', value: kpis ? kpis.reopened : '--', tone: 'warning' },
+    { key: 'done', label: 'Done %', value: kpis ? `${kpis.completionPercentage}%` : '--', tone: 'success' },
   ];
 
   const divisionTasks = overview.tasks;
@@ -256,7 +256,7 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
       )}
 
       {/* 6. Compact attendance statistics (independent attendance permission) */}
-      {canViewAttendance ? (
+      {canViewAttendance && overview.attendanceSummary ? (
         <>
           <SectionHeader title="Division Attendance" />
           <View

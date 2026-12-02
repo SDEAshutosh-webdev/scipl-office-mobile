@@ -54,7 +54,15 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
   const { data: homeData } = useDashboardHomeQuery('today', null);
   const authorisedDivisions = homeData?.divisions ?? [];
 
-  const { data: summary } = useAttendanceSummaryQuery(period);
+  const summaryFilters = {
+    divisionId: divisionId || undefined,
+    status: filterStatus,
+    query: searchQuery || undefined,
+  };
+  const { data: summary, isError: isSummaryError } = useAttendanceSummaryQuery(
+    period,
+    summaryFilters
+  );
 
   const {
     data: recordsPage,
@@ -66,6 +74,7 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
     isFetchingNextPage,
     fetchNextPage,
   } = useInfiniteAttendanceRecordsQuery({
+    period,
     status: filterStatus,
     divisionId: divisionId || undefined,
     query: searchQuery || undefined,
@@ -73,48 +82,42 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
 
   const records: AttendanceRecord[] = recordsPage?.pages.flatMap((p) => p.items) ?? [];
 
-  const kpis = summary || {
-    present: 0,
-    late: 0,
-    absent: 0,
-    leave: 0,
-    off: 0,
-    totalRecords: 0,
-  };
+  const summaryAvailable = Boolean(summary) && !isSummaryError;
+  const kpis = summaryAvailable ? summary! : null;
 
   const attKpiItems: KpiItem[] = [
     {
       key: 'present',
       label: 'Present',
-      value: kpis.present,
+      value: kpis ? kpis.present : '--',
       tone: 'success',
       onPress: () => setFilterStatus(filterStatus === 'Present' ? undefined : 'Present'),
     },
     {
       key: 'late',
       label: 'Late',
-      value: kpis.late,
+      value: kpis ? kpis.late : '--',
       tone: 'warning',
       onPress: () => setFilterStatus(filterStatus === 'Late' ? undefined : 'Late'),
     },
     {
       key: 'absent',
       label: 'Absent',
-      value: kpis.absent,
+      value: kpis ? kpis.absent : '--',
       tone: 'danger',
       onPress: () => setFilterStatus(filterStatus === 'Absent' ? undefined : 'Absent'),
     },
     {
       key: 'leave',
       label: 'Leave',
-      value: kpis.leave,
+      value: kpis ? kpis.leave : '--',
       tone: 'info',
       onPress: () => setFilterStatus(filterStatus === 'Leave' ? undefined : 'Leave'),
     },
     {
       key: 'off',
       label: 'Off',
-      value: kpis.off,
+      value: kpis ? kpis.off : '--',
       onPress: () => setFilterStatus(filterStatus === 'Off' ? undefined : 'Off'),
     },
   ];

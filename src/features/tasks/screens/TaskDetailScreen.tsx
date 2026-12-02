@@ -17,9 +17,8 @@ import { TaskTimeline } from '../components/TaskTimeline';
 import { TaskComments } from '../components/TaskComments';
 import { ErrorState } from '@/design-system/components/ErrorState';
 import { attachmentService } from '@/engines/attachments/attachment.service';
-import { IAttachmentUploadProvider } from '@/engines/attachments/attachment.types';
+import { createAttachmentUploadProvider } from '@/engines/attachments/attachmentUpload.provider';
 import { useEmployeesQuery } from '@/features/employees/hooks/useEmployees';
-import { taskRepository } from '../repositories/task.repository';
 import {
   useAddTaskCommentMutation,
   useInfiniteTaskCommentsQuery,
@@ -284,7 +283,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               Attachments ({taskAttachments.length})
             </AppText>
             {taskAttachments.length > 0 ? (
-              <AttachmentList attachments={taskAttachments} onDownload={() => undefined} />
+              <AttachmentList attachments={taskAttachments} />
             ) : (
               <AppText variant="caption" tone="muted">
                 No attachments uploaded yet.
@@ -306,7 +305,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
             Attached Files & Documents ({taskAttachments.length})
           </AppText>
           {taskAttachments.length > 0 ? (
-            <AttachmentList attachments={taskAttachments} onDownload={() => undefined} />
+            <AttachmentList attachments={taskAttachments} />
           ) : (
             <EmptyState
               title="No files attached"
@@ -508,22 +507,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                   localUri: picked.localUri,
                   sha256: picked.sha256,
                 });
-                const uploadProvider: IAttachmentUploadProvider = {
-                  uploadAttachment: async (s, onProgress) => {
-                    onProgress?.(40);
-                    const uploaded = await taskRepository.uploadAttachment({
-                      name: s.file.name,
-                      sizeBytes: s.file.sizeBytes,
-                      mimeType: s.file.mimeType,
-                    });
-                    onProgress?.(100);
-                    return {
-                      serverAttachmentId: uploaded.id,
-                      scanStatus: uploaded.scanStatus,
-                      uploadedAtUtc: uploaded.uploadedAtUtc,
-                    };
-                  },
-                };
+                const uploadProvider = createAttachmentUploadProvider();
                 const completed = await attachmentService.executeUploadWithProvider(
                   session.sessionId,
                   uploadProvider
@@ -557,22 +541,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                   localUri: captured.localUri,
                   sha256: captured.sha256,
                 });
-                const uploadProvider: IAttachmentUploadProvider = {
-                  uploadAttachment: async (s, onProgress) => {
-                    onProgress?.(40);
-                    const uploaded = await taskRepository.uploadAttachment({
-                      name: s.file.name,
-                      sizeBytes: s.file.sizeBytes,
-                      mimeType: s.file.mimeType,
-                    });
-                    onProgress?.(100);
-                    return {
-                      serverAttachmentId: uploaded.id,
-                      scanStatus: uploaded.scanStatus,
-                      uploadedAtUtc: uploaded.uploadedAtUtc,
-                    };
-                  },
-                };
+                const uploadProvider = createAttachmentUploadProvider();
                 const completed = await attachmentService.executeUploadWithProvider(
                   session.sessionId,
                   uploadProvider

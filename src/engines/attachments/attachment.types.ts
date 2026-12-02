@@ -39,7 +39,17 @@ export interface UploadSession {
   error?: string;
 }
 
+export interface AttachmentBinaryUploadPayload {
+  localUri: string;
+  localId: string;
+  name: string;
+  sizeBytes: number;
+  mimeType: string;
+  sha256?: string;
+}
+
 export interface IAttachmentUploadProvider {
+  isSimulatedDevProvider?: boolean;
   uploadAttachment: (
     session: UploadSession,
     onProgress?: (progressPct: number) => void

@@ -26,7 +26,10 @@ export const AuditLogScreen: React.FC = () => {
         <AppText variant="bodyMedium" weight="700">
           {item.action}
         </AppText>
-        <Badge label={item.status} tone="success" size="sm" />
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          {item.isDevFixture ? <Badge label="DEV FIXTURE" tone="warning" size="sm" /> : null}
+          <Badge label={item.status} tone="success" size="sm" />
+        </View>
       </View>
 
       <AppText variant="body" tone="secondary" style={{ marginTop: 4 }}>

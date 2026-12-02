@@ -9,7 +9,7 @@ import {
   TaskBulkCreateRequest,
   TaskCreateRequest,
 } from '@/contracts/models';
-import { TaskListParams, taskRepository } from '../repositories/task.repository';
+import { EligibleReviewersParams, TaskListParams, taskRepository } from '../repositories/task.repository';
 
 const mutationIdempotencyKeys = new WeakMap<object, string>();
 
@@ -44,7 +44,7 @@ export const useInfiniteTasksQuery = (filters?: TaskListParams, pageSize: number
   });
 };
 
-export const useTaskSummaryQuery = (filters?: TaskListParams) => {
+export const useTaskSummaryQuery = (filters?: TaskListParams, enabled: boolean = true) => {
   const organisationId = useSessionStore((s) => s.organisationId);
   const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
   const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
@@ -57,6 +57,7 @@ export const useTaskSummaryQuery = (filters?: TaskListParams) => {
       `perm:${permissionGeneration}`,
     ],
     queryFn: () => taskRepository.getTaskSummary(filters),
+    enabled,
   });
 };
 
@@ -108,7 +109,7 @@ export const useReviewQueueSummaryQuery = (
   });
 };
 
-export const useTasksQuery = (filters?: TaskListParams) => {
+export const useTasksQuery = (filters?: TaskListParams, enabled: boolean = true) => {
   const organisationId = useSessionStore((s) => s.organisationId);
   const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
   const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
@@ -119,6 +120,27 @@ export const useTasksQuery = (filters?: TaskListParams) => {
       `perm:${permissionGeneration}`,
     ],
     queryFn: () => taskRepository.getTasks(filters),
+    enabled,
+  });
+};
+
+export const useEligibleReviewersQuery = (
+  params?: EligibleReviewersParams,
+  enabled: boolean = true
+) => {
+  const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
+  return useQuery({
+    queryKey: [
+      ...queryKeys.tasks(organisationId),
+      'eligible-reviewers',
+      params || {},
+      accountId,
+      `perm:${permissionGeneration}`,
+    ],
+    queryFn: () => taskRepository.getEligibleReviewers(params),
+    enabled,
   });
 };
 

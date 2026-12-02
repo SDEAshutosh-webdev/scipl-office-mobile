@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
+import { i18n, SupportedLanguage } from '@/i18n';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { AppButton } from '@/design-system/primitives/AppButton';
@@ -21,7 +22,19 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
 }) => {
   const { theme, isDark, setMode } = useAppTheme();
   const { user, signOut, lockApp, canSee } = useSessionStore();
-  const canAccessAdmin = canSee('roles.read') || canSee('admins.manage_delegations') || canSee('admin.view');
+  const [language, setLanguageState] = useState<SupportedLanguage>(i18n.getLanguage());
+  const canAccessAdmin =
+    canSee('roles.read') ||
+    canSee('roles.manage') ||
+    canSee('employees.manage') ||
+    canSee('org.units.manage') ||
+    canSee('delegations.read') ||
+    canSee('delegations.manage') ||
+    canSee('admins.manage_delegations') ||
+    canSee('audit.view') ||
+    canSee('config.manage') ||
+    canSee('admin.view') ||
+    canSee('admin.manage');
   const {
     soundEnabled,
     setSoundEnabled,
@@ -29,6 +42,8 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
     setInteractionSoundsEnabled,
     hapticEnabled,
     setHapticEnabled,
+    mascotEnabled,
+    setMascotEnabled,
     emit,
   } = useFeedbackStore();
 
@@ -69,16 +84,26 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
         </AppText>
       </View>
 
-      {/* 2. Theme & Appearance */}
+      {/* 2. Theme & Language */}
       <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <AppText variant="captionMedium" tone="muted">
-          APPEARANCE & THEME
+          APPEARANCE & LANGUAGE
         </AppText>
         <FormSwitch
           label="Dark Mode"
           description="High-contrast dark palette for evening operations"
           value={isDark}
           onValueChange={(val) => setMode(val ? 'dark' : 'light')}
+        />
+        <FormSwitch
+          label="Marathi (मराठी)"
+          description="Switch workspace labels between English and Marathi"
+          value={language === 'mr'}
+          onValueChange={(val) => {
+            const next: SupportedLanguage = val ? 'mr' : 'en';
+            i18n.setLanguage(next);
+            setLanguageState(next);
+          }}
         />
       </View>
 
@@ -104,6 +129,12 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
           description="Tactile vibration pulses on supported devices"
           value={hapticEnabled}
           onValueChange={setHapticEnabled}
+        />
+        <FormSwitch
+          label="Sathi Mascot"
+          description="Show Sathi mascot badge on confirmation toasts"
+          value={mascotEnabled}
+          onValueChange={setMascotEnabled}
         />
         <AppButton
           label="🔊 Test Sound & Haptics"
@@ -181,7 +212,7 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
             ADMINISTRATION & GOVERNANCE
           </AppText>
           <AppButton
-            label="🛡️ Capability Matrix & Audit Trail"
+            label="🛡️ Administration & Governance"
             variant="secondary"
             onPress={onOpenAdmin}
             style={{ marginTop: 8 }}

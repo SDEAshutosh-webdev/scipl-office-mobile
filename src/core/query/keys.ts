@@ -104,10 +104,34 @@ export const queryKeys = {
     ] as const,
 
   attendance: (organisationId: string) => [...queryKeys.all(organisationId), 'attendance'] as const,
-  attendanceSummary: (organisationId: string, period?: string) =>
-    [...queryKeys.attendance(organisationId), 'summary', period || 'today'] as const,
-  attendanceRecords: (organisationId: string, filters?: Record<string, any>) =>
-    [...queryKeys.attendance(organisationId), 'records', filters || {}] as const,
+  attendanceSummary: (
+    organisationId: string,
+    period?: string,
+    filters?: Record<string, any>,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.attendance(organisationId),
+      'summary',
+      period || 'today',
+      filters || {},
+      userId || 'anon',
+      `perm:${permissionGeneration}`,
+    ] as const,
+  attendanceRecords: (
+    organisationId: string,
+    filters?: Record<string, any>,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.attendance(organisationId),
+      'records',
+      filters || {},
+      userId || 'anon',
+      `perm:${permissionGeneration}`,
+    ] as const,
 
   admin: (organisationId: string) => [...queryKeys.all(organisationId), 'admin'] as const,
   adminAuditLogs: (organisationId: string) =>
