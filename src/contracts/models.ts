@@ -1,3 +1,9 @@
+import type {
+  TaskWorkflowSnapshot,
+  WorkflowStageCode,
+  WorkflowTemplateCode,
+} from '@/features/tasks/workflow/workflow.types';
+
 export type TaskStatus =
   | 'Assigned'
   | 'InProgress'
@@ -11,11 +17,15 @@ export type TaskStatus =
 export type TaskPriority = 'Low' | 'Normal' | 'High' | 'Urgent';
 
 export type TaskActionCode =
+  | 'accept'
   | 'start'
   | 'progress'
   | 'block'
+  | 'unblock'
   | 'resume'
   | 'submit'
+  | 'pass'
+  | 'reject'
   | 'approveReview'
   | 'rejectReview'
   | 'passQA'
@@ -23,7 +33,21 @@ export type TaskActionCode =
   | 'close'
   | 'requestChanges'
   | 'reopen'
-  | 'reassign';
+  | 'reassign'
+  | 'comment'
+  | 'attach'
+  | 'check'
+  | 'requestHold'
+  | 'approveHold'
+  | 'denyHold'
+  | 'hold'
+  | 'requestExtension'
+  | 'approveExtension'
+  | 'denyExtension'
+  | 'extend'
+  | 'cancel'
+  | 'remind'
+  | 'stopRepeat';
 
 export interface CursorPage<T> {
   items: T[];
@@ -131,6 +155,7 @@ export interface TaskItem {
   isQueued?: boolean;
   recurrenceLabel?: string;
   assignmentBatchId?: string | null;
+  workflowSnapshot?: TaskWorkflowSnapshot;
 }
 
 export interface TaskCreateRequest {
@@ -141,6 +166,9 @@ export interface TaskCreateRequest {
   estimatedDurationMinutes?: number;
   attachmentIds?: string[];
   assignmentBatchId?: string | null;
+  workflowTemplateCode?: WorkflowTemplateCode;
+  designatedReviewers?: Partial<Record<WorkflowStageCode, string>>;
+  checklistItems?: string[];
   recipient: {
     employeeId: string;
     divisionId?: string;
@@ -160,6 +188,9 @@ export interface TaskBulkCreateRequest {
   dueAtUtc: string;
   estimatedDurationMinutes?: number;
   attachmentIds?: string[];
+  workflowTemplateCode?: WorkflowTemplateCode;
+  designatedReviewers?: Partial<Record<WorkflowStageCode, string>>;
+  checklistItems?: string[];
   recipients: Array<{
     employeeId: string;
     divisionId?: string;
@@ -172,6 +203,10 @@ export interface TaskActionRequest {
   code: TaskActionCode;
   reason?: string;
   progress?: number;
+  checklistItemId?: string;
+  completed?: boolean;
+  requestedDueAtUtc?: string;
+  attachmentId?: string;
   recipient?: {
     employeeId: string;
     divisionId?: string;

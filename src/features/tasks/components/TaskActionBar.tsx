@@ -16,35 +16,41 @@ export const TaskActionBar: React.FC<TaskActionBarProps> = ({
 }) => {
   if (allowedActions.length === 0) return null;
 
-  const getActionConfig = (code: TaskActionCode) => {
-    switch (code) {
-      case 'start':
-        return { label: 'Start Task', variant: 'primary' as const };
-      case 'progress':
-        return { label: 'Update Progress', variant: 'secondary' as const };
-      case 'block':
-        return { label: 'Put On Hold', variant: 'danger' as const };
-      case 'resume':
-        return { label: 'Resume Task', variant: 'primary' as const };
-      case 'submit':
-        return { label: 'Submit for Review', variant: 'primary' as const };
-      case 'approveReview':
-        return { label: 'Approve Review', variant: 'primary' as const };
-      case 'rejectReview':
-        return { label: 'Reject Review', variant: 'danger' as const };
-      case 'passQA':
-        return { label: 'Pass QA & Close', variant: 'primary' as const };
-      case 'failQA':
-        return { label: 'Fail QA', variant: 'danger' as const };
-      case 'requestChanges':
-        return { label: 'Request Changes', variant: 'danger' as const };
-      case 'close':
-        return { label: 'Close Task', variant: 'primary' as const };
-      case 'reopen':
-        return { label: 'Reopen Task', variant: 'secondary' as const };
-      case 'reassign':
-        return { label: 'Reassign', variant: 'ghost' as const };
-    }
+  const ACTION_CONFIG: Record<
+    TaskActionCode,
+    { label: string; variant: 'primary' | 'secondary' | 'danger' | 'ghost' }
+  > = {
+    accept: { label: 'Accept Task', variant: 'primary' },
+    start: { label: 'Start Task', variant: 'primary' },
+    progress: { label: 'Update Progress', variant: 'secondary' },
+    block: { label: 'Mark Blocked', variant: 'danger' },
+    unblock: { label: 'Unblock', variant: 'primary' },
+    hold: { label: 'Put On Hold', variant: 'danger' },
+    requestHold: { label: 'Request Hold', variant: 'secondary' },
+    approveHold: { label: 'Approve Hold', variant: 'danger' },
+    denyHold: { label: 'Deny Hold', variant: 'secondary' },
+    resume: { label: 'Resume Task', variant: 'primary' },
+    submit: { label: 'Submit for Review', variant: 'primary' },
+    pass: { label: 'Approve Stage', variant: 'primary' },
+    reject: { label: 'Request Changes', variant: 'danger' },
+    approveReview: { label: 'Approve Review', variant: 'primary' },
+    rejectReview: { label: 'Reject Review', variant: 'danger' },
+    passQA: { label: 'Pass QA & Close', variant: 'primary' },
+    failQA: { label: 'Fail QA', variant: 'danger' },
+    requestChanges: { label: 'Request Changes', variant: 'danger' },
+    close: { label: 'Close Task', variant: 'primary' },
+    reopen: { label: 'Reopen Task', variant: 'secondary' },
+    reassign: { label: 'Reassign', variant: 'ghost' },
+    requestExtension: { label: 'Request Extension', variant: 'secondary' },
+    approveExtension: { label: 'Approve Extension', variant: 'primary' },
+    denyExtension: { label: 'Deny Extension', variant: 'danger' },
+    extend: { label: 'Extend Deadline', variant: 'secondary' },
+    check: { label: 'Update Checklist', variant: 'secondary' },
+    attach: { label: 'Add Evidence', variant: 'secondary' },
+    comment: { label: 'Comment', variant: 'ghost' },
+    remind: { label: 'Send Reminder', variant: 'ghost' },
+    stopRepeat: { label: 'Stop Repeat', variant: 'danger' },
+    cancel: { label: 'Cancel Task', variant: 'danger' },
   };
 
   return (
@@ -54,7 +60,7 @@ export const TaskActionBar: React.FC<TaskActionBarProps> = ({
       contentContainerStyle={styles.container}
     >
       {allowedActions.map((code) => {
-        const config = getActionConfig(code);
+        const config = ACTION_CONFIG[code] || { label: code, variant: 'secondary' as const };
         return (
           <AppButton
             key={code}

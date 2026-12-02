@@ -1,5 +1,17 @@
 import { AppError } from '../errors/AppError';
 import {
+  CANONICAL_ACTION_REGISTRY,
+  CanonicalActionCode,
+  DEV_SIMULATION_POLICY_BOUNDARIES,
+  discoverAllowedWorkflowActions,
+  evaluateWorkflowAction,
+  getLatestWorkflowTemplate,
+  simulateDevWorkflowTransition,
+  TaskWorkflowSnapshot,
+  WorkflowActorContext,
+  WorkflowChecklistItem,
+} from '@/features/tasks/workflow';
+import {
   canAccessResource,
   hasAnyCapability,
   OrganisationalMemberships,
@@ -439,12 +451,59 @@ class MockTransportService {
         return { caps: ['tasks.reopen'], allowAssigneeSelf: false };
       case 'reassign':
         return { caps: ['tasks.reassign', 'tasks.assign'], allowAssigneeSelf: false };
-      default:
+      default: {
+        const canonical = CANONICAL_ACTION_REGISTRY[code as CanonicalActionCode];
+        if (canonical) {
+          return {
+            caps: [...canonical.requiredCapabilities],
+            allowAssigneeSelf: Boolean(canonical.allowAssigneeSelf),
+          };
+        }
         throw new AppError({
           title: 'Validation Error',
           status: 400,
           detail: `Unsupported task action code: '${String(code)}'.`,
         });
+      }
+    }
+  }
+
+  private buildWorkflowActorContext(task: TaskItem, ctx: MockAuthContext): WorkflowActorContext {
+    const actorId = ctx.employeeId || ctx.userId || '';
+    return {
+      actorEmployeeId: actorId,
+      organisationId: ctx.organisationId,
+      isAssignee: task.assignedTo.id === actorId,
+      isAssigner: task.assignedBy.id === actorId,
+      hasTaskScopeAccess: this.canViewTask(task, ctx),
+      hasCapability: (cap: string) =>
+        this.canPerformTaskScopeCapability(task, [cap], ctx, true),
+    };
+  }
+
+  private mapWorkflowStageToLegacyStatus(snapshot: TaskWorkflowSnapshot): TaskItem['status'] {
+    if (snapshot.lifecycleStatus === 'OnHold' || snapshot.lifecycleStatus === 'Blocked') {
+      return 'Hold';
+    }
+    if (snapshot.lifecycleStatus === 'Closed' || snapshot.currentStageCode === 'closed') {
+      return 'Closed';
+    }
+    switch (snapshot.currentStageCode) {
+      case 'assigned':
+      case 'accepted':
+        return 'Assigned';
+      case 'working':
+        return 'InProgress';
+      case 'review':
+      case 'qc':
+      case 'verification':
+        return 'InReview';
+      case 'qa':
+        return 'QA';
+      case 'approval':
+        return 'QAPassed';
+      default:
+        return 'InProgress';
     }
   }
 
@@ -797,8 +856,39 @@ class MockTransportService {
     const employee = this.validateRecipientForAssignment(req.recipient, ctx, allowedCapabilities);
     const actor = this.getActorIdentity(ctx);
 
+    const template = getLatestWorkflowTemplate(req.workflowTemplateCode ?? 'general');
+    const checklistItems: WorkflowChecklistItem[] | undefined = req.checklistItems?.map(
+      (label, index) => ({
+        id: `chk_${Date.now()}_${index}`,
+        label,
+        completed: false,
+      })
+    );
+    const taskId = `tsk_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    const rowVersion = `RV_${Date.now()}`;
+    const workflowSnapshot: TaskWorkflowSnapshot = {
+      taskId,
+      organisationId: ctx.organisationId!,
+      assignmentBatchId: req.assignmentBatchId ?? null,
+      workflowTemplateCode: template.code,
+      workflowVersion: template.version,
+      currentStageCode: 'assigned',
+      priorStageCode: null,
+      lifecycleStatus: 'Active',
+      executionProgress: 0,
+      pendingRequests: {},
+      allowedActions: [],
+      designatedReviewers: req.designatedReviewers,
+      checklistItems,
+      checklistIncompleteCount: checklistItems?.length ?? 0,
+      openDependenciesCount: 0,
+      rowVersion,
+      isStageUnresolved: false,
+      isProvisionalLegacySnapshot: !req.workflowTemplateCode,
+    };
+
     const newTask: TaskItem = {
-      id: `tsk_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      id: taskId,
       organisationId: ctx.organisationId!,
       title: req.title,
       description: req.description,
@@ -819,9 +909,15 @@ class MockTransportService {
       allowedActions: [],
       attachmentsCount: req.attachmentIds?.length || 0,
       commentsCount: 0,
-      rowVersion: `RV_${Date.now()}`,
+      rowVersion,
       assignmentBatchId: req.assignmentBatchId ?? null,
+      workflowSnapshot,
     };
+    workflowSnapshot.allowedActions = discoverAllowedWorkflowActions(
+      workflowSnapshot,
+      this.buildWorkflowActorContext(newTask, ctx),
+      DEV_SIMULATION_POLICY_BOUNDARIES
+    );
     newTask.allowedActions = this.deriveAllowedActions(newTask, ctx);
 
     this.tasks.unshift(newTask);
@@ -873,6 +969,9 @@ class MockTransportService {
           estimatedDurationMinutes: req.estimatedDurationMinutes,
           attachmentIds: req.attachmentIds,
           assignmentBatchId,
+          workflowTemplateCode: req.workflowTemplateCode,
+          designatedReviewers: req.designatedReviewers,
+          checklistItems: req.checklistItems,
           recipient: rec,
         },
         ctx,
@@ -954,6 +1053,10 @@ class MockTransportService {
       progress: req.progress ?? null,
       reason: req.reason ?? null,
       recipientId: req.recipient?.employeeId ?? null,
+      checklistItemId: req.checklistItemId ?? null,
+      completed: req.completed ?? null,
+      requestedDueAtUtc: req.requestedDueAtUtc ?? null,
+      attachmentId: req.attachmentId ?? null,
     });
     const scopedIdemKey = options?.idempotencyKey
       ? `${ctx.organisationId}:${ctx.userId || ctx.employeeId}:${taskId}:${req.code}:${options.idempotencyKey}`
@@ -974,70 +1077,45 @@ class MockTransportService {
       };
     }
 
-    if (!this.isValidTransition(rawTask.status, req.code)) {
-      throw new AppError({
-        title: 'Forbidden',
-        status: 403,
-        detail: `Action '${req.code}' is not valid when task status is '${rawTask.status}'.`,
-      });
-    }
-
-    if (options?.ifMatch !== undefined && options.ifMatch !== rawTask.rowVersion) {
-      throw new AppError({
-        title: 'Concurrency Conflict',
-        status: 409,
-        detail: `Task rowVersion mismatch: expected ${rawTask.rowVersion}, got ${options.ifMatch}`,
-      });
-    }
-
     const actor = this.getActorIdentity(ctx);
+    const CANONICAL_ONLY_CODES = new Set<TaskActionCode>([
+      'accept', 'pass', 'reject', 'check', 'attach', 'requestHold', 'approveHold', 'denyHold',
+      'hold', 'unblock', 'requestExtension', 'approveExtension', 'denyExtension', 'extend',
+      'cancel', 'remind', 'stopRepeat',
+    ]);
+    const useCanonicalWorkflow =
+      Boolean(rawTask.workflowSnapshot) &&
+      (!rawTask.workflowSnapshot?.isProvisionalLegacySnapshot || CANONICAL_ONLY_CODES.has(req.code)) &&
+      req.code in CANONICAL_ACTION_REGISTRY &&
+      !(req.code === 'start' && rawTask.status === 'Assigned' && rawTask.workflowSnapshot?.isProvisionalLegacySnapshot);
 
-    switch (req.code) {
-      case 'start':
-        rawTask.status = 'InProgress';
-        rawTask.progressPercentage = 10;
-        break;
-      case 'progress':
-        rawTask.progressPercentage = req.progress ?? Math.min(100, rawTask.progressPercentage + 20);
-        break;
-      case 'block':
-        rawTask.status = 'Hold';
-        break;
-      case 'resume':
-        rawTask.status = 'InProgress';
-        break;
-      case 'submit':
-        rawTask.status = 'InReview';
-        rawTask.progressPercentage = 100;
-        break;
-      case 'approveReview':
-        rawTask.status = 'QA';
-        break;
-      case 'rejectReview':
-      case 'requestChanges':
-        rawTask.status = 'Reopened';
-        rawTask.progressPercentage = 75;
-        break;
-      case 'passQA':
-        rawTask.status = 'Closed';
-        break;
-      case 'failQA':
-        rawTask.status = 'Reopened';
-        break;
-      case 'close':
-        rawTask.status = 'Closed';
-        break;
-      case 'reopen':
-        rawTask.status = 'Reopened';
-        break;
-      case 'reassign': {
-        if (!req.recipient?.employeeId) {
-          throw new AppError({
-            title: 'Invalid Recipient',
-            status: 400,
-            detail: 'Recipient employeeId is required for reassignment.',
-          });
-        }
+    if (useCanonicalWorkflow && rawTask.workflowSnapshot) {
+      const wfActor = this.buildWorkflowActorContext(rawTask, ctx);
+      const evalRes = evaluateWorkflowAction({
+        snapshot: rawTask.workflowSnapshot,
+        actionCode: req.code as CanonicalActionCode,
+        actor: wfActor,
+        mode: 'execution',
+        payload: {
+          reason: req.reason,
+          progress: req.progress,
+          requestedDueAtUtc: req.requestedDueAtUtc,
+          recipientId: req.recipient?.employeeId,
+          checklistItemId: req.checklistItemId,
+          completed: req.completed,
+        },
+        ifMatch: options?.ifMatch ?? rawTask.rowVersion,
+        policies: DEV_SIMULATION_POLICY_BOUNDARIES,
+      });
+      if (!evalRes.allowed) {
+        throw new AppError({
+          title: evalRes.statusCode === 409 ? 'Concurrency Conflict' : 'Forbidden',
+          status: evalRes.statusCode,
+          detail: evalRes.reason || `Workflow action '${req.code}' rejected.`,
+        });
+      }
+
+      if (req.code === 'reassign' && req.recipient?.employeeId) {
         const newEmp = this.validateRecipientForAssignment(req.recipient, ctx, [
           'tasks.reassign',
           'tasks.assign',
@@ -1049,15 +1127,133 @@ class MockTransportService {
         };
         rawTask.divisionName = newEmp.divisionName;
         rawTask.teamName = newEmp.teamName;
-        rawTask.projectName = req.recipient.projectId
-          ? this.projects.find((p) => p.id === req.recipient?.projectId)?.name ?? rawTask.projectName
-          : rawTask.projectName;
-        break;
+      } else if (req.code === 'attach') {
+        rawTask.attachmentsCount += 1;
+      } else if (req.code === 'stopRepeat') {
+        rawTask.recurrenceLabel = 'Stopped';
+      } else if (req.code === 'extend' && req.requestedDueAtUtc) {
+        rawTask.dueAtUtc = req.requestedDueAtUtc;
+      } else if (
+        req.code === 'approveExtension' &&
+        rawTask.workflowSnapshot.pendingRequests.extensionRequest?.requestedDueAtUtc
+      ) {
+        rawTask.dueAtUtc =
+          rawTask.workflowSnapshot.pendingRequests.extensionRequest.requestedDueAtUtc;
+      }
+
+      const nextSnapshot = simulateDevWorkflowTransition({
+        snapshot: rawTask.workflowSnapshot,
+        actionCode: req.code as CanonicalActionCode,
+        actor: wfActor,
+        mode: 'execution',
+        payload: {
+          reason: req.reason,
+          progress: req.progress,
+          requestedDueAtUtc: req.requestedDueAtUtc,
+          recipientId: req.recipient?.employeeId,
+          checklistItemId: req.checklistItemId,
+          completed: req.completed,
+        },
+        ifMatch: options?.ifMatch ?? rawTask.rowVersion,
+        policies: DEV_SIMULATION_POLICY_BOUNDARIES,
+      });
+
+      rawTask.workflowSnapshot = nextSnapshot;
+      rawTask.status = this.mapWorkflowStageToLegacyStatus(nextSnapshot);
+      rawTask.progressPercentage = nextSnapshot.executionProgress;
+      rawTask.rowVersion = nextSnapshot.rowVersion;
+      rawTask.allowedActions = this.deriveAllowedActions(rawTask, ctx);
+    } else {
+      if (!this.isValidTransition(rawTask.status, req.code)) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: `Action '${req.code}' is not valid when task status is '${rawTask.status}'.`,
+        });
+      }
+
+      if (options?.ifMatch !== undefined && options.ifMatch !== rawTask.rowVersion) {
+        throw new AppError({
+          title: 'Concurrency Conflict',
+          status: 409,
+          detail: `Task rowVersion mismatch: expected ${rawTask.rowVersion}, got ${options.ifMatch}`,
+        });
+      }
+
+      switch (req.code) {
+        case 'start':
+          rawTask.status = 'InProgress';
+          rawTask.progressPercentage = 10;
+          break;
+        case 'progress':
+          rawTask.progressPercentage = req.progress ?? Math.min(100, rawTask.progressPercentage + 20);
+          break;
+        case 'block':
+          rawTask.status = 'Hold';
+          break;
+        case 'resume':
+          rawTask.status = 'InProgress';
+          break;
+        case 'submit':
+          rawTask.status = 'InReview';
+          rawTask.progressPercentage = 100;
+          break;
+        case 'approveReview':
+          rawTask.status = 'QA';
+          break;
+        case 'rejectReview':
+        case 'requestChanges':
+          rawTask.status = 'Reopened';
+          rawTask.progressPercentage = 75;
+          break;
+        case 'passQA':
+          rawTask.status = 'Closed';
+          break;
+        case 'failQA':
+          rawTask.status = 'Reopened';
+          break;
+        case 'close':
+          rawTask.status = 'Closed';
+          break;
+        case 'reopen':
+          rawTask.status = 'Reopened';
+          break;
+        case 'reassign': {
+          if (!req.recipient?.employeeId) {
+            throw new AppError({
+              title: 'Invalid Recipient',
+              status: 400,
+              detail: 'Recipient employeeId is required for reassignment.',
+            });
+          }
+          const newEmp = this.validateRecipientForAssignment(req.recipient, ctx, [
+            'tasks.reassign',
+            'tasks.assign',
+          ]);
+          rawTask.assignedTo = {
+            id: newEmp.id,
+            name: newEmp.name,
+            designation: newEmp.designation,
+          };
+          rawTask.divisionName = newEmp.divisionName;
+          rawTask.teamName = newEmp.teamName;
+          rawTask.projectName = req.recipient.projectId
+            ? this.projects.find((p) => p.id === req.recipient?.projectId)?.name ?? rawTask.projectName
+            : rawTask.projectName;
+          break;
+        }
+      }
+
+      rawTask.allowedActions = this.deriveAllowedActions(rawTask, ctx);
+      rawTask.rowVersion = `RV_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      if (rawTask.workflowSnapshot) {
+        rawTask.workflowSnapshot = {
+          ...rawTask.workflowSnapshot,
+          executionProgress: rawTask.progressPercentage,
+          rowVersion: rawTask.rowVersion,
+        };
       }
     }
-
-    rawTask.allowedActions = this.deriveAllowedActions(rawTask, ctx);
-    rawTask.rowVersion = `RV_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 
     // Record timeline
     if (!this.timeline[taskId]) {

@@ -10,7 +10,7 @@ import { BottomSheet } from '@/design-system/components/BottomSheet';
 import { AppButton } from '@/design-system/primitives/AppButton';
 import { TaskSummaryCard } from '../components/TaskSummaryCard';
 import { WorkflowSummaryPanel } from '../components/WorkflowSummaryPanel';
-import { mapLegacyTaskToWorkflowSnapshot } from '../workflow';
+import { resolveTaskWorkflowSnapshot } from '../workflow';
 import { TaskActionBar } from '../components/TaskActionBar';
 import { TaskTimeline } from '../components/TaskTimeline';
 import { TaskComments } from '../components/TaskComments';
@@ -191,7 +191,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
       {activeTab === 'overview' && (
         <View style={styles.overviewContainer}>
           <TaskSummaryCard task={task} />
-          <WorkflowSummaryPanel snapshot={mapLegacyTaskToWorkflowSnapshot(task).snapshot} />
+          <WorkflowSummaryPanel snapshot={resolveTaskWorkflowSnapshot(task)} />
 
           {actionError ? (
             <View style={[styles.errorBanner, { backgroundColor: theme.dangerLight, borderRadius: radius.md }]}>

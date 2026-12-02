@@ -140,3 +140,14 @@ export function mapLegacyTaskToWorkflowSnapshot(
     unresolvedNotes,
   };
 }
+
+/**
+ * Returns the authoritative workflowSnapshot when present on TaskItem,
+ * falling back to provisional legacy mapping only when absent.
+ */
+export function resolveTaskWorkflowSnapshot(task: TaskItem): TaskWorkflowSnapshot {
+  if (task.workflowSnapshot) {
+    return task.workflowSnapshot;
+  }
+  return mapLegacyTaskToWorkflowSnapshot(task).snapshot;
+}
