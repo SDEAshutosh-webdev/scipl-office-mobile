@@ -89,7 +89,8 @@ export function mapLegacyTaskToWorkflowSnapshot(
     return {
       snapshot: {
         taskId: task.id,
-        assignmentBatchId: options?.assignmentBatchId ?? null,
+        organisationId: task.organisationId,
+        assignmentBatchId: options?.assignmentBatchId ?? task.assignmentBatchId ?? null,
         workflowTemplateCode: 'general',
         workflowVersion: LATEST_TEMPLATE_VERSION.general,
         currentStageCode: null,
@@ -103,6 +104,7 @@ export function mapLegacyTaskToWorkflowSnapshot(
         rowVersion: task.rowVersion,
         legacySourceStatus: task.status,
         isStageUnresolved: true,
+        isProvisionalLegacySnapshot: true,
       },
       unresolvedNotes,
     };
@@ -111,11 +113,15 @@ export function mapLegacyTaskToWorkflowSnapshot(
   if (mapping.note) {
     unresolvedNotes.push(mapping.note);
   }
+  unresolvedNotes.push(
+    `Provisional legacy mapping from status '${task.status}' pending verified server workflowTemplateCode.`
+  );
 
   return {
     snapshot: {
       taskId: task.id,
-      assignmentBatchId: options?.assignmentBatchId ?? null,
+      organisationId: task.organisationId,
+      assignmentBatchId: options?.assignmentBatchId ?? task.assignmentBatchId ?? null,
       workflowTemplateCode: mapping.template,
       workflowVersion: LATEST_TEMPLATE_VERSION[mapping.template],
       currentStageCode: mapping.stage,
@@ -129,6 +135,7 @@ export function mapLegacyTaskToWorkflowSnapshot(
       rowVersion: task.rowVersion,
       legacySourceStatus: task.status,
       isStageUnresolved: mapping.isStageUnresolved,
+      isProvisionalLegacySnapshot: true,
     },
     unresolvedNotes,
   };

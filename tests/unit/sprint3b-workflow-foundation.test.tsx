@@ -8,6 +8,7 @@ import { mockTransport, MockAuthContext } from '@/core/api/mockTransport';
 import {
   CANONICAL_ACTION_REGISTRY,
   DEFAULT_UNRESOLVED_POLICY_BOUNDARIES,
+  DEV_SIMULATION_POLICY_BOUNDARIES,
   discoverAllowedWorkflowActions,
   evaluateWorkflowAction,
   getLatestWorkflowTemplate,
@@ -234,13 +235,24 @@ describe('Sprint 3B — V58 Workflow Foundation & Readiness Closure', () => {
       rowVersion: 'RV_10',
     };
 
-    // Missing If-Match -> 428
+    // Unresolved PDR-07 policy rejects hold with 403
     expect(
       evaluateWorkflowAction({
         snapshot: qaSnapshot,
         actionCode: 'hold',
         actor: REVIEWER_ACTOR,
         payload: { reason: 'Waiting for lab test' },
+      }).statusCode
+    ).toBe(403);
+
+    // Missing If-Match under approved/dev policy -> 428
+    expect(
+      evaluateWorkflowAction({
+        snapshot: qaSnapshot,
+        actionCode: 'hold',
+        actor: REVIEWER_ACTOR,
+        payload: { reason: 'Waiting for lab test' },
+        policies: DEV_SIMULATION_POLICY_BOUNDARIES,
       }).statusCode
     ).toBe(428);
 
@@ -252,6 +264,7 @@ describe('Sprint 3B — V58 Workflow Foundation & Readiness Closure', () => {
         actor: REVIEWER_ACTOR,
         payload: { reason: 'Waiting for lab test' },
         ifMatch: 'RV_STALE',
+        policies: DEV_SIMULATION_POLICY_BOUNDARIES,
       }).statusCode
     ).toBe(409);
 
@@ -261,6 +274,7 @@ describe('Sprint 3B — V58 Workflow Foundation & Readiness Closure', () => {
       actor: REVIEWER_ACTOR,
       payload: { reason: 'Waiting for lab test' },
       ifMatch: 'RV_10',
+      policies: DEV_SIMULATION_POLICY_BOUNDARIES,
     });
     expect(onHold.lifecycleStatus).toBe('OnHold');
     expect(onHold.priorStageCode).toBe('qa');
@@ -271,6 +285,7 @@ describe('Sprint 3B — V58 Workflow Foundation & Readiness Closure', () => {
       actor: REVIEWER_ACTOR,
       payload: {},
       ifMatch: onHold.rowVersion,
+      policies: DEV_SIMULATION_POLICY_BOUNDARIES,
     });
     expect(resumed.lifecycleStatus).toBe('Active');
     expect(resumed.currentStageCode).toBe('qa');

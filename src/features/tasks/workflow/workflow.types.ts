@@ -53,16 +53,32 @@ export type CanonicalActionCode =
   | 'reopen';
 
 export interface HoldRequestMetadata {
+  requestId: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
   requestedBy: string;
   requestedAtUtc: string;
+  resolvedBy?: string;
+  resolvedAtUtc?: string;
   reason: string;
 }
 
 export interface ExtensionRequestMetadata {
+  requestId: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
   requestedBy: string;
   requestedAtUtc: string;
   requestedDueAtUtc: string;
+  resolvedBy?: string;
+  resolvedAtUtc?: string;
   reason: string;
+}
+
+export interface WorkflowChecklistItem {
+  id: string;
+  label: string;
+  completed: boolean;
+  updatedAtUtc?: string;
+  updatedBy?: string;
 }
 
 export interface WorkflowPendingRequests {
@@ -105,8 +121,23 @@ export const DEFAULT_UNRESOLVED_POLICY_BOUNDARIES: WorkflowPolicyBoundaries = {
   multiAssigneeExecutionMode: 'unresolved',
 };
 
+/**
+ * Explicit development/test policy fixture for exercising full V58 transitions
+ * while PDR-01..09 remain pending Product Owner sign-off for production.
+ */
+export const DEV_SIMULATION_POLICY_BOUNDARIES: WorkflowPolicyBoundaries = {
+  workflowSelectionMode: 'manual',
+  autoPriorityEnabled: false,
+  enforceSeparationOfDuties: true,
+  workingDayCalendarMode: 'calendar_days',
+  holdExtensionAuthority: 'manager_approval',
+  checklistDependencyGateMode: 'hard_block',
+  multiAssigneeExecutionMode: 'independent_batch',
+};
+
 export interface TaskWorkflowSnapshot {
   taskId: string;
+  organisationId?: string;
   assignmentBatchId?: string | null;
   workflowTemplateCode: WorkflowTemplateCode;
   workflowVersion: number;
@@ -118,9 +149,12 @@ export interface TaskWorkflowSnapshot {
   executionProgress: number;
   pendingRequests: WorkflowPendingRequests;
   allowedActions: CanonicalActionCode[];
+  designatedReviewers?: Partial<Record<WorkflowStageCode, string>>;
+  checklistItems?: WorkflowChecklistItem[];
   checklistIncompleteCount: number;
   openDependenciesCount: number;
   rowVersion: string;
   legacySourceStatus?: string;
   isStageUnresolved?: boolean;
+  isProvisionalLegacySnapshot?: boolean;
 }
