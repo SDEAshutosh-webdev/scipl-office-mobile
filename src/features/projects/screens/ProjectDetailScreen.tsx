@@ -2,7 +2,7 @@ import React from 'react';
 import { View, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { useProjectDetailQuery } from '../hooks/useProjects';
-import { useTasksQuery } from '@/features/tasks/hooks/useTasks';
+import { useTaskSummaryQuery, useTasksQuery } from '@/features/tasks/hooks/useTasks';
 import { useSessionStore } from '@/engines/session/session.service';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
@@ -22,28 +22,23 @@ export const ProjectDetailScreen: React.FC = () => {
   const projectId = route.params?.projectId;
 
   const { data: project, isLoading } = useProjectDetailQuery(projectId);
-  const { data: divisionTasks } = useTasksQuery(
-    project?.divisionId ? { divisionId: project.divisionId } : undefined
-  );
+  const { data: projectTasks = [] } = useTasksQuery(projectId ? { projectId } : undefined);
+  const {
+    data: projectSummary,
+    isLoading: isSummaryLoading,
+    isError: isSummaryError,
+  } = useTaskSummaryQuery(projectId ? { projectId } : undefined);
 
-  const projectTasks = divisionTasks?.filter((t) => t.projectName === project?.name) || [];
-  const projClosed = projectTasks.filter((t) => t.status === 'Closed').length;
-  const projTotal = projectTasks.length;
-  const projOpen = projectTasks.filter(
-    (t) => t.status !== 'Closed' && t.status !== 'Cancelled'
-  ).length;
-  const projHold = projectTasks.filter((t) => t.status === 'Hold').length;
-  const projReopen = projectTasks.filter((t) => t.status === 'Reopened').length;
   const projectKpiItems: KpiItem[] = [
-    { key: 'total', label: 'Total', value: projTotal },
-    { key: 'open', label: 'Open', value: projOpen, tone: 'info' },
-    { key: 'closed', label: 'Closed', value: projClosed, tone: 'success' },
-    { key: 'hold', label: 'Hold', value: projHold, tone: 'danger' },
-    { key: 'reopen', label: 'Reopen', value: projReopen, tone: 'warning' },
+    { key: 'total', label: 'Total', value: projectSummary?.total ?? 0 },
+    { key: 'open', label: 'Open', value: projectSummary?.open ?? 0, tone: 'info' },
+    { key: 'closed', label: 'Closed', value: projectSummary?.closed ?? 0, tone: 'success' },
+    { key: 'hold', label: 'Hold', value: projectSummary?.hold ?? 0, tone: 'danger' },
+    { key: 'reopen', label: 'Reopen', value: projectSummary?.reopened ?? 0, tone: 'warning' },
     {
       key: 'done',
       label: 'Done %',
-      value: `${projTotal > 0 ? Math.round((projClosed / projTotal) * 100) : project?.completionPercentage ?? 0}%`,
+      value: `${projectSummary?.completionPercentage ?? 0}%`,
       tone: 'success',
     },
   ];
@@ -112,7 +107,12 @@ export const ProjectDetailScreen: React.FC = () => {
           <View style={styles.actionRow}>
             <AppButton
               label="Create Task for Project"
-              onPress={() => navigation.navigate('AssignTask', { divisionId: project.divisionId })}
+              onPress={() =>
+                navigation.navigate('AssignTask', {
+                  divisionId: project.divisionId,
+                  projectId: project.id,
+                })
+              }
               variant="primary"
             />
           </View>
@@ -120,7 +120,15 @@ export const ProjectDetailScreen: React.FC = () => {
       </View>
 
       <View style={styles.section}>
-        <KpiStrip items={projectKpiItems} variant="grid" />
+        {isSummaryError ? (
+          <AppText variant="caption" tone="muted">
+            Project task summary unavailable or restricted.
+          </AppText>
+        ) : isSummaryLoading && !projectSummary ? (
+          <ActivityIndicator color={theme.primary} size="small" />
+        ) : (
+          <KpiStrip items={projectKpiItems} variant="grid" />
+        )}
       </View>
 
       {/* Associated Tasks Section */}

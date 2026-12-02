@@ -103,6 +103,10 @@ export const HomeNavigator: React.FC = () => {
         {(props: NativeStackScreenProps<HomeStackParamList, 'AssignTask'>) => (
           <RouteGuard routeName="AssignTask" onGoHome={() => props.navigation.goBack()}>
             <AssignTaskScreen
+              initialRecipientId={props.route.params?.recipientId}
+              initialDivisionId={props.route.params?.divisionId}
+              initialTeamId={props.route.params?.teamId}
+              initialProjectId={props.route.params?.projectId}
               onBack={() => props.navigation.goBack()}
               onSuccess={() => {
                 emit('task.assigned', {
@@ -112,7 +116,6 @@ export const HomeNavigator: React.FC = () => {
               }}
               onSwitchToBulk={() => props.navigation.navigate('BulkAssign')}
               onSwitchToRecurring={() => props.navigation.navigate('RecurringAssign')}
-              initialRecipientId={props.route.params?.recipientId}
             />
           </RouteGuard>
         )}

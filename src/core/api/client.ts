@@ -594,6 +594,10 @@ class ApiClient {
       return mockTransport.createRecurringTasks(data, this.authContext) as unknown as T;
     }
 
+    if (url === '/attachments/upload') {
+      return mockTransport.uploadAttachment(data, this.authContext) as unknown as T;
+    }
+
     if (url === '/notifications/read-all') {
       return mockTransport.markAllNotificationsAsRead(this.authContext) as unknown as T;
     }

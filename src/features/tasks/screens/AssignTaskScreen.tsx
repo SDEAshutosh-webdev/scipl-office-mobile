@@ -31,6 +31,9 @@ import {
 
 export interface AssignTaskScreenProps {
   initialRecipientId?: string;
+  initialDivisionId?: string;
+  initialTeamId?: string;
+  initialProjectId?: string;
   onBack: () => void;
   onSuccess: (taskId: string) => void;
   onSwitchToBulk?: () => void;
@@ -52,6 +55,9 @@ function isValidHttpUrl(value: string): boolean {
 
 export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
   initialRecipientId,
+  initialDivisionId,
+  initialTeamId,
+  initialProjectId,
   onBack,
   onSuccess,
   onSwitchToBulk,
@@ -69,7 +75,7 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('Normal');
   const [workflowTemplateCode, setWorkflowTemplateCode] = useState<WorkflowTemplateCode>('general');
-  const [designatedReviewer, setDesignatedReviewer] = useState<EmployeeItem | null>(null);
+  const [stageReviewers, setStageReviewers] = useState<Partial<Record<WorkflowStageCode, EmployeeItem>>>({});
   const [checklistItems, setChecklistItems] = useState<string[]>([]);
   const [checklistDraft, setChecklistDraft] = useState('');
   const [daysRequired, setDaysRequired] = useState('2');
@@ -178,16 +184,36 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
       submittingRef.current = false;
     };
 
+    const activeTemplate = getLatestWorkflowTemplate(workflowTemplateCode);
+    const gateStages = activeTemplate.stages.filter((s) =>
+      ['review', 'qa', 'qc', 'approval', 'verification'].includes(s)
+    );
+    const designatedReviewers: Partial<Record<WorkflowStageCode, string>> | undefined =
+      gateStages.length > 0
+        ? gateStages.reduce<Partial<Record<WorkflowStageCode, string>>>((acc, s) => {
+            const emp = stageReviewers[s];
+            if (emp) acc[s] = emp.id;
+            return acc;
+          }, {})
+        : undefined;
+    const hasDesignatedReviewers =
+      designatedReviewers && Object.keys(designatedReviewers).length > 0;
+
     if (recurrenceFreq !== 'Once') {
       recurringCreateMutation.mutate(
         {
           title: title.trim(),
           description: combinedDescription,
           priority,
+          workflowTemplateCode,
+          designatedReviewers: hasDesignatedReviewers ? designatedReviewers : undefined,
+          checklistItems: checklistItems.length > 0 ? checklistItems : undefined,
+          attachmentIds,
           recipients: selectedRecipients.map((r) => ({
             employeeId: r.id,
-            divisionId: r.divisionId,
-            teamId: r.teamId,
+            divisionId: initialDivisionId || r.divisionId,
+            teamId: initialTeamId || r.teamId,
+            projectId: initialProjectId,
           })),
           schedule: {
             frequency: recurrenceFreq as RecurrenceFrequency,
@@ -211,18 +237,6 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
       return;
     }
 
-    const activeTemplate = getLatestWorkflowTemplate(workflowTemplateCode);
-    const gateStages = activeTemplate.stages.filter((s) =>
-      ['review', 'qa', 'qc', 'approval', 'verification'].includes(s)
-    );
-    const designatedReviewers: Partial<Record<WorkflowStageCode, string>> | undefined =
-      designatedReviewer && gateStages.length > 0
-        ? gateStages.reduce<Partial<Record<WorkflowStageCode, string>>>((acc, s) => {
-            acc[s] = designatedReviewer.id;
-            return acc;
-          }, {})
-        : undefined;
-
     if (selectedRecipients.length > 1) {
       bulkCreateMutation.mutate(
         {
@@ -233,12 +247,13 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
           estimatedDurationMinutes,
           attachmentIds,
           workflowTemplateCode,
-          designatedReviewers,
+          designatedReviewers: hasDesignatedReviewers ? designatedReviewers : undefined,
           checklistItems: checklistItems.length > 0 ? checklistItems : undefined,
           recipients: selectedRecipients.map((r) => ({
             employeeId: r.id,
-            divisionId: r.divisionId,
-            teamId: r.teamId,
+            divisionId: initialDivisionId || r.divisionId,
+            teamId: initialTeamId || r.teamId,
+            projectId: initialProjectId,
           })),
         },
         {
@@ -265,12 +280,13 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
         estimatedDurationMinutes,
         attachmentIds,
         workflowTemplateCode,
-        designatedReviewers,
+        designatedReviewers: hasDesignatedReviewers ? designatedReviewers : undefined,
         checklistItems: checklistItems.length > 0 ? checklistItems : undefined,
         recipient: {
           employeeId: single.id,
-          divisionId: single.divisionId,
-          teamId: single.teamId,
+          divisionId: initialDivisionId || single.divisionId,
+          teamId: initialTeamId || single.teamId,
+          projectId: initialProjectId,
         },
       },
       {
@@ -425,22 +441,34 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
         </AppText>
       </View>
 
-      {/* 2C. Designated Reviewer / Verifier & Checklist Items */}
-      <View style={styles.sectionBlock}>
-        <AppText variant="label" weight="700">
-          Designated Reviewer / Verifier (Optional)
-        </AppText>
-        <ScopedEmployeeSearchPicker
-          selectionMode
-          selectedRecipients={designatedReviewer ? [designatedReviewer] : []}
-          onToggleRecipient={(emp) =>
-            setDesignatedReviewer((prev) => (prev?.id === emp.id ? null : emp))
-          }
-          onRemoveRecipient={() => setDesignatedReviewer(null)}
-          maxHeight={180}
-          pageSize={10}
-        />
-      </View>
+      {/* 2C. Per-Stage Designated Reviewers / Verifiers & Checklist Items */}
+      {getLatestWorkflowTemplate(workflowTemplateCode)
+        .stages.filter((s) => ['review', 'qa', 'qc', 'approval', 'verification'].includes(s))
+        .map((stage) => {
+          const selectedForStage = stageReviewers[stage];
+          return (
+            <View key={stage} style={styles.sectionBlock}>
+              <AppText variant="label" weight="700">
+                Designated {stage.toUpperCase()} Reviewer (Optional)
+              </AppText>
+              <ScopedEmployeeSearchPicker
+                selectionMode
+                selectedRecipients={selectedForStage ? [selectedForStage] : []}
+                onToggleRecipient={(emp) =>
+                  setStageReviewers((prev) => ({
+                    ...prev,
+                    [stage]: prev[stage]?.id === emp.id ? undefined : emp,
+                  }))
+                }
+                onRemoveRecipient={() =>
+                  setStageReviewers((prev) => ({ ...prev, [stage]: undefined }))
+                }
+                maxHeight={150}
+                pageSize={8}
+              />
+            </View>
+          );
+        })}
 
       <View style={styles.sectionBlock}>
         <AppText variant="label" weight="700">

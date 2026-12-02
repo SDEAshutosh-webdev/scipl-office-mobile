@@ -22,6 +22,8 @@ export interface TaskListParams {
   assignedById?: string;
   employeeId?: string;
   divisionId?: string;
+  teamId?: string;
+  projectId?: string;
   period?: string;
   query?: string;
   from?: string;
@@ -91,6 +93,14 @@ export class TaskRepository {
     return apiClient.get<CursorPage<TaskAttachment>>(`/tasks/${taskId}/attachments`, {
       params: normalizeCursorParams(params),
     });
+  }
+
+  public async uploadAttachment(meta: {
+    name: string;
+    sizeBytes: number;
+    mimeType: string;
+  }): Promise<TaskAttachment> {
+    return apiClient.post<TaskAttachment>('/attachments/upload', meta);
   }
 
   public async getTaskById(taskId: string): Promise<TaskItem> {

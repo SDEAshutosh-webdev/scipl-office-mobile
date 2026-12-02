@@ -16,7 +16,10 @@ import { TaskActionBar } from '../components/TaskActionBar';
 import { TaskTimeline } from '../components/TaskTimeline';
 import { TaskComments } from '../components/TaskComments';
 import { ErrorState } from '@/design-system/components/ErrorState';
+import { attachmentService } from '@/engines/attachments/attachment.service';
+import { IAttachmentUploadProvider } from '@/engines/attachments/attachment.types';
 import { useEmployeesQuery } from '@/features/employees/hooks/useEmployees';
+import { taskRepository } from '../repositories/task.repository';
 import {
   useAddTaskCommentMutation,
   useInfiniteTaskCommentsQuery,
@@ -77,7 +80,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
   const [extensionReasonInput, setExtensionReasonInput] = useState('');
   const [showReassignSheet, setShowReassignSheet] = useState(false);
   const [showAttachSheet, setShowAttachSheet] = useState(false);
-  const [attachNameInput, setAttachNameInput] = useState('');
+  const [attachBusy, setAttachBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Queries
@@ -115,7 +118,6 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
           setExtensionReasonInput('');
           setShowReassignSheet(false);
           setShowAttachSheet(false);
-          setAttachNameInput('');
           if (onActionComplete) {
             onActionComplete(req.code);
           }
@@ -160,7 +162,6 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
       return;
     }
     if (actionCode === 'attach') {
-      setAttachNameInput('');
       setShowAttachSheet(true);
       return;
     }
@@ -481,34 +482,111 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
       <BottomSheet
         visible={showAttachSheet}
         title="Add Evidence Attachment"
-        onClose={() => setShowAttachSheet(false)}
+        onClose={() => {
+          if (!attachBusy) setShowAttachSheet(false);
+        }}
       >
         <View style={styles.sheetForm}>
-          <TextInput
-            value={attachNameInput}
-            onChangeText={setAttachNameInput}
-            placeholder="Document or photo filename (e.g. site_report.pdf)"
-            placeholderTextColor={theme.textMuted}
-            style={[
-              styles.textInput,
-              { borderColor: theme.border, color: theme.text, backgroundColor: theme.surfaceSubtle },
-            ]}
+          <AppText variant="caption" tone="secondary">
+            Select a document or capture a photo via the native attachment engine. Upload must verify before linking.
+          </AppText>
+          <AppButton
+            label={attachBusy ? 'Uploading...' : 'Pick Document'}
+            variant="primary"
+            disabled={attachBusy || actionMutation.isPending}
+            onPress={async () => {
+              setActionError(null);
+              setAttachBusy(true);
+              try {
+                const picked = await attachmentService.pickDocumentForCurrentSession();
+                if (!picked) return;
+                const session = attachmentService.createUploadSession({
+                  id: picked.id,
+                  name: picked.name,
+                  sizeBytes: picked.sizeBytes,
+                  mimeType: picked.mimeType,
+                  localUri: picked.localUri,
+                  sha256: picked.sha256,
+                });
+                const uploadProvider: IAttachmentUploadProvider = {
+                  uploadAttachment: async (s, onProgress) => {
+                    onProgress?.(40);
+                    const uploaded = await taskRepository.uploadAttachment({
+                      name: s.file.name,
+                      sizeBytes: s.file.sizeBytes,
+                      mimeType: s.file.mimeType,
+                    });
+                    onProgress?.(100);
+                    return {
+                      serverAttachmentId: uploaded.id,
+                      scanStatus: uploaded.scanStatus,
+                      uploadedAtUtc: uploaded.uploadedAtUtc,
+                    };
+                  },
+                };
+                const completed = await attachmentService.executeUploadWithProvider(
+                  session.sessionId,
+                  uploadProvider
+                );
+                executeActionPayload({
+                  code: 'attach',
+                  attachmentId: completed.file.serverAttachmentId,
+                });
+              } catch (err: any) {
+                setActionError(err?.message || 'Document upload failed.');
+              } finally {
+                setAttachBusy(false);
+              }
+            }}
           />
           <AppButton
-            label="Attach File"
-            variant="primary"
-            disabled={actionMutation.isPending || !attachNameInput.trim()}
-            onPress={() =>
-              executeActionPayload({
-                code: 'attach',
-                attachment: {
-                  id: `att_${Date.now()}`,
-                  name: attachNameInput.trim(),
-                  mimeType: 'application/octet-stream',
-                  sizeBytes: 1024,
-                },
-              })
-            }
+            label={attachBusy ? 'Uploading...' : 'Capture Photo'}
+            variant="secondary"
+            disabled={attachBusy || actionMutation.isPending}
+            onPress={async () => {
+              setActionError(null);
+              setAttachBusy(true);
+              try {
+                const captured = await attachmentService.capturePhotoForCurrentSession();
+                if (!captured) return;
+                const session = attachmentService.createUploadSession({
+                  id: captured.id,
+                  name: captured.name,
+                  sizeBytes: captured.sizeBytes,
+                  mimeType: captured.mimeType,
+                  localUri: captured.localUri,
+                  sha256: captured.sha256,
+                });
+                const uploadProvider: IAttachmentUploadProvider = {
+                  uploadAttachment: async (s, onProgress) => {
+                    onProgress?.(40);
+                    const uploaded = await taskRepository.uploadAttachment({
+                      name: s.file.name,
+                      sizeBytes: s.file.sizeBytes,
+                      mimeType: s.file.mimeType,
+                    });
+                    onProgress?.(100);
+                    return {
+                      serverAttachmentId: uploaded.id,
+                      scanStatus: uploaded.scanStatus,
+                      uploadedAtUtc: uploaded.uploadedAtUtc,
+                    };
+                  },
+                };
+                const completed = await attachmentService.executeUploadWithProvider(
+                  session.sessionId,
+                  uploadProvider
+                );
+                executeActionPayload({
+                  code: 'attach',
+                  attachmentId: completed.file.serverAttachmentId,
+                });
+              } catch (err: any) {
+                setActionError(err?.message || 'Camera capture upload failed.');
+              } finally {
+                setAttachBusy(false);
+              }
+            }}
           />
         </View>
       </BottomSheet>

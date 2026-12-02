@@ -66,7 +66,7 @@ describe('Gate F — Canonical Task Correctness & Review Queue Closure', () => {
       priority: 'High',
       dueAtUtc: '2026-12-20T18:00:00Z',
       workflowTemplateCode: 'it',
-      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't1' },
+      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't_1' },
     });
 
     apiClient.setAuthContext(ASSIGNEE_101_CTX);
@@ -103,7 +103,7 @@ describe('Gate F — Canonical Task Correctness & Review Queue Closure', () => {
       priority: 'Normal',
       dueAtUtc: '2026-12-22T18:00:00Z',
       workflowTemplateCode: 'general',
-      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't1' },
+      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't_1' },
     });
 
     const cancelled = await taskRepository.executeTaskAction(
@@ -127,7 +127,7 @@ describe('Gate F — Canonical Task Correctness & Review Queue Closure', () => {
       priority: 'Normal',
       dueAtUtc: '2026-12-22T18:00:00Z',
       workflowTemplateCode: 'general',
-      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't1' },
+      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't_1' },
     });
 
     // Assignee reads task -> sees accept/start
@@ -159,7 +159,7 @@ describe('Gate F — Canonical Task Correctness & Review Queue Closure', () => {
         priority: 'Normal',
         dueAtUtc: '2026-12-22T18:00:00Z',
         workflowTemplateCode: 'general',
-        recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't1' },
+        recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't_1' },
       },
       MD_TEST_AUTH_CONTEXT
     );
@@ -205,7 +205,7 @@ describe('Gate F — Canonical Task Correctness & Review Queue Closure', () => {
       dueAtUtc: '2026-12-22T18:00:00Z',
       workflowTemplateCode: 'general',
       checklistItems: ['Verify site clearance'],
-      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't1' },
+      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't_1' },
     });
 
     apiClient.setAuthContext(ASSIGNEE_101_CTX);
@@ -217,11 +217,16 @@ describe('Gate F — Canonical Task Correctness & Review Queue Closure', () => {
       )
     ).rejects.toMatchObject({ status: 400 });
 
+    const uploaded = await taskRepository.uploadAttachment({
+      name: 'culvert_evidence.pdf',
+      sizeBytes: 2048,
+      mimeType: 'application/pdf',
+    });
     const withAttachment = await taskRepository.executeTaskAction(
       created.id,
       {
         code: 'attach',
-        attachment: { id: 'att_real_1', name: 'culvert_evidence.pdf', sizeBytes: 2048, mimeType: 'application/pdf' },
+        attachmentId: uploaded.id,
       },
       created.rowVersion
     );
@@ -253,7 +258,7 @@ describe('Gate F — Canonical Task Correctness & Review Queue Closure', () => {
       priority: 'High',
       dueAtUtc: '2026-12-15T18:00:00Z',
       workflowTemplateCode: 'general',
-      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't1' },
+      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't_1' },
     });
 
     apiClient.setAuthContext(ASSIGNEE_101_CTX);
@@ -328,7 +333,7 @@ describe('Gate F — Canonical Task Correctness & Review Queue Closure', () => {
       dueAtUtc: '2026-12-22T18:00:00Z',
       workflowTemplateCode: 'general',
       recurrence: { frequency: 'Weekly', interval: 1 },
-      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't1' },
+      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't_1' },
     });
 
     const reminded = await taskRepository.executeTaskAction(
@@ -359,7 +364,7 @@ describe('Gate F — Canonical Task Correctness & Review Queue Closure', () => {
       dueAtUtc: '2026-12-22T18:00:00Z',
       workflowTemplateCode: 'it',
       designatedReviewers: { review: 'emp_102' },
-      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't1' },
+      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't_1' },
     });
 
     apiClient.setAuthContext(ASSIGNEE_101_CTX);

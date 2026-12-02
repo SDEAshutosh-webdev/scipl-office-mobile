@@ -57,7 +57,7 @@ describe('Sprint 3C — Organisation & People Experience (Gates G & H)', () => {
       priority: 'Normal',
       dueAtUtc: '2026-12-25T18:00:00Z',
       workflowTemplateCode: 'general',
-      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't1' },
+      recipient: { employeeId: 'emp_101', divisionId: '1', teamId: 't_1' },
     });
 
     await taskRepository.executeTaskAction(

@@ -156,6 +156,10 @@ export interface TaskItem {
   rowVersion: string;
   isQueued?: boolean;
   recurrenceLabel?: string;
+  recurrenceScheduleId?: string;
+  recurrenceStoppedAtUtc?: string;
+  isReopened?: boolean;
+  reopenedCount?: number;
   assignmentBatchId?: string | null;
   workflowSnapshot?: TaskWorkflowSnapshot;
 }
@@ -358,6 +362,10 @@ export interface RecurringTaskCreateRequest {
   }>;
   schedule: RecurrenceSchedule;
   estimatedDurationMinutes?: number;
+  workflowTemplateCode?: WorkflowTemplateCode;
+  designatedReviewers?: Partial<Record<WorkflowStageCode, string>>;
+  checklistItems?: string[];
+  attachmentIds?: string[];
 }
 
 export type NotificationType =

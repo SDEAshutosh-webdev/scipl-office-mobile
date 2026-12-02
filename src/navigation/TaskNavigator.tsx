@@ -53,6 +53,9 @@ export const TaskNavigator: React.FC = () => {
           <RouteGuard routeName="AssignTask" onGoHome={() => props.navigation.goBack()}>
             <AssignTaskScreen
               initialRecipientId={props.route.params?.recipientId}
+              initialDivisionId={props.route.params?.divisionId}
+              initialTeamId={props.route.params?.teamId}
+              initialProjectId={props.route.params?.projectId}
               onBack={() => props.navigation.goBack()}
               onSuccess={(taskId) => {
                 props.navigation.goBack();

@@ -157,4 +157,8 @@ export interface TaskWorkflowSnapshot {
   legacySourceStatus?: string;
   isStageUnresolved?: boolean;
   isProvisionalLegacySnapshot?: boolean;
+  isCurrentlyReopened?: boolean;
+  reopenedCount?: number;
+  lastReopenedAtUtc?: string;
+  lastReopenedBy?: string;
 }

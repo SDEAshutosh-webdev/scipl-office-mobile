@@ -213,6 +213,15 @@ export const mockTeams: TeamItem[] = [
     memberCount: 35,
     openTasksCount: 18,
   },
+  {
+    id: 't_4',
+    name: 'Stormwater Survey Cell',
+    divisionId: '1',
+    divisionName: 'Ward Infrastructure & Civil',
+    lead: { id: 'emp_10', name: 'Vikas Jadhav', designation: 'Site Supervisor' },
+    memberCount: 4,
+    openTasksCount: 0,
+  },
 ];
 
 export const mockProjects: ProjectItem[] = [

@@ -11,6 +11,9 @@ import {
   TaskWorkflowSnapshot,
   WorkflowActorContext,
   WorkflowChecklistItem,
+  WorkflowStageCode,
+  WorkflowTemplateCode,
+  WorkflowTemplateDefinition,
 } from '@/shared/workflow';
 import {
   canAccessResource,
@@ -88,6 +91,37 @@ class MockTransportService {
     ...initialMockTasks.map((t) => ({ ...t, organisationId: t.organisationId ?? 'org-scipl' })),
     mockOrgBetaTask,
   ];
+  private uploadedAttachments = new Map<
+    string,
+    TaskAttachment & { organisationId: string; uploadedByEmployeeId: string }
+  >();
+  private recurrenceSchedules = new Map<
+    string,
+    {
+      scheduleId: string;
+      organisationId: string;
+      title: string;
+      description: string;
+      priority: TaskItem['priority'];
+      recipients: Array<{
+        employeeId: string;
+        divisionId?: string;
+        teamId?: string;
+        projectId?: string;
+      }>;
+      frequency: string;
+      interval: number;
+      estimatedDurationMinutes: number;
+      workflowTemplateCode?: WorkflowTemplateCode;
+      designatedReviewers?: Partial<Record<WorkflowStageCode, string>>;
+      checklistItems?: string[];
+      attachmentIds?: string[];
+      active: boolean;
+      stoppedAtUtc?: string;
+      stoppedBy?: string;
+      occurrencesGenerated: number;
+    }
+  >();
   private notifications: NotificationItem[] = mockNotifications.map((n) => ({
     ...n,
     organisationId: n.organisationId ?? 'org-scipl',
@@ -494,11 +528,7 @@ class MockTransportService {
     if (snapshot.lifecycleStatus === 'OnHold' || snapshot.lifecycleStatus === 'Blocked') {
       return 'Hold';
     }
-    if (
-      snapshot.currentStageCode === 'working' &&
-      snapshot.priorStageCode &&
-      ['review', 'qa', 'qc', 'approval', 'verification', 'closed'].includes(snapshot.priorStageCode)
-    ) {
+    if (snapshot.isCurrentlyReopened && snapshot.lifecycleStatus === 'Active') {
       return 'Reopened';
     }
     switch (snapshot.currentStageCode) {
@@ -671,6 +701,8 @@ class MockTransportService {
       employeeId?: string;
       divisionId?: string;
       divisionName?: string;
+      teamId?: string;
+      projectId?: string;
       from?: string;
       to?: string;
       timeZone?: string;
@@ -747,6 +779,34 @@ class MockTransportService {
       }
       result = result.filter((t) => t.divisionName === div.name);
     }
+    if (params?.teamId) {
+      const orgId = ctx.organisationId!;
+      const team = this.teams.find(
+        (tm) => tm.id === params.teamId && (tm.organisationId ?? 'org-scipl') === orgId
+      );
+      if (!team) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown teamId filter: '${params.teamId}'.`,
+        });
+      }
+      result = result.filter((t) => t.teamName === team.name);
+    }
+    if (params?.projectId) {
+      const orgId = ctx.organisationId!;
+      const project = this.projects.find(
+        (p) => p.id === params.projectId && (p.organisationId ?? 'org-scipl') === orgId
+      );
+      if (!project) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown projectId filter: '${params.projectId}'.`,
+        });
+      }
+      result = result.filter((t) => t.projectName === project.name);
+    }
     if (params?.divisionName) {
       result = result.filter((t) => t.divisionName === params.divisionName);
     }
@@ -799,6 +859,8 @@ class MockTransportService {
       employeeId?: string;
       divisionId?: string;
       divisionName?: string;
+      teamId?: string;
+      projectId?: string;
       from?: string;
       to?: string;
       timeZone?: string;
@@ -878,8 +940,74 @@ class MockTransportService {
     authContext?: MockAuthContext | null
   ): TaskItem[] {
     const ctx = this.requireAuthContext(authContext);
-    const actorId = ctx.employeeId || ctx.userId || '';
+    const orgId = ctx.organisationId!;
     const gateStages = new Set(['review', 'qa', 'qc', 'approval', 'verification']);
+
+    if (params?.divisionId) {
+      const div = this.divisions.find(
+        (d) => d.id === params.divisionId && (d.organisationId ?? 'org-scipl') === orgId
+      );
+      if (!div) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown divisionId filter: '${params.divisionId}'.`,
+        });
+      }
+      const canScopeDiv = this.canAccessAny(
+        ctx.roleAssignments,
+        ['tasks.view', 'tasks.read', 'tasks.review', 'tasks.qa', 'tasks.approve'],
+        {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'division',
+          scopeId: params.divisionId,
+        }
+      );
+      if (!canScopeDiv) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: 'Requested division filter is outside your authorised scope.',
+        });
+      }
+    }
+    if (params?.teamId) {
+      const team = this.teams.find(
+        (tm) => tm.id === params.teamId && (tm.organisationId ?? 'org-scipl') === orgId
+      );
+      if (!team) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown teamId filter: '${params.teamId}'.`,
+        });
+      }
+    }
+    if (params?.projectId) {
+      const project = this.projects.find(
+        (p) => p.id === params.projectId && (p.organisationId ?? 'org-scipl') === orgId
+      );
+      if (!project) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown projectId filter: '${params.projectId}'.`,
+        });
+      }
+    }
+    if (params?.employeeId) {
+      const emp = this.employees.find(
+        (e) => e.id === params.employeeId && (e.organisationId ?? 'org-scipl') === orgId
+      );
+      if (!emp) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown employeeId filter: '${params.employeeId}'.`,
+        });
+      }
+    }
 
     let candidates = this.tasks.filter((t) => {
       if (!this.canViewTask(t, ctx)) return false;
@@ -901,8 +1029,7 @@ class MockTransportService {
         (allowed.includes('pass') ||
           allowed.includes('reject') ||
           allowed.includes('approveReview') ||
-          allowed.includes('passQA') ||
-          (stage !== null && snap?.designatedReviewers?.[stage] === actorId));
+          allowed.includes('passQA'));
       const canActOnHold =
         hasPendingHold && (allowed.includes('approveHold') || allowed.includes('denyHold'));
       const canActOnExtension =
@@ -914,24 +1041,18 @@ class MockTransportService {
 
     if (params?.divisionId) {
       const divName = this.divisions.find((d) => d.id === params.divisionId)?.name;
-      if (divName) {
-        candidates = candidates.filter((t) => t.divisionName === divName);
-      }
+      candidates = candidates.filter((t) => t.divisionName === divName);
     }
     if (params?.divisionName) {
       candidates = candidates.filter((t) => t.divisionName === params.divisionName);
     }
     if (params?.teamId) {
       const teamName = this.teams.find((tm) => tm.id === params.teamId)?.name;
-      if (teamName) {
-        candidates = candidates.filter((t) => t.teamName === teamName);
-      }
+      candidates = candidates.filter((t) => t.teamName === teamName);
     }
     if (params?.projectId) {
       const projName = this.projects.find((p) => p.id === params.projectId)?.name;
-      if (projName) {
-        candidates = candidates.filter((t) => t.projectName === projName);
-      }
+      candidates = candidates.filter((t) => t.projectName === projName);
     }
     if (params?.employeeId) {
       candidates = candidates.filter(
@@ -966,6 +1087,7 @@ class MockTransportService {
       teamId?: string;
       projectId?: string;
       employeeId?: string;
+      stage?: string;
       query?: string;
     },
     authContext?: MockAuthContext | null
@@ -979,16 +1101,31 @@ class MockTransportService {
     let pendingExtensionRequestsCount = 0;
 
     for (const t of queue) {
-      const stage = t.workflowSnapshot?.currentStageCode;
-      if (stage === 'review' || (!stage && t.status === 'InReview')) reviewStageCount++;
-      else if (stage === 'qa' || stage === 'qc' || (!stage && t.status === 'QA')) qaStageCount++;
-      else if (stage === 'approval' || (!stage && t.status === 'QAPassed')) approvalStageCount++;
-      else if (stage === 'verification') verificationStageCount++;
+      const allowed = t.allowedActions;
+      const canActOnGate =
+        allowed.includes('pass') ||
+        allowed.includes('reject') ||
+        allowed.includes('approveReview') ||
+        allowed.includes('passQA');
+      const canActOnHold = allowed.includes('approveHold') || allowed.includes('denyHold');
+      const canActOnExtension =
+        allowed.includes('approveExtension') || allowed.includes('denyExtension');
 
-      if (t.workflowSnapshot?.pendingRequests.holdRequest?.status === 'Pending') {
+      if (canActOnGate) {
+        const stage = t.workflowSnapshot?.currentStageCode;
+        if (stage === 'review' || (!stage && t.status === 'InReview')) reviewStageCount++;
+        else if (stage === 'qa' || stage === 'qc' || (!stage && t.status === 'QA')) qaStageCount++;
+        else if (stage === 'approval' || (!stage && t.status === 'QAPassed')) approvalStageCount++;
+        else if (stage === 'verification') verificationStageCount++;
+      }
+
+      if (canActOnHold && t.workflowSnapshot?.pendingRequests.holdRequest?.status === 'Pending') {
         pendingHoldRequestsCount++;
       }
-      if (t.workflowSnapshot?.pendingRequests.extensionRequest?.status === 'Pending') {
+      if (
+        canActOnExtension &&
+        t.workflowSnapshot?.pendingRequests.extensionRequest?.status === 'Pending'
+      ) {
         pendingExtensionRequestsCount++;
       }
     }
@@ -1081,6 +1218,138 @@ class MockTransportService {
     return employee;
   }
 
+  public uploadAttachment(
+    meta: { name: string; sizeBytes: number; mimeType: string },
+    authContext?: MockAuthContext | null
+  ): TaskAttachment {
+    const ctx = this.requireAuthContext(authContext);
+    const trimmedName = meta.name?.trim();
+    if (!trimmedName || !Number.isFinite(meta.sizeBytes) || meta.sizeBytes <= 0 || !meta.mimeType?.trim()) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: 'Valid attachment name, positive sizeBytes, and mimeType are required for upload.',
+      });
+    }
+    const serverId = `srv_att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const record: TaskAttachment & { organisationId: string; uploadedByEmployeeId: string } = {
+      id: serverId,
+      taskId: '',
+      name: trimmedName,
+      sizeBytes: meta.sizeBytes,
+      mimeType: meta.mimeType.trim(),
+      scanStatus: 'Ready',
+      uploadedAtUtc: new Date().toISOString(),
+      organisationId: ctx.organisationId!,
+      uploadedByEmployeeId: ctx.employeeId || ctx.userId || '',
+    };
+    this.uploadedAttachments.set(serverId, record);
+    return {
+      id: record.id,
+      taskId: record.taskId,
+      name: record.name,
+      sizeBytes: record.sizeBytes,
+      mimeType: record.mimeType,
+      scanStatus: record.scanStatus,
+      uploadedAtUtc: record.uploadedAtUtc,
+    };
+  }
+
+  private resolveAndValidateAttachmentIds(
+    attachmentIds: readonly string[],
+    existingIds: ReadonlySet<string>,
+    taskId: string,
+    ctx: MockAuthContext
+  ): TaskAttachment[] {
+    const resolved: TaskAttachment[] = [];
+    const seen = new Set<string>(existingIds);
+    for (const rawId of attachmentIds) {
+      const id = rawId?.trim();
+      if (!id) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: 'Attachment ID cannot be empty.',
+        });
+      }
+      if (seen.has(id)) {
+        throw new AppError({
+          title: 'Conflict',
+          status: 409,
+          detail: `Attachment '${id}' is already associated with this task.`,
+        });
+      }
+      const stored = this.uploadedAttachments.get(id);
+      if (!stored) {
+        throw new AppError({
+          title: 'Not Found',
+          status: 404,
+          detail: `Unknown or unverified server attachmentId '${id}'. Upload must complete before association.`,
+        });
+      }
+      if (stored.organisationId !== ctx.organisationId) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: `Attachment '${id}' belongs to another organisation.`,
+        });
+      }
+      seen.add(id);
+      resolved.push({
+        id: stored.id,
+        taskId,
+        name: stored.name,
+        sizeBytes: stored.sizeBytes,
+        mimeType: stored.mimeType,
+        scanStatus: stored.scanStatus,
+        uploadedAtUtc: stored.uploadedAtUtc,
+      });
+    }
+    return resolved;
+  }
+
+  private validateDesignatedReviewers(
+    designatedReviewers: Partial<Record<WorkflowStageCode, string>> | undefined,
+    template: WorkflowTemplateDefinition,
+    recipientEmployeeId: string,
+    ctx: MockAuthContext
+  ): void {
+    if (!designatedReviewers) return;
+    const orgId = ctx.organisationId!;
+    for (const [stageKey, reviewerId] of Object.entries(designatedReviewers)) {
+      if (!reviewerId) continue;
+      const stage = stageKey as WorkflowStageCode;
+      if (!template.stages.includes(stage)) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Stage '${stage}' does not belong to workflow template '${template.code}'.`,
+        });
+      }
+      const emp = this.employees.find(
+        (e) => e.id === reviewerId && (e.organisationId ?? 'org-scipl') === orgId
+      );
+      const isAuthenticatedActor = reviewerId === (ctx.employeeId || ctx.userId);
+      if (!emp && !isAuthenticatedActor) {
+        throw new AppError({
+          title: 'Invalid Reviewer',
+          status: 400,
+          detail: `Designated reviewer '${reviewerId}' for stage '${stage}' is invalid or outside organisation.`,
+        });
+      }
+      if (
+        DEV_SIMULATION_POLICY_BOUNDARIES.enforceSeparationOfDuties &&
+        reviewerId === recipientEmployeeId
+      ) {
+        throw new AppError({
+          title: 'Separation of Duties Violation',
+          status: 400,
+          detail: `Assignee '${emp?.name || reviewerId}' cannot be designated reviewer for stage '${stage}'.`,
+        });
+      }
+    }
+  }
+
   public createTask(req: TaskCreateRequest, authContext?: MockAuthContext | null): TaskItem {
     const ctx = this.requireAuthContext(authContext);
     return this.createTaskWithCapabilities(req, ctx, ['tasks.assign']);
@@ -1089,12 +1358,52 @@ class MockTransportService {
   private createTaskWithCapabilities(
     req: TaskCreateRequest,
     ctx: MockAuthContext,
-    allowedCapabilities: string[]
+    allowedCapabilities: string[],
+    recurrenceMeta?: { scheduleId: string; label: string }
   ): TaskItem {
     const employee = this.validateRecipientForAssignment(req.recipient, ctx, allowedCapabilities);
     const actor = this.getActorIdentity(ctx);
 
+    let resolvedTeamName = employee.teamName;
+    if (req.recipient.teamId) {
+      const team = this.teams.find(
+        (tm) => tm.id === req.recipient.teamId && (tm.organisationId ?? 'org-scipl') === ctx.organisationId
+      );
+      if (!team && employee.teamId !== req.recipient.teamId) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown teamId '${req.recipient.teamId}' in recipient context.`,
+        });
+      }
+      if (team) {
+        resolvedTeamName = team.name;
+      }
+    }
+
+    let resolvedProjectName: string | undefined;
+    if (req.recipient.projectId) {
+      const project = this.projects.find(
+        (p) => p.id === req.recipient.projectId && (p.organisationId ?? 'org-scipl') === ctx.organisationId
+      );
+      if (!project) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown projectId '${req.recipient.projectId}' in recipient context.`,
+        });
+      }
+      resolvedProjectName = project.name;
+    }
+
     const template = getLatestWorkflowTemplate(req.workflowTemplateCode ?? 'general');
+    this.validateDesignatedReviewers(req.designatedReviewers, template, employee.id, ctx);
+
+    const taskId = `tsk_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    const verifiedAttachments =
+      req.attachmentIds && req.attachmentIds.length > 0
+        ? this.resolveAndValidateAttachmentIds(req.attachmentIds, new Set<string>(), taskId, ctx)
+        : [];
     const checklistItems: WorkflowChecklistItem[] | undefined = req.checklistItems?.map(
       (label, index) => ({
         id: `chk_${Date.now()}_${index}`,
@@ -1102,7 +1411,6 @@ class MockTransportService {
         completed: false,
       })
     );
-    const taskId = `tsk_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
     const rowVersion = `RV_${Date.now()}`;
     const workflowSnapshot: TaskWorkflowSnapshot = {
       taskId,
@@ -1123,6 +1431,8 @@ class MockTransportService {
       rowVersion,
       isStageUnresolved: false,
       isProvisionalLegacySnapshot: !req.workflowTemplateCode,
+      isCurrentlyReopened: false,
+      reopenedCount: 0,
     };
 
     const newTask: TaskItem = {
@@ -1139,15 +1449,21 @@ class MockTransportService {
         name: employee.name,
         designation: employee.designation,
       },
-      teamName: employee.teamName,
+      teamName: resolvedTeamName,
+      projectName: resolvedProjectName,
       divisionName: employee.divisionName,
       dueAtUtc: req.dueAtUtc,
       assignedAtUtc: new Date().toISOString(),
       estimatedDurationMinutes: req.estimatedDurationMinutes || 60,
       allowedActions: [],
-      attachmentsCount: req.attachmentIds?.length || 0,
+      attachmentsCount: verifiedAttachments.length,
+      attachments: verifiedAttachments,
       commentsCount: 0,
       rowVersion,
+      recurrenceScheduleId: recurrenceMeta?.scheduleId,
+      recurrenceLabel: recurrenceMeta?.label,
+      isReopened: false,
+      reopenedCount: 0,
       assignmentBatchId: req.assignmentBatchId ?? null,
       workflowSnapshot,
     };
@@ -1228,25 +1544,55 @@ class MockTransportService {
     tasks: TaskItem[];
   } {
     const ctx = this.requireAuthContext(authContext);
+    const template = getLatestWorkflowTemplate(req.workflowTemplateCode ?? 'general');
     for (const rec of req.recipients) {
       this.validateRecipientForAssignment(rec, ctx, ['tasks.assign']);
+      this.validateDesignatedReviewers(req.designatedReviewers, template, rec.employeeId, ctx);
     }
-    const scheduleId = `sched_${Date.now()}`;
+    const scheduleId = `sched_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    const frequency = req.schedule.frequency === 'Weekdays' ? 'Weekly' : req.schedule.frequency;
+    const interval = req.schedule.interval || 1;
+    const label = `${req.schedule.frequency} (Active)`;
+
+    this.recurrenceSchedules.set(scheduleId, {
+      scheduleId,
+      organisationId: ctx.organisationId!,
+      title: req.title,
+      description: req.description,
+      priority: req.priority,
+      recipients: req.recipients,
+      frequency: req.schedule.frequency,
+      interval,
+      estimatedDurationMinutes: req.estimatedDurationMinutes || 60,
+      workflowTemplateCode: req.workflowTemplateCode,
+      designatedReviewers: req.designatedReviewers,
+      checklistItems: req.checklistItems,
+      attachmentIds: req.attachmentIds,
+      active: true,
+      occurrencesGenerated: req.recipients.length,
+    });
+
     const generatedTasks = req.recipients.map((rec) => {
-      return this.createTask(
+      return this.createTaskWithCapabilities(
         {
           title: `[${req.schedule.frequency}] ${req.title}`,
           description: req.description,
           priority: req.priority,
           dueAtUtc: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
           estimatedDurationMinutes: req.estimatedDurationMinutes,
+          workflowTemplateCode: req.workflowTemplateCode,
+          designatedReviewers: req.designatedReviewers,
+          checklistItems: req.checklistItems,
+          attachmentIds: req.attachmentIds,
           recipient: rec,
           recurrence: {
-            frequency: req.schedule.frequency === 'Weekdays' ? 'Weekly' : req.schedule.frequency,
-            interval: req.schedule.interval || 1,
+            frequency,
+            interval,
           },
         },
-        ctx
+        ctx,
+        ['tasks.assign'],
+        { scheduleId, label }
       );
     });
 
@@ -1256,6 +1602,51 @@ class MockTransportService {
       occurrencesGenerated: generatedTasks.length,
       tasks: generatedTasks,
     };
+  }
+
+  public generateNextRecurringOccurrence(
+    scheduleId: string,
+    authContext?: MockAuthContext | null
+  ): TaskItem[] {
+    const ctx = this.requireAuthContext(authContext);
+    const schedule = this.recurrenceSchedules.get(scheduleId);
+    if (!schedule || schedule.organisationId !== ctx.organisationId) {
+      throw new AppError({
+        title: 'Not Found',
+        status: 404,
+        detail: `Recurrence schedule '${scheduleId}' not found.`,
+      });
+    }
+    if (!schedule.active) {
+      throw new AppError({
+        title: 'Schedule Stopped',
+        status: 409,
+        detail: `Recurrence schedule '${scheduleId}' has been stopped and cannot generate new occurrences.`,
+      });
+    }
+    const frequency = schedule.frequency === 'Weekdays' ? 'Weekly' : (schedule.frequency as 'Once' | 'Daily' | 'Weekly' | 'Monthly');
+    const tasks = schedule.recipients.map((rec) =>
+      this.createTaskWithCapabilities(
+        {
+          title: `[${schedule.frequency}] ${schedule.title}`,
+          description: schedule.description,
+          priority: schedule.priority,
+          dueAtUtc: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+          estimatedDurationMinutes: schedule.estimatedDurationMinutes,
+          workflowTemplateCode: schedule.workflowTemplateCode,
+          designatedReviewers: schedule.designatedReviewers,
+          checklistItems: schedule.checklistItems,
+          attachmentIds: schedule.attachmentIds,
+          recipient: rec,
+          recurrence: { frequency, interval: schedule.interval },
+        },
+        ctx,
+        ['tasks.assign'],
+        { scheduleId, label: `${schedule.frequency} (Active)` }
+      )
+    );
+    schedule.occurrencesGenerated += tasks.length;
+    return tasks;
   }
 
   private actionIdempotencyCache = new Map<string, { payloadHash: string; task: TaskItem }>();
@@ -1375,16 +1766,14 @@ class MockTransportService {
           ? this.projects.find((p) => p.id === req.recipient?.projectId)?.name ?? rawTask.projectName
           : rawTask.projectName;
       } else if (canonicalCode === 'attach' && resolvedAttachmentId) {
-        const attachmentRecord: TaskAttachment = {
-          id: resolvedAttachmentId,
+        const existingIds = new Set((rawTask.attachments ?? []).map((a) => a.id));
+        const verified = this.resolveAndValidateAttachmentIds(
+          [resolvedAttachmentId],
+          existingIds,
           taskId,
-          name: req.attachment?.name?.trim() || resolvedAttachmentId,
-          sizeBytes: req.attachment?.sizeBytes ?? 0,
-          mimeType: req.attachment?.mimeType || 'application/octet-stream',
-          scanStatus: 'PendingScan',
-          uploadedAtUtc: new Date().toISOString(),
-        };
-        rawTask.attachments = [...(rawTask.attachments ?? []), attachmentRecord];
+          ctx
+        );
+        rawTask.attachments = [...(rawTask.attachments ?? []), ...verified];
         rawTask.attachmentsCount = rawTask.attachments.length;
       } else if (canonicalCode === 'remind') {
         this.notifications.unshift({
@@ -1401,7 +1790,17 @@ class MockTransportService {
           actionable: true,
         });
       } else if (canonicalCode === 'stopRepeat') {
+        const stoppedAt = new Date().toISOString();
         rawTask.recurrenceLabel = 'Stopped';
+        rawTask.recurrenceStoppedAtUtc = stoppedAt;
+        if (rawTask.recurrenceScheduleId) {
+          const sched = this.recurrenceSchedules.get(rawTask.recurrenceScheduleId);
+          if (sched) {
+            sched.active = false;
+            sched.stoppedAtUtc = stoppedAt;
+            sched.stoppedBy = actor.id;
+          }
+        }
       } else if (canonicalCode === 'extend' && req.requestedDueAtUtc) {
         rawTask.dueAtUtc = req.requestedDueAtUtc;
       } else if (
@@ -1425,6 +1824,8 @@ class MockTransportService {
       rawTask.workflowSnapshot = nextSnapshot;
       rawTask.status = this.mapWorkflowStageToLegacyStatus(nextSnapshot);
       rawTask.progressPercentage = nextSnapshot.executionProgress;
+      rawTask.isReopened = Boolean(nextSnapshot.isCurrentlyReopened);
+      rawTask.reopenedCount = nextSnapshot.reopenedCount ?? 0;
       rawTask.rowVersion = nextSnapshot.rowVersion;
     } else {
       if (!this.isValidTransition(rawTask.status, req.code)) {
@@ -1884,35 +2285,100 @@ class MockTransportService {
       });
     }
 
-    const people = this.listEmployees({ divisionId: resource.id }, ctx);
+    const canViewTasks =
+      this.canAccessAny(ctx.roleAssignments, ['tasks.view', 'tasks.read'], {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: 'organisation',
+      }) ||
+      this.canAccessAny(ctx.roleAssignments, ['tasks.view', 'tasks.read'], {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: 'division',
+        scopeId: resource.id,
+      });
+
+    const canViewAttendance =
+      this.canAccessAny(ctx.roleAssignments, ['attendance.view', 'attendance.read_scope'], {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: 'organisation',
+      }) ||
+      this.canAccessAny(ctx.roleAssignments, ['attendance.view', 'attendance.read_scope'], {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: 'division',
+        scopeId: resource.id,
+      });
+
+    const canViewPeople =
+      this.canAccessAny(ctx.roleAssignments, ['employees.read', 'employees.view'], {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: 'organisation',
+      }) ||
+      this.canAccessAny(ctx.roleAssignments, ['employees.read', 'employees.view'], {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: 'division',
+        scopeId: resource.id,
+      });
+
+    const people = canViewPeople ? this.listEmployees({ divisionId: resource.id }, ctx) : [];
     const teams = this.listTeams({ divisionId: resource.id }, ctx);
     const projects = this.listProjects({ divisionId: resource.id }, ctx);
-    const tasks = this.listTasks({ divisionId: resource.id }, ctx);
-    const leaders = people.filter((p) => p.id === resource.leader.id);
+    const tasks = canViewTasks ? this.listTasks({ divisionId: resource.id }, ctx) : [];
+    const leaders = canViewPeople ? people.filter((p) => p.id === resource.leader.id) : [];
 
     return {
-      resource,
+      resource: {
+        ...resource,
+        taskKpis: canViewTasks
+          ? resource.taskKpis
+          : { total: 0, open: 0, closed: 0, hold: 0, reopened: 0, completionPercentage: 0 },
+        attendanceKpis: canViewAttendance
+          ? resource.attendanceKpis
+          : {
+              totalRecords: 0,
+              uniqueEmployeeCount: 0,
+              present: 0,
+              late: 0,
+              absent: 0,
+              leave: 0,
+              off: 0,
+              unknown: 0,
+              unit: resource.attendanceKpis.unit,
+            },
+      },
       period,
       asOfUtc: new Date().toISOString(),
-      taskSummary: resource.taskKpis,
-      attendanceSummary: resource.attendanceKpis,
-      leaders:
-        leaders.length > 0
-          ? leaders
-          : [
-              {
-                id: resource.leader.id,
-                organisationId: resource.organisationId,
-                employeeCode: 'SC-LEAD',
-                name: resource.leader.name,
-                designation: resource.leader.designation || 'Division Head',
-                divisionId: resource.id,
-                divisionName: resource.name,
-                todayAttendance: 'Present',
-                openTasksCount: resource.taskKpis.open,
-                closedTasksCount: resource.taskKpis.closed,
-              },
-            ],
+      taskSummary: canViewTasks
+        ? this.getTaskSummary({ divisionId: resource.id }, ctx)
+        : {
+            total: 0,
+            open: 0,
+            closed: 0,
+            hold: 0,
+            reopened: 0,
+            dueToday: 0,
+            overdue: 0,
+            completionPercentage: 0,
+            asOfUtc: new Date().toISOString(),
+          },
+      attendanceSummary: canViewAttendance
+        ? resource.attendanceKpis
+        : {
+            totalRecords: 0,
+            uniqueEmployeeCount: 0,
+            present: 0,
+            late: 0,
+            absent: 0,
+            leave: 0,
+            off: 0,
+            unknown: 0,
+            unit: resource.attendanceKpis.unit,
+          },
+      leaders,
       people,
       teams,
       projects,

@@ -57,6 +57,9 @@ export const PeopleNavigator: React.FC = () => {
               onBack={() => props.navigation.goBack()}
               onSuccess={() => props.navigation.goBack()}
               initialRecipientId={props.route.params?.recipientId}
+              initialDivisionId={props.route.params?.divisionId}
+              initialTeamId={props.route.params?.teamId}
+              initialProjectId={props.route.params?.projectId}
             />
           </RouteGuard>
         )}

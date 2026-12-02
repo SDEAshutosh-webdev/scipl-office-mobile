@@ -25,30 +25,22 @@ export const TeamDetailScreen: React.FC = () => {
   const teamId = route.params?.teamId;
 
   const { data: team, isLoading } = useTeamDetailQuery(teamId);
-  const { data: members } = useEmployeesQuery(canViewPeople ? { teamId } : undefined);
-  const { data: divisionTasks } = useTasksQuery(
-    team?.divisionId ? { divisionId: team.divisionId } : undefined
-  );
-  const { data: divisionSummary } = useTaskSummaryQuery(
-    team?.divisionId ? { divisionId: team.divisionId } : undefined
+  const { data: members } = useEmployeesQuery(canViewPeople && teamId ? { teamId } : undefined);
+  const { data: teamTasks = [] } = useTasksQuery(teamId ? { teamId } : undefined);
+  const { data: teamSummary, isLoading: isSummaryLoading, isError: isSummaryError } = useTaskSummaryQuery(
+    teamId ? { teamId } : undefined
   );
 
-  const teamTasks = divisionTasks?.filter((t) => t.teamName === team?.name) || [];
-  const teamClosed = teamTasks.filter((t) => t.status === 'Closed').length;
-  const teamTotal = teamTasks.length || divisionSummary?.total || 0;
-  const teamOpen = teamTasks.filter((t) => t.status !== 'Closed' && t.status !== 'Cancelled').length;
-  const teamHold = teamTasks.filter((t) => t.status === 'Hold').length;
-  const teamReopen = teamTasks.filter((t) => t.status === 'Reopened').length;
   const teamKpiItems: KpiItem[] = [
-    { key: 'total', label: 'Total', value: teamTotal },
-    { key: 'open', label: 'Open', value: teamOpen, tone: 'info' },
-    { key: 'closed', label: 'Closed', value: teamClosed, tone: 'success' },
-    { key: 'hold', label: 'Hold', value: teamHold, tone: 'danger' },
-    { key: 'reopen', label: 'Reopen', value: teamReopen, tone: 'warning' },
+    { key: 'total', label: 'Total', value: teamSummary?.total ?? 0 },
+    { key: 'open', label: 'Open', value: teamSummary?.open ?? 0, tone: 'info' },
+    { key: 'closed', label: 'Closed', value: teamSummary?.closed ?? 0, tone: 'success' },
+    { key: 'hold', label: 'Hold', value: teamSummary?.hold ?? 0, tone: 'danger' },
+    { key: 'reopen', label: 'Reopen', value: teamSummary?.reopened ?? 0, tone: 'warning' },
     {
       key: 'done',
       label: 'Done %',
-      value: `${teamTotal > 0 ? Math.round((teamClosed / teamTotal) * 100) : 0}%`,
+      value: `${teamSummary?.completionPercentage ?? 0}%`,
       tone: 'success',
     },
   ];
@@ -110,7 +102,12 @@ export const TeamDetailScreen: React.FC = () => {
           <View style={styles.actionRow}>
             <AppButton
               label="Assign Task to Team"
-              onPress={() => navigation.navigate('AssignTask', { divisionId: team.divisionId })}
+              onPress={() =>
+                navigation.navigate('AssignTask', {
+                  divisionId: team.divisionId,
+                  teamId: team.id,
+                })
+              }
               variant="primary"
             />
           </View>
@@ -118,7 +115,15 @@ export const TeamDetailScreen: React.FC = () => {
       </View>
 
       <View style={styles.section}>
-        <KpiStrip items={teamKpiItems} variant="grid" />
+        {isSummaryError ? (
+          <AppText variant="caption" tone="muted">
+            Team task summary unavailable or restricted.
+          </AppText>
+        ) : isSummaryLoading && !teamSummary ? (
+          <ActivityIndicator color={theme.primary} size="small" />
+        ) : (
+          <KpiStrip items={teamKpiItems} variant="grid" />
+        )}
       </View>
 
       {/* Members Section */}

@@ -15,7 +15,7 @@ export type HomeStackParamList = {
   Home: undefined;
   DivisionDetail: { divisionId: string };
   TaskDetail: { taskId: string };
-  AssignTask: { recipientId?: string; divisionId?: string };
+  AssignTask: { recipientId?: string; divisionId?: string; teamId?: string; projectId?: string };
   BulkAssign: undefined;
   RecurringAssign: undefined;
   NotificationInbox: undefined;
@@ -35,7 +35,7 @@ export type TasksStackParamList = {
     period?: string;
   };
   TaskDetail: { taskId: string };
-  AssignTask: { recipientId?: string; divisionId?: string };
+  AssignTask: { recipientId?: string; divisionId?: string; teamId?: string; projectId?: string };
   BulkAssign: undefined;
   RecurringAssign: undefined;
 };
@@ -44,7 +44,7 @@ export type PeopleStackParamList = {
   EmployeeDirectory: undefined;
   EmployeeDetail: { employeeId: string };
   TeamDetail: { teamId: string };
-  AssignTask: { recipientId?: string; divisionId?: string };
+  AssignTask: { recipientId?: string; divisionId?: string; teamId?: string; projectId?: string };
 };
 
 export type AttendanceStackParamList = {

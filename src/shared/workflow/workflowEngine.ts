@@ -696,6 +696,19 @@ export function simulateDevWorkflowTransition(
       input.actionCode === 'progress' && input.payload?.progress !== undefined
         ? input.payload.progress
         : prev.executionProgress,
+    isCurrentlyReopened:
+      input.actionCode === 'reopen'
+        ? true
+        : evaluation.nextLifecycle === 'Closed' ||
+            evaluation.nextLifecycle === 'Cancelled' ||
+            input.actionCode === 'reject'
+          ? false
+          : prev.isCurrentlyReopened,
+    reopenedCount:
+      input.actionCode === 'reopen' ? (prev.reopenedCount ?? 0) + 1 : prev.reopenedCount,
+    lastReopenedAtUtc: input.actionCode === 'reopen' ? nowIso : prev.lastReopenedAtUtc,
+    lastReopenedBy:
+      input.actionCode === 'reopen' ? input.actor.actorEmployeeId : prev.lastReopenedBy,
     rowVersion: `RV_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
   };
 
