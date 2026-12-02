@@ -27,7 +27,7 @@ export const AdminMatrixScreen: React.FC = () => {
     canSee('delegations.read') ||
     canSee('delegations.manage') ||
     canSee('admins.manage_delegations');
-  const canViewAudit = canSee('audit.view') || canSee('admin.audit.view') || canSee('roles.read');
+  const canViewAudit = canSee('audit.view') || canSee('admin.audit.view');
 
   const { data: matrix, isLoading: isMatrixLoading } = useCapabilityMatrixQuery();
   const { data: delegations } = useRoleDelegationsQuery(canManageDelegations);

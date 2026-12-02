@@ -321,6 +321,7 @@ export interface DivisionItem {
   taskKpis: TaskKpis;
   attendanceKpis: AttendanceKpis;
   leader: TaskActor;
+  isActive?: boolean;
 }
 
 export interface TeamItem {
@@ -332,6 +333,7 @@ export interface TeamItem {
   lead: TaskActor;
   memberCount: number;
   openTasksCount: number;
+  isActive?: boolean;
 }
 
 export interface ProjectItem {
@@ -343,6 +345,7 @@ export interface ProjectItem {
   manager: TaskActor;
   memberCount: number;
   completionPercentage: number;
+  isActive?: boolean;
 }
 
 export interface EmployeeItem {
@@ -355,7 +358,7 @@ export interface EmployeeItem {
   divisionName: string;
   teamId?: string;
   teamName?: string;
-  todayAttendance: 'Present' | 'Late' | 'Absent' | 'Leave' | 'Off';
+  todayAttendance?: 'Present' | 'Late' | 'Absent' | 'Leave' | 'Off' | 'Unknown';
   openTasksCount: number;
   closedTasksCount: number;
   phone?: string;

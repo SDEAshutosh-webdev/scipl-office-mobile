@@ -194,7 +194,7 @@ describe('Gate M — Administration, Custom Roles, Scoped RBAC, Delegation & Aud
   it('enforces cross-organisation isolation and rejects unauthorised admin access', () => {
     expect(() => mockTransport.listCustomRoles(NON_ADMIN_CTX)).toThrow(/Missing roles\.read/i);
     expect(() => mockTransport.listAdminEmployees(NON_ADMIN_CTX)).toThrow(/Missing employees\.manage/i);
-    expect(() => mockTransport.listAuditLogs(NON_ADMIN_CTX)).toThrow(/Audit view permission required/i);
+    expect(() => mockTransport.listAuditLogs(NON_ADMIN_CTX)).toThrow(/audit\.view/i);
 
     // Org-beta admin cannot assign roles to org-scipl employee
     expect(() =>
@@ -244,9 +244,9 @@ describe('Gate M — Administration, Custom Roles, Scoped RBAC, Delegation & Aud
     expect(deactivated.accountStatus).toBe('Deactivated');
   });
 
-  it('blocks deleting org units referenced by active tasks', () => {
+  it('blocks deleting org units referenced by active or historical records', () => {
     expect(() => mockTransport.deleteOrgUnit('division', '1', SUPER_ADMIN_CTX)).toThrow(
-      /referenced by active or historical tasks/i
+      /referenced by active or historical records/i
     );
   });
 

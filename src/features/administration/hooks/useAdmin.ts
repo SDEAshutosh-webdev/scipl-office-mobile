@@ -1,6 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query/keys';
-import { useSessionStore } from '@/engines/session/session.service';
+import { sessionService, useSessionStore } from '@/engines/session/session.service';
+
+function isCurrentAdminScope(capturedGen: number, capturedOrgId: string): boolean {
+  const s = useSessionStore.getState();
+  return (
+    s.isAuthenticated &&
+    s.organisationId === capturedOrgId &&
+    sessionService.getSessionGeneration() === capturedGen
+  );
+}
 import { adminRepository } from '../repositories/admin.repository';
 import {
   AdminEmployeeOnboardRequest,
@@ -45,8 +54,10 @@ export const useCapabilityMatrixQuery = () => {
 
 export const useAdminDepartmentsQuery = (enabled: boolean = true) => {
   const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   return useQuery({
-    queryKey: [...queryKeys.admin(organisationId), 'departments'],
+    queryKey: [...queryKeys.admin(organisationId), 'departments', accountId, `perm:${permissionGeneration}`],
     queryFn: () => adminRepository.getDepartments(),
     enabled,
   });
@@ -56,8 +67,13 @@ export const useUpsertOrgUnitMutation = () => {
   const queryClient = useQueryClient();
   const organisationId = useSessionStore((s) => s.organisationId);
   return useMutation({
-    mutationFn: (req: AdminOrgUnitUpsertRequest) => adminRepository.upsertOrgUnit(req),
-    onSuccess: () => {
+    mutationFn: async (req: AdminOrgUnitUpsertRequest) => {
+      const gen = sessionService.getSessionGeneration();
+      const res = await adminRepository.upsertOrgUnit(req);
+      return { res, gen };
+    },
+    onSuccess: ({ gen }) => {
+      if (!isCurrentAdminScope(gen, organisationId)) return;
       queryClient.invalidateQueries({ queryKey: queryKeys.admin(organisationId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.divisions(organisationId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.teams(organisationId) });
@@ -119,9 +135,22 @@ export const useSetEmployeeActivationMutation = () => {
 
 export const useCustomRolesQuery = (enabled: boolean = true) => {
   const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   return useQuery({
-    queryKey: [...queryKeys.admin(organisationId), 'roles'],
+    queryKey: [...queryKeys.admin(organisationId), 'roles', accountId, `perm:${permissionGeneration}`],
     queryFn: () => adminRepository.getCustomRoles(),
+    enabled,
+  });
+};
+
+export const useGrantableCatalogQuery = (enabled: boolean = true) => {
+  const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
+  return useQuery({
+    queryKey: [...queryKeys.admin(organisationId), 'grantable-catalog', accountId, `perm:${permissionGeneration}`],
+    queryFn: () => adminRepository.getGrantableCatalog(),
     enabled,
   });
 };
@@ -195,8 +224,10 @@ export const useRevokeDelegationMutation = () => {
 
 export const useAppConfigQuery = (enabled: boolean = true) => {
   const organisationId = useSessionStore((s) => s.organisationId);
+  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   return useQuery({
-    queryKey: [...queryKeys.admin(organisationId), 'config'],
+    queryKey: [...queryKeys.admin(organisationId), 'config', accountId, `perm:${permissionGeneration}`],
     queryFn: () => adminRepository.getAppConfig(),
     enabled,
   });
@@ -206,10 +237,15 @@ export const useUpdateAppConfigMutation = () => {
   const queryClient = useQueryClient();
   const organisationId = useSessionStore((s) => s.organisationId);
   return useMutation({
-    mutationFn: (
+    mutationFn: async (
       patch: Partial<Omit<AppConfigSettings, 'organisationId' | 'updatedAtUtc' | 'updatedBy'>>
-    ) => adminRepository.updateAppConfig(patch),
-    onSuccess: () => {
+    ) => {
+      const gen = sessionService.getSessionGeneration();
+      const res = await adminRepository.updateAppConfig(patch);
+      return { res, gen };
+    },
+    onSuccess: ({ gen }) => {
+      if (!isCurrentAdminScope(gen, organisationId)) return;
       queryClient.invalidateQueries({ queryKey: queryKeys.admin(organisationId) });
     },
   });

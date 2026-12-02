@@ -95,7 +95,7 @@ export const EmployeeDetailScreen: React.FC = () => {
             </AppText>
             <View style={styles.badgeRow}>
               <Badge
-                label={employee.todayAttendance}
+                label={employee.todayAttendance ?? 'Unknown'}
                 tone={employee.todayAttendance === 'Present' ? 'success' : 'warning'}
                 size="sm"
               />

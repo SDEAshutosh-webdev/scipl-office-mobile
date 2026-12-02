@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, FlatList, Pressable, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, FlatList, Pressable, ActivityIndicator, ScrollView } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { AppButton } from '@/design-system/primitives/AppButton';
@@ -8,6 +8,7 @@ import { SegmentedTabs } from '@/design-system/components/SegmentedTabs';
 import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
 import { BottomSheet } from '@/design-system/components/BottomSheet';
+import { ConfirmationDialog } from '@/design-system/components/ConfirmationDialog';
 import { FormTextInput } from '@/design-system/forms/FormTextInput';
 import { useSessionStore } from '@/engines/session/session.service';
 import { useDivisionsQuery } from '@/features/divisions/hooks/useDivisions';
@@ -33,6 +34,7 @@ export const OrgManagementScreen: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<UnitTab>('division');
   const [showCreate, setShowCreate] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [divisionId, setDivisionId] = useState('');
@@ -60,6 +62,7 @@ export const OrgManagementScreen: React.FC = () => {
   const departments = departmentsQuery.data ?? [];
   const teams = teamsQuery.data ?? [];
   const projects = projectsQuery.data ?? [];
+  const activeDivId = divisionId || divisions[0]?.id || '';
 
   const isLoading =
     activeTab === 'division'
@@ -115,22 +118,13 @@ export const OrgManagementScreen: React.FC = () => {
         unitType: activeTab,
         name: name.trim(),
         code: code.trim() || undefined,
-        divisionId: activeTab === 'division' ? undefined : divisionId || divisions[0]?.id,
+        divisionId: activeTab === 'division' ? undefined : activeDivId,
       });
       setShowCreate(false);
       setName('');
       setCode('');
     } catch (err: any) {
       setErrorMsg(err?.detail || err?.message || 'Unable to save organisation unit.');
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    setErrorMsg(null);
-    try {
-      await deleteMutation.mutateAsync({ unitType: activeTab, id });
-    } catch (err: any) {
-      setErrorMsg(err?.detail || err?.message || 'Cannot delete referenced unit.');
     }
   };
 
@@ -208,7 +202,7 @@ export const OrgManagementScreen: React.FC = () => {
                 <Badge label={item.badge} tone="info" size="sm" />
               </View>
               <View style={styles.cardActions}>
-                <Pressable onPress={() => handleDelete(item.id)} hitSlop={8}>
+                <Pressable onPress={() => setConfirmDeleteId(item.id)} hitSlop={8}>
                   <AppText variant="captionMedium" color={theme.danger} weight="600">
                     Delete
                   </AppText>
@@ -224,36 +218,83 @@ export const OrgManagementScreen: React.FC = () => {
         title={`Create ${activeTab}`}
         onClose={() => setShowCreate(false)}
       >
-        <View style={styles.form}>
-          <FormTextInput
-            label="Name"
-            value={name}
-            onChangeText={setName}
-            placeholder={`Enter ${activeTab} name`}
-          />
-          {(activeTab === 'division' || activeTab === 'department') && (
+        <ScrollView style={{ maxHeight: 400 }}>
+          <View style={styles.form}>
             <FormTextInput
-              label="Code"
-              value={code}
-              onChangeText={setCode}
-              placeholder="e.g. CIV-01"
+              label="Name"
+              value={name}
+              onChangeText={setName}
+              placeholder={`Enter ${activeTab} name`}
             />
-          )}
-          {activeTab !== 'division' && (
-            <FormTextInput
-              label="Parent Division ID"
-              value={divisionId || divisions[0]?.id || ''}
-              onChangeText={setDivisionId}
-              placeholder="Division ID"
+            {(activeTab === 'division' || activeTab === 'department') && (
+              <FormTextInput
+                label="Code"
+                value={code}
+                onChangeText={setCode}
+                placeholder="e.g. CIV-01"
+              />
+            )}
+            {activeTab !== 'division' && (
+              <>
+                <AppText variant="label" weight="700">
+                  Parent Division
+                </AppText>
+                <View style={styles.chipWrap}>
+                  {divisions.map((d) => {
+                    const active = activeDivId === d.id;
+                    return (
+                      <Pressable
+                        key={d.id}
+                        onPress={() => setDivisionId(d.id)}
+                        style={[
+                          styles.chip,
+                          {
+                            backgroundColor: active ? theme.primaryLight : theme.background,
+                            borderColor: active ? theme.primary : theme.border,
+                          },
+                        ]}
+                      >
+                        <AppText
+                          variant="caption"
+                          color={active ? theme.primary : theme.textSecondary}
+                          weight="600"
+                        >
+                          {d.name}
+                        </AppText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+            <AppButton
+              label={upsertMutation.isPending ? 'Saving...' : 'Save Unit'}
+              onPress={handleSave}
+              disabled={upsertMutation.isPending || !name.trim()}
             />
-          )}
-          <AppButton
-            label={upsertMutation.isPending ? 'Saving...' : 'Save Unit'}
-            onPress={handleSave}
-            disabled={upsertMutation.isPending || !name.trim()}
-          />
-        </View>
+          </View>
+        </ScrollView>
       </BottomSheet>
+
+      <ConfirmationDialog
+        visible={Boolean(confirmDeleteId)}
+        title={`Delete ${activeTab}?`}
+        message="Deletion is blocked if this unit is referenced by employees, tasks, attendance, recurrence, or role scopes."
+        confirmLabel="Delete"
+        isDestructive
+        onCancel={() => setConfirmDeleteId(null)}
+        onConfirm={async () => {
+          if (!confirmDeleteId) return;
+          setErrorMsg(null);
+          try {
+            await deleteMutation.mutateAsync({ unitType: activeTab, id: confirmDeleteId });
+          } catch (err: any) {
+            setErrorMsg(err?.detail || err?.message || 'Cannot delete referenced unit.');
+          } finally {
+            setConfirmDeleteId(null);
+          }
+        }}
+      />
     </View>
   );
 };
@@ -276,4 +317,6 @@ const styles = StyleSheet.create({
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   errorBox: { marginHorizontal: 16, padding: 10, borderRadius: 8, marginBottom: 4 },
   form: { gap: 12, paddingBottom: 16 },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
 });

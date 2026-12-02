@@ -166,7 +166,7 @@ export const TeamDetailScreen: React.FC = () => {
                   </AppText>
                 </View>
                 <Badge
-                  label={emp.todayAttendance}
+                  label={emp.todayAttendance ?? 'Unknown'}
                   tone={emp.todayAttendance === 'Present' ? 'success' : 'warning'}
                   size="sm"
                 />

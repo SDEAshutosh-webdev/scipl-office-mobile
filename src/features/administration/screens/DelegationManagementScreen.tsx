@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, FlatList, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, FlatList, ActivityIndicator, Pressable, ScrollView } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { AppButton } from '@/design-system/primitives/AppButton';
@@ -7,10 +7,15 @@ import { Badge } from '@/design-system/primitives/Badge';
 import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
 import { BottomSheet } from '@/design-system/components/BottomSheet';
+import { ConfirmationDialog } from '@/design-system/components/ConfirmationDialog';
 import { FormTextInput } from '@/design-system/forms/FormTextInput';
+import { ScopedEmployeeSearchPicker } from '@/features/employees/components/ScopedEmployeeSearchPicker';
+import { EmployeeItem } from '@/features/employees/types/employee.types';
+import { useDivisionsQuery } from '@/features/divisions/hooks/useDivisions';
 import { useSessionStore } from '@/engines/session/session.service';
 import {
   useCreateDelegationMutation,
+  useGrantableCatalogQuery,
   useRevokeDelegationMutation,
   useRoleDelegationsQuery,
 } from '../hooks/useAdmin';
@@ -21,20 +26,25 @@ export const DelegationManagementScreen: React.FC = () => {
   const canRead =
     canSee('delegations.read') ||
     canSee('delegations.manage') ||
-    canSee('admins.manage_delegations') ||
-    canSee('admin.view');
+    canSee('admins.manage_delegations');
   const canManage = canSee('delegations.manage') || canSee('admins.manage_delegations');
 
   const [showCreate, setShowCreate] = useState(false);
-  const [delegateeId, setDelegateeId] = useState('');
+  const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
+  const [delegatee, setDelegatee] = useState<EmployeeItem | null>(null);
   const [roleTitle, setRoleTitle] = useState('Acting Division Lead');
-  const [scopeId, setScopeId] = useState('1');
+  const [scopeId, setScopeId] = useState('');
   const [daysValid, setDaysValid] = useState('7');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const { data: divisions = [] } = useDivisionsQuery();
+  const { data: catalog } = useGrantableCatalogQuery(canManage);
   const { data: delegations = [], isLoading, isError, refetch } = useRoleDelegationsQuery(canRead);
   const createMutation = useCreateDelegationMutation();
   const revokeMutation = useRevokeDelegationMutation();
+
+  const authorisedDivisions = catalog?.divisions ?? divisions;
+  const activeScopeId = scopeId || authorisedDivisions[0]?.id || '';
 
   if (!canRead) {
     return (
@@ -48,22 +58,23 @@ export const DelegationManagementScreen: React.FC = () => {
   }
 
   const handleCreate = async () => {
+    if (!delegatee) return;
     setErrorMsg(null);
     const days = Math.max(1, parseInt(daysValid, 10) || 7);
     const startsAtUtc = new Date().toISOString();
     const validUntilUtc = new Date(Date.now() + days * 86400000).toISOString();
     try {
       await createMutation.mutateAsync({
-        delegateeId: delegateeId.trim(),
+        delegateeId: delegatee.id,
         role: roleTitle.trim(),
         delegatedCapabilities: ['tasks.view', 'tasks.approve'],
         scopeType: 'division',
-        scopeId: scopeId.trim(),
+        scopeId: activeScopeId,
         startsAtUtc,
         validUntilUtc,
       });
       setShowCreate(false);
-      setDelegateeId('');
+      setDelegatee(null);
     } catch (err: any) {
       setErrorMsg(err?.detail || err?.message || 'Unable to create delegation.');
     }
@@ -139,7 +150,7 @@ export const DelegationManagementScreen: React.FC = () => {
                     label="Revoke"
                     size="sm"
                     variant="secondary"
-                    onPress={() => revokeMutation.mutate(item.id)}
+                    onPress={() => setConfirmRevokeId(item.id)}
                     disabled={revokeMutation.isPending}
                   />
                 </View>
@@ -154,38 +165,92 @@ export const DelegationManagementScreen: React.FC = () => {
         title="Create Authority Delegation"
         onClose={() => setShowCreate(false)}
       >
-        <View style={styles.form}>
-          <FormTextInput
-            label="Delegatee Employee ID"
-            value={delegateeId}
-            onChangeText={setDelegateeId}
-            placeholder="Employee ID"
-          />
-          <FormTextInput
-            label="Delegation Title"
-            value={roleTitle}
-            onChangeText={setRoleTitle}
-            placeholder="Acting Division Lead"
-          />
-          <FormTextInput
-            label="Division Scope ID"
-            value={scopeId}
-            onChangeText={setScopeId}
-            placeholder="Division ID"
-          />
-          <FormTextInput
-            label="Duration (days)"
-            value={daysValid}
-            onChangeText={setDaysValid}
-            placeholder="7"
-          />
-          <AppButton
-            label={createMutation.isPending ? 'Delegating...' : 'Grant Delegation'}
-            onPress={handleCreate}
-            disabled={createMutation.isPending || !delegateeId.trim() || !roleTitle.trim()}
-          />
-        </View>
+        <ScrollView style={{ maxHeight: 440 }}>
+          <View style={styles.form}>
+            <AppText variant="label" weight="700">
+              Select Delegatee
+            </AppText>
+            <ScopedEmployeeSearchPicker
+              selectionMode
+              selectedRecipients={delegatee ? [delegatee] : []}
+              onToggleRecipient={(emp) =>
+                setDelegatee((prev) => (prev?.id === emp.id ? null : emp))
+              }
+              onRemoveRecipient={() => setDelegatee(null)}
+              maxHeight={140}
+              pageSize={6}
+            />
+            <FormTextInput
+              label="Delegation Title"
+              value={roleTitle}
+              onChangeText={setRoleTitle}
+              placeholder="Acting Division Lead"
+            />
+            <AppText variant="label" weight="700">
+              Division Scope
+            </AppText>
+            <View style={styles.chipWrap}>
+              {authorisedDivisions.map((d) => {
+                const active = activeScopeId === d.id;
+                return (
+                  <Pressable
+                    key={d.id}
+                    onPress={() => setScopeId(d.id)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active ? theme.primaryLight : theme.background,
+                        borderColor: active ? theme.primary : theme.border,
+                      },
+                    ]}
+                  >
+                    <AppText
+                      variant="caption"
+                      color={active ? theme.primary : theme.textSecondary}
+                      weight="600"
+                    >
+                      {d.name}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <FormTextInput
+              label="Duration (days)"
+              value={daysValid}
+              onChangeText={setDaysValid}
+              placeholder="7"
+            />
+            <AppButton
+              label={createMutation.isPending ? 'Delegating...' : 'Grant Delegation'}
+              onPress={handleCreate}
+              disabled={
+                createMutation.isPending || !delegatee || !roleTitle.trim() || !activeScopeId
+              }
+            />
+          </View>
+        </ScrollView>
       </BottomSheet>
+
+      <ConfirmationDialog
+        visible={Boolean(confirmRevokeId)}
+        title="Revoke Delegation?"
+        message="Revoking this delegation immediately terminates the delegatee's acting authority."
+        confirmLabel="Revoke"
+        isDestructive
+        onCancel={() => setConfirmRevokeId(null)}
+        onConfirm={async () => {
+          if (!confirmRevokeId) return;
+          setErrorMsg(null);
+          try {
+            await revokeMutation.mutateAsync(confirmRevokeId);
+          } catch (err: any) {
+            setErrorMsg(err?.detail || err?.message || 'Unable to revoke delegation.');
+          } finally {
+            setConfirmRevokeId(null);
+          }
+        }}
+      />
     </View>
   );
 };
@@ -207,4 +272,6 @@ const styles = StyleSheet.create({
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   errorBox: { marginHorizontal: 16, padding: 10, borderRadius: 8, marginBottom: 4 },
   form: { gap: 10, paddingBottom: 16 },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
 });

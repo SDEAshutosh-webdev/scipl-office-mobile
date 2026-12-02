@@ -195,8 +195,8 @@ export const ScopedEmployeeSearchPicker: React.FC<ScopedEmployeeSearchPickerProp
                       {item.name}
                     </AppText>
                     <Badge
-                      label={item.todayAttendance}
-                      tone={getAttendanceTone(item.todayAttendance)}
+                      label={item.todayAttendance ?? 'Unknown'}
+                      tone={getAttendanceTone(item.todayAttendance ?? 'Unknown')}
                       size="sm"
                     />
                   </View>

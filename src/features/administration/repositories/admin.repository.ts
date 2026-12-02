@@ -15,7 +15,7 @@ import {
   RoleDelegationItem,
 } from '../types/admin.types';
 
-const ALL_SYSTEM_CAPABILITIES: Array<{
+export const ALL_SYSTEM_CAPABILITIES: Array<{
   key: string;
   label: string;
   category: CapabilityMatrixItem['category'];
@@ -132,6 +132,29 @@ export class AdminRepository {
     patch: Partial<Omit<AppConfigSettings, 'organisationId' | 'updatedAtUtc' | 'updatedBy'>>
   ): Promise<AppConfigSettings> {
     return apiClient.patch<AppConfigSettings>('/admin/config', patch);
+  }
+
+  public async getGrantableCatalog(): Promise<{
+    grantableCapabilities: string[];
+    hasOrganisationScope: boolean;
+    divisions: Array<{ id: string; name: string }>;
+  }> {
+    return apiClient.get('/admin/grantable-catalog');
+  }
+
+  public async updateEmployeeMemberships(
+    employeeId: string,
+    payload: {
+      divisionId: string;
+      teamId?: string;
+      projectIds?: string[];
+      reportingManagerId?: string;
+    }
+  ): Promise<AdminEmployeeRecord> {
+    return apiClient.patch<AdminEmployeeRecord>(
+      `/admin/employees/${employeeId}/memberships`,
+      payload
+    );
   }
 
   public async getCapabilityMatrix(): Promise<CapabilityMatrixItem[]> {

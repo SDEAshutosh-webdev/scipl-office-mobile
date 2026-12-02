@@ -427,7 +427,6 @@ class ApiClient {
       if (!__DEV__) {
         throw new Error('Mock /me endpoint is not available in release builds');
       }
-      const { getMockProfileForIdentity } = require('@/core/auth/mockProfiles.dev') as typeof import('@/core/auth/mockProfiles.dev');
       const headers = (config?.headers as Record<string, string> | undefined) ?? {};
       const authHeader = headers.Authorization || headers.authorization || '';
       const rawToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : (this.token ?? '');
@@ -505,15 +504,11 @@ class ApiClient {
         });
       }
 
-      const profile = getMockProfileForIdentity(resolvedAccountId);
-      if (!profile) {
-        throw new AppError({
-          title: 'Unauthorized',
-          status: 401,
-          detail: 'Unknown or unauthenticated mock identity',
-        });
-      }
-      return profile as unknown as T;
+      return mockTransport.getLiveProfileForAccount(resolvedAccountId) as unknown as T;
+    }
+
+    if (url === '/admin/grantable-catalog') {
+      return mockTransport.getActorGrantableScopeCatalog(this.authContext) as unknown as T;
     }
 
     if (url === '/admin/audit-logs') {
@@ -588,15 +583,7 @@ class ApiClient {
           detail: 'Invalid or expired OTP',
         });
       }
-      const { getMockProfileForIdentity } = require('@/core/auth/mockProfiles.dev') as typeof import('@/core/auth/mockProfiles.dev');
-      const profile = getMockProfileForIdentity(phone);
-      if (!profile) {
-        throw new AppError({
-          title: 'Unauthorized',
-          status: 401,
-          detail: 'Unknown phone number or employee identity',
-        });
-      }
+      const profile = mockTransport.authenticateMockIdentity(phone);
 
       const issuedAtMs = Date.now();
       const expiresInSeconds = 3600;
@@ -745,6 +732,15 @@ class ApiClient {
       return mockTransport.setEmployeeActivation(
         parts[3],
         Boolean(_data?.isActive),
+        this.authContext
+      ) as unknown as T;
+    }
+
+    if (url.startsWith('/admin/employees/') && url.endsWith('/memberships')) {
+      const parts = url.split('/');
+      return mockTransport.updateEmployeeMemberships(
+        parts[3],
+        _data,
         this.authContext
       ) as unknown as T;
     }

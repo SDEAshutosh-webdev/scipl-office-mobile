@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, StyleSheet, FlatList, Pressable, ActivityIndicator } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, StyleSheet, FlatList, Pressable, ActivityIndicator, ScrollView } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { AppButton } from '@/design-system/primitives/AppButton';
@@ -7,51 +7,76 @@ import { Badge } from '@/design-system/primitives/Badge';
 import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
 import { BottomSheet } from '@/design-system/components/BottomSheet';
+import { ConfirmationDialog } from '@/design-system/components/ConfirmationDialog';
 import { FormTextInput } from '@/design-system/forms/FormTextInput';
+import { ScopedEmployeeSearchPicker } from '@/features/employees/components/ScopedEmployeeSearchPicker';
+import { EmployeeItem } from '@/features/employees/types/employee.types';
+import { useDivisionsQuery } from '@/features/divisions/hooks/useDivisions';
+import { useTeamsQuery } from '@/features/teams/hooks/useTeams';
+import { useProjectsQuery } from '@/features/projects/hooks/useProjects';
 import { useSessionStore } from '@/engines/session/session.service';
-import { AdminScopeType } from '../types/admin.types';
+import { ALL_SYSTEM_CAPABILITIES } from '../repositories/admin.repository';
 import {
   useAssignScopedRoleMutation,
   useCreateCustomRoleMutation,
   useCustomRolesQuery,
+  useGrantableCatalogQuery,
   useToggleCustomRoleStatusMutation,
 } from '../hooks/useAdmin';
-import { CustomRoleDefinition } from '../types/admin.types';
-
-const AVAILABLE_CAPS = [
-  'dashboard.view',
-  'tasks.view',
-  'tasks.assign',
-  'tasks.review',
-  'tasks.approve',
-  'divisions.view',
-  'employees.view',
-  'attendance.view',
-  'analytics.compare',
-  'analytics.trends',
-  'roles.read',
-] as const;
+import { AdminScopeType, CustomRoleDefinition } from '../types/admin.types';
 
 export const RoleManagementScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
   const canSee = useSessionStore((s) => s.canSee);
+  const organisationId = useSessionStore((s) => s.organisationId) || 'org-scipl';
   const canReadRoles = canSee('roles.read') || canSee('roles.manage');
   const canManageRoles = canSee('roles.manage');
 
   const [showCreate, setShowCreate] = useState(false);
   const [showAssign, setShowAssign] = useState<CustomRoleDefinition | null>(null);
+  const [confirmToggleRole, setConfirmToggleRole] = useState<CustomRoleDefinition | null>(null);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
-  const [selectedCaps, setSelectedCaps] = useState<string[]>(['tasks.view', 'divisions.view']);
-  const [employeeId, setEmployeeId] = useState('');
+  const [selectedCaps, setSelectedCaps] = useState<string[]>(['tasks.view']);
+  const [selectedEmployee, setSelectedEmployee] = useState<EmployeeItem | null>(null);
   const [scopeType, setScopeType] = useState<AdminScopeType>('division');
-  const [scopeId, setScopeId] = useState('1');
+  const [scopeId, setScopeId] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const { data: roles = [], isLoading, isError, refetch } = useCustomRolesQuery(canReadRoles);
+  const { data: catalog } = useGrantableCatalogQuery(canManageRoles);
+  const { data: divisions = [] } = useDivisionsQuery();
+  const { data: teams = [] } = useTeamsQuery();
+  const { data: projects = [] } = useProjectsQuery();
+
   const createRoleMutation = useCreateCustomRoleMutation();
   const toggleStatusMutation = useToggleCustomRoleStatusMutation();
   const assignRoleMutation = useAssignScopedRoleMutation();
+
+  const grantableCapItems = useMemo(() => {
+    const allowedSet = new Set(catalog?.grantableCapabilities ?? []);
+    if (allowedSet.size === 0) return ALL_SYSTEM_CAPABILITIES;
+    return ALL_SYSTEM_CAPABILITIES.filter((c) => allowedSet.has(c.key));
+  }, [catalog]);
+
+  const scopeOptions = useMemo(() => {
+    if (scopeType === 'organisation') {
+      return [{ id: organisationId, label: `Organisation (${organisationId})` }];
+    }
+    if (scopeType === 'division') {
+      return (catalog?.divisions ?? divisions).map((d) => ({ id: d.id, label: d.name }));
+    }
+    if (scopeType === 'team') {
+      return teams.map((t) => ({ id: t.id, label: `${t.name} (${t.divisionName})` }));
+    }
+    if (scopeType === 'project') {
+      return projects.map((p) => ({ id: p.id, label: `${p.name} (${p.divisionName})` }));
+    }
+    if (scopeType === 'self' && selectedEmployee) {
+      return [{ id: selectedEmployee.id, label: `Self (${selectedEmployee.name})` }];
+    }
+    return [];
+  }, [scopeType, organisationId, catalog, divisions, teams, projects, selectedEmployee]);
 
   if (!canReadRoles) {
     return (
@@ -87,21 +112,27 @@ export const RoleManagementScreen: React.FC = () => {
   };
 
   const handleAssignRole = async () => {
-    if (!showAssign) return;
+    if (!showAssign || !selectedEmployee) return;
     setErrorMsg(null);
+    const resolvedScopeId = scopeId || scopeOptions[0]?.id || '';
     try {
       await assignRoleMutation.mutateAsync({
-        employeeId: employeeId.trim(),
+        employeeId: selectedEmployee.id,
         roleId: showAssign.id,
         scopeType,
-        scopeId: scopeId.trim(),
+        scopeId: resolvedScopeId,
       });
       setShowAssign(null);
-      setEmployeeId('');
+      setSelectedEmployee(null);
+      setScopeId('');
     } catch (err: any) {
       setErrorMsg(err?.detail || err?.message || 'Unable to assign scoped role.');
     }
   };
+
+  const allowedScopeTypes: AdminScopeType[] = catalog?.hasOrganisationScope
+    ? ['organisation', 'division', 'team', 'project', 'self']
+    : ['division', 'team', 'project', 'self'];
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -175,15 +206,18 @@ export const RoleManagementScreen: React.FC = () => {
                     label="Assign Scope"
                     size="sm"
                     variant="secondary"
-                    onPress={() => setShowAssign(item)}
+                    onPress={() => {
+                      setScopeType('division');
+                      setScopeId('');
+                      setSelectedEmployee(null);
+                      setShowAssign(item);
+                    }}
                   />
                   <AppButton
                     label={item.isActive ? 'Deactivate' : 'Activate'}
                     size="sm"
                     variant="secondary"
-                    onPress={() =>
-                      toggleStatusMutation.mutate({ roleId: item.id, isActive: !item.isActive })
-                    }
+                    onPress={() => setConfirmToggleRole(item)}
                   />
                 </View>
               ) : null}
@@ -197,54 +231,61 @@ export const RoleManagementScreen: React.FC = () => {
         title="Create Custom Role"
         onClose={() => setShowCreate(false)}
       >
-        <View style={styles.form}>
-          <FormTextInput
-            label="Role Code"
-            value={code}
-            onChangeText={setCode}
-            placeholder="e.g. FIELD_AUDITOR"
-          />
-          <FormTextInput
-            label="Role Name"
-            value={name}
-            onChangeText={setName}
-            placeholder="Field Quality Auditor"
-          />
-          <AppText variant="label" weight="700">
-            Capabilities (Preview: {selectedCaps.length} selected)
-          </AppText>
-          <View style={styles.chipWrap}>
-            {AVAILABLE_CAPS.map((cap) => {
-              const active = selectedCaps.includes(cap);
-              return (
-                <Pressable
-                  key={cap}
-                  onPress={() => toggleCap(cap)}
-                  style={[
-                    styles.capChip,
-                    {
-                      backgroundColor: active ? theme.primaryLight : theme.background,
-                      borderColor: active ? theme.primary : theme.border,
-                    },
-                  ]}
-                >
-                  <AppText
-                    variant="caption"
-                    color={active ? theme.primary : theme.textSecondary}
-                    weight="600"
+        <ScrollView style={{ maxHeight: 420 }}>
+          <View style={styles.form}>
+            <FormTextInput
+              label="Role Code"
+              value={code}
+              onChangeText={setCode}
+              placeholder="e.g. FIELD_AUDITOR"
+            />
+            <FormTextInput
+              label="Role Name"
+              value={name}
+              onChangeText={setName}
+              placeholder="Field Quality Auditor"
+            />
+            <AppText variant="label" weight="700">
+              Grantable Capabilities ({selectedCaps.length} selected)
+            </AppText>
+            <View style={styles.chipWrap}>
+              {grantableCapItems.map((cap) => {
+                const active = selectedCaps.includes(cap.key);
+                return (
+                  <Pressable
+                    key={cap.key}
+                    onPress={() => toggleCap(cap.key)}
+                    style={[
+                      styles.capChip,
+                      {
+                        backgroundColor: active ? theme.primaryLight : theme.background,
+                        borderColor: active ? theme.primary : theme.border,
+                      },
+                    ]}
                   >
-                    {cap}
-                  </AppText>
-                </Pressable>
-              );
-            })}
+                    <AppText
+                      variant="caption"
+                      color={active ? theme.primary : theme.textSecondary}
+                      weight="600"
+                    >
+                      {cap.label}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <AppButton
+              label={createRoleMutation.isPending ? 'Creating...' : 'Create Role'}
+              onPress={handleCreateRole}
+              disabled={
+                createRoleMutation.isPending ||
+                !code.trim() ||
+                !name.trim() ||
+                selectedCaps.length === 0
+              }
+            />
           </View>
-          <AppButton
-            label={createRoleMutation.isPending ? 'Creating...' : 'Create Role'}
-            onPress={handleCreateRole}
-            disabled={createRoleMutation.isPending || !code.trim() || !name.trim() || selectedCaps.length === 0}
-          />
-        </View>
+        </ScrollView>
       </BottomSheet>
 
       <BottomSheet
@@ -252,52 +293,119 @@ export const RoleManagementScreen: React.FC = () => {
         title={`Assign ${showAssign?.name ?? 'Role'}`}
         onClose={() => setShowAssign(null)}
       >
-        <View style={styles.form}>
-          <FormTextInput
-            label="Target Employee ID"
-            value={employeeId}
-            onChangeText={setEmployeeId}
-            placeholder="Employee ID"
-          />
-          <AppText variant="label" weight="700">
-            Scope Type
-          </AppText>
-          <View style={styles.chipWrap}>
-            {(['organisation', 'division', 'team', 'project', 'self'] as const).map((st) => (
-              <Pressable
-                key={st}
-                onPress={() => setScopeType(st)}
-                style={[
-                  styles.capChip,
-                  {
-                    backgroundColor: scopeType === st ? theme.primaryLight : theme.background,
-                    borderColor: scopeType === st ? theme.primary : theme.border,
-                  },
-                ]}
-              >
-                <AppText
-                  variant="caption"
-                  color={scopeType === st ? theme.primary : theme.textSecondary}
-                  weight="600"
+        <ScrollView style={{ maxHeight: 440 }}>
+          <View style={styles.form}>
+            <AppText variant="label" weight="700">
+              Select Employee
+            </AppText>
+            <ScopedEmployeeSearchPicker
+              selectionMode
+              selectedRecipients={selectedEmployee ? [selectedEmployee] : []}
+              onToggleRecipient={(emp) => {
+                setSelectedEmployee((prev) => (prev?.id === emp.id ? null : emp));
+                if (scopeType === 'self') setScopeId(emp.id);
+              }}
+              onRemoveRecipient={() => setSelectedEmployee(null)}
+              maxHeight={140}
+              pageSize={6}
+            />
+            <AppText variant="label" weight="700">
+              Authorised Scope Type
+            </AppText>
+            <View style={styles.chipWrap}>
+              {allowedScopeTypes.map((st) => (
+                <Pressable
+                  key={st}
+                  onPress={() => {
+                    setScopeType(st);
+                    setScopeId('');
+                  }}
+                  style={[
+                    styles.capChip,
+                    {
+                      backgroundColor: scopeType === st ? theme.primaryLight : theme.background,
+                      borderColor: scopeType === st ? theme.primary : theme.border,
+                    },
+                  ]}
                 >
-                  {st}
-                </AppText>
-              </Pressable>
-            ))}
+                  <AppText
+                    variant="caption"
+                    color={scopeType === st ? theme.primary : theme.textSecondary}
+                    weight="600"
+                  >
+                    {st}
+                  </AppText>
+                </Pressable>
+              ))}
+            </View>
+            <AppText variant="label" weight="700">
+              Target Scope
+            </AppText>
+            <View style={styles.chipWrap}>
+              {scopeOptions.map((opt) => {
+                const active = (scopeId || scopeOptions[0]?.id) === opt.id;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    onPress={() => setScopeId(opt.id)}
+                    style={[
+                      styles.capChip,
+                      {
+                        backgroundColor: active ? theme.primaryLight : theme.background,
+                        borderColor: active ? theme.primary : theme.border,
+                      },
+                    ]}
+                  >
+                    <AppText
+                      variant="caption"
+                      color={active ? theme.primary : theme.textSecondary}
+                      weight="600"
+                    >
+                      {opt.label}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <AppButton
+              label={assignRoleMutation.isPending ? 'Assigning...' : 'Assign Scoped Role'}
+              onPress={handleAssignRole}
+              disabled={
+                assignRoleMutation.isPending ||
+                !selectedEmployee ||
+                !(scopeId || scopeOptions[0]?.id)
+              }
+            />
           </View>
-          <FormTextInput
-            label="Scope ID"
-            value={scopeId}
-            onChangeText={setScopeId}
-            placeholder="e.g. 1 or org-scipl"
-          />
-          <AppButton
-            label={assignRoleMutation.isPending ? 'Assigning...' : 'Assign Scoped Role'}
-            onPress={handleAssignRole}
-            disabled={assignRoleMutation.isPending || !employeeId.trim() || !scopeId.trim()}
-          />
-        </View>
+        </ScrollView>
       </BottomSheet>
+
+      <ConfirmationDialog
+        visible={Boolean(confirmToggleRole)}
+        title={confirmToggleRole?.isActive ? 'Deactivate Role?' : 'Reactivate Role?'}
+        message={
+          confirmToggleRole?.isActive
+            ? `Deactivating "${confirmToggleRole.name}" removes its effective permissions from all assigned employees while preserving audit history.`
+            : `Reactivate "${confirmToggleRole?.name ?? ''}"?`
+        }
+        confirmLabel={confirmToggleRole?.isActive ? 'Deactivate' : 'Reactivate'}
+        isDestructive={Boolean(confirmToggleRole?.isActive)}
+        onCancel={() => setConfirmToggleRole(null)}
+        onConfirm={async () => {
+          if (!confirmToggleRole) return;
+          setErrorMsg(null);
+          try {
+            await toggleStatusMutation.mutateAsync({
+              roleId: confirmToggleRole.id,
+              isActive: !confirmToggleRole.isActive,
+            });
+          } catch (err: any) {
+            setErrorMsg(err?.detail || err?.message || 'Unable to update role status.');
+          } finally {
+            setConfirmToggleRole(null);
+          }
+        }}
+      />
     </View>
   );
 };

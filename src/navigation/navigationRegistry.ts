@@ -204,7 +204,7 @@ export const ROUTE_CAPABILITY_MATRIX: Record<string, string[] | null> = {
     'admin.view',
     'admin.manage',
   ],
-  AuditLog: ['audit.view', 'admin.audit.view', 'admin.view', 'roles.read'],
+  AuditLog: ['audit.view', 'admin.audit.view'],
   OrgManagement: ['org.units.manage', 'divisions.manage', 'teams.manage', 'projects.manage'],
   EmployeeManagement: ['employees.manage'],
   RoleManagement: ['roles.read', 'roles.manage'],

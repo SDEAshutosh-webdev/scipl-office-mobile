@@ -22,6 +22,7 @@ import {
   ResourceAccessContext,
   ScopedRoleAssignment,
 } from '../auth/authorization';
+import type { UnifiedUserProfile } from '@/contracts/unifiedProfile';
 import {
   initialMockTasks,
   mockAttendanceRecords,
@@ -431,6 +432,17 @@ class MockTransportService {
         status: 401,
         detail: 'Authenticated account and organisation context are required.',
       });
+    }
+    const empId = authContext.employeeId || authContext.userId;
+    if (empId) {
+      const meta = this.employeeAdminMeta.get(empId);
+      if (meta && !meta.isActive) {
+        throw new AppError({
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Employee account has been deactivated.',
+        });
+      }
     }
     return authContext;
   }
@@ -1574,9 +1586,11 @@ class MockTransportService {
     ctx: MockAuthContext
   ): readonly ScopedRoleAssignment[] {
     if (employeeId === (ctx.employeeId || ctx.userId)) {
-      return ctx.roleAssignments;
+      const orgId = ctx.organisationId!;
+      const live = this.getEffectiveRoleAssignmentsForEmployee(employeeId, orgId);
+      return live.length > 0 ? live : ctx.roleAssignments;
     }
-    return this.employeeRoleAssignments.get(employeeId) ?? [];
+    return this.getEffectiveRoleAssignmentsForEmployee(employeeId, ctx.organisationId!);
   }
 
   private isEmployeeEligibleForStage(
@@ -3116,7 +3130,7 @@ class MockTransportService {
       list = list.filter((e) => e.teamId === filters.teamId);
     }
     if (filters?.status) {
-      list = list.filter((e) => e.todayAttendance.toLowerCase() === filters.status?.toLowerCase());
+      list = list.filter((e) => (e.todayAttendance ?? 'Unknown').toLowerCase() === filters.status?.toLowerCase());
     }
     if (filters?.query) {
       const q = filters.query.trim().toLowerCase();
@@ -3192,17 +3206,15 @@ class MockTransportService {
     const orgId = ctx.organisationId!;
     if (
       !hasAnyCapability(ctx.roleAssignments, 'audit.view', orgId) &&
-      !hasAnyCapability(ctx.roleAssignments, 'admin.audit.view', orgId) &&
-      !hasAnyCapability(ctx.roleAssignments, 'roles.read', orgId) &&
-      !hasAnyCapability(ctx.roleAssignments, 'admin.view', orgId)
+      !hasAnyCapability(ctx.roleAssignments, 'admin.audit.view', orgId)
     ) {
       throw new AppError({
         title: 'Forbidden',
         status: 403,
-        detail: 'Audit view permission required to inspect audit logs.',
+        detail: 'Audit view permission (audit.view) required to inspect audit logs.',
       });
     }
-    return this.auditLogs.filter((a) => (a.organisationId ?? 'org-scipl') === orgId);
+    return this.auditLogs.filter((a) => a.organisationId === orgId);
   }
 
   public listRoleDelegations(authContext?: MockAuthContext | null): RoleDelegationItem[] {
@@ -3211,23 +3223,24 @@ class MockTransportService {
     if (
       !hasAnyCapability(ctx.roleAssignments, 'delegations.read', orgId) &&
       !hasAnyCapability(ctx.roleAssignments, 'delegations.manage', orgId) &&
-      !hasAnyCapability(ctx.roleAssignments, 'admins.manage_delegations', orgId) &&
-      !hasAnyCapability(ctx.roleAssignments, 'admin.view', orgId)
+      !hasAnyCapability(ctx.roleAssignments, 'admins.manage_delegations', orgId)
     ) {
       throw new AppError({
         title: 'Forbidden',
         status: 403,
-        detail: 'Delegation read permission required to view role delegations.',
+        detail: 'Delegation read permission (delegations.read or delegations.manage) required.',
       });
     }
     const nowMs = Date.now();
     return this.delegations
-      .filter((d) => (d.organisationId ?? 'org-scipl') === orgId)
+      .filter((d) => d.organisationId === orgId)
       .map((d) => {
-        const expired = new Date(d.validUntilUtc).getTime() <= nowMs;
+        const startsMs = d.startsAtUtc ? Date.parse(d.startsAtUtc) : 0;
+        const endsMs = Date.parse(d.validUntilUtc);
+        const withinWindow = (Number.isNaN(startsMs) || startsMs <= nowMs) && endsMs > nowMs;
         return {
           ...d,
-          active: d.active && !expired && !d.revokedAtUtc,
+          active: d.active && withinWindow && !d.revokedAtUtc,
         };
       });
   }
@@ -3432,14 +3445,352 @@ class MockTransportService {
     });
   }
 
-  private getActorGrantableCapabilities(ctx: MockAuthContext): Set<string> {
+  private permissionGenerationCounter = 1;
+
+  private getEffectiveRoleAssignmentsForEmployee(
+    employeeId: string,
+    orgId: string
+  ): ScopedRoleAssignment[] {
+    const base = this.employeeRoleAssignments.get(employeeId) ?? [];
+    const activeRoles = base.filter((a) => {
+      const roleDef = this.customRoles.find(
+        (r) => r.organisationId === orgId && (r.id === a.roleId || r.code === a.roleCode)
+      );
+      return roleDef ? roleDef.isActive : true;
+    });
+
+    const nowMs = Date.now();
+    const activeDelegations = this.delegations
+      .filter((d) => {
+        if (d.organisationId !== orgId || d.delegateeId !== employeeId) return false;
+        if (!d.active || d.revokedAtUtc) return false;
+        const startsMs = d.startsAtUtc ? Date.parse(d.startsAtUtc) : 0;
+        const endsMs = Date.parse(d.validUntilUtc);
+        return (Number.isNaN(startsMs) || startsMs <= nowMs) && endsMs > nowMs;
+      })
+      .map(
+        (d): ScopedRoleAssignment => ({
+          roleId: d.id,
+          roleCode: `DELEGATED_${d.id}`,
+          roleName: d.role,
+          scopeType: d.scopeType ?? 'division',
+          scopeId: d.scopeId ?? '1',
+          capabilities: d.delegatedCapabilities ?? [],
+        })
+      );
+
+    return [...activeRoles, ...activeDelegations];
+  }
+
+  private validateTargetScope(
+    scopeType: string,
+    scopeId: string,
+    targetEmployeeId: string,
+    orgId: string
+  ): void {
+    const validTypes = new Set(['organisation', 'division', 'team', 'project', 'self']);
+    if (!validTypes.has(scopeType)) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: `Invalid scopeType '${scopeType}'.`,
+      });
+    }
+    const trimmedScopeId = scopeId?.trim();
+    if (!trimmedScopeId) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: 'scopeId is required.',
+      });
+    }
+    if (scopeType === 'organisation' && trimmedScopeId !== orgId) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Cross-organisation scope assignment is prohibited.',
+      });
+    }
+    if (scopeType === 'self' && trimmedScopeId !== targetEmployeeId) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: `Self-scope identifier '${trimmedScopeId}' must match target employee '${targetEmployeeId}'.`,
+      });
+    }
+    if (scopeType === 'division') {
+      const divExists = this.divisions.some(
+        (d) => d.id === trimmedScopeId && d.organisationId === orgId
+      );
+      if (!divExists) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown division scope '${trimmedScopeId}'.`,
+        });
+      }
+    }
+    if (scopeType === 'team') {
+      const teamExists = this.teams.some(
+        (t) => t.id === trimmedScopeId && t.organisationId === orgId
+      );
+      if (!teamExists) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown team scope '${trimmedScopeId}'.`,
+        });
+      }
+    }
+    if (scopeType === 'project') {
+      const projExists = this.projects.some(
+        (p) => p.id === trimmedScopeId && p.organisationId === orgId
+      );
+      if (!projExists) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Unknown project scope '${trimmedScopeId}'.`,
+        });
+      }
+    }
+  }
+
+  private canActorGrantCapabilityAtScope(
+    ctx: MockAuthContext,
+    capability: string,
+    targetScopeType: 'organisation' | 'division' | 'team' | 'project' | 'self',
+    targetScopeId: string
+  ): boolean {
+    const orgId = ctx.organisationId!;
+    if (
+      this.canAccessAny(ctx.roleAssignments, [capability], {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: 'organisation',
+      })
+    ) {
+      return true;
+    }
+    if (targetScopeType === 'organisation') {
+      return false;
+    }
+    if (
+      this.canAccessAny(ctx.roleAssignments, [capability], {
+        organisationId: orgId,
+        activeOrganisationId: orgId,
+        scopeType: targetScopeType,
+        scopeId: targetScopeId,
+      })
+    ) {
+      return true;
+    }
+    if (targetScopeType === 'team') {
+      const team = this.teams.find((t) => t.id === targetScopeId && t.organisationId === orgId);
+      if (team) {
+        return this.canAccessAny(ctx.roleAssignments, [capability], {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'division',
+          scopeId: team.divisionId,
+        });
+      }
+    }
+    if (targetScopeType === 'project') {
+      const proj = this.projects.find((p) => p.id === targetScopeId && p.organisationId === orgId);
+      if (proj) {
+        return this.canAccessAny(ctx.roleAssignments, [capability], {
+          organisationId: orgId,
+          activeOrganisationId: orgId,
+          scopeType: 'division',
+          scopeId: proj.divisionId,
+        });
+      }
+    }
+    return false;
+  }
+
+  private actorHoldsCapabilityInAnyScope(ctx: MockAuthContext, capability: string): boolean {
+    return ctx.roleAssignments.some((r) => r.capabilities.includes(capability));
+  }
+
+  public getActorGrantableScopeCatalog(authContext?: MockAuthContext | null): {
+    grantableCapabilities: string[];
+    hasOrganisationScope: boolean;
+    divisions: Array<{ id: string; name: string }>;
+  } {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
     const caps = new Set<string>();
+    let hasOrgScope = false;
     for (const r of ctx.roleAssignments) {
+      if (r.scopeType === 'organisation' && r.scopeId === orgId) {
+        hasOrgScope = true;
+      }
       for (const c of r.capabilities) {
         caps.add(c);
       }
     }
-    return caps;
+    const authorisedDivs = this.divisions
+      .filter(
+        (d) =>
+          d.organisationId === orgId &&
+          (hasOrgScope ||
+            ctx.roleAssignments.some(
+              (r) => r.scopeType === 'division' && r.scopeId === d.id
+            ))
+      )
+      .map((d) => ({ id: d.id, name: d.name }));
+    return {
+      grantableCapabilities: Array.from(caps),
+      hasOrganisationScope: hasOrgScope,
+      divisions: authorisedDivs,
+    };
+  }
+
+  public authenticateMockIdentity(phoneOrAccountId: string): UnifiedUserProfile {
+    if (!__DEV__) {
+      throw new Error('Mock profiles are not available in release builds');
+    }
+    const trimmed = phoneOrAccountId?.trim();
+    if (!trimmed) {
+      throw new AppError({
+        title: 'Unauthorized',
+        status: 401,
+        detail: 'Phone or account identity is required.',
+      });
+    }
+    const cleanDigits = trimmed.replace(/\D/g, '');
+    // Check live onboarded/administered employees first
+    const liveEmp = this.employees.find((e) => {
+      const meta = this.employeeAdminMeta.get(e.id);
+      if (meta?.accountId === trimmed || e.id === trimmed) return true;
+      if (!e.phone) return false;
+      if (e.phone === trimmed) return true;
+      const eDigits = e.phone.replace(/\D/g, '');
+      return cleanDigits.length >= 10 && eDigits.length >= 10 && eDigits.slice(-10) === cleanDigits.slice(-10);
+    });
+    if (liveEmp) {
+      const meta = this.employeeAdminMeta.get(liveEmp.id);
+      if (meta && (!meta.isActive || meta.accountStatus === 'Deactivated')) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: 'This employee account has been deactivated.',
+        });
+      }
+      const orgId = liveEmp.organisationId ?? 'org-scipl';
+      const assignments = this.getEffectiveRoleAssignmentsForEmployee(liveEmp.id, orgId);
+      const effectiveCapabilities = Array.from(new Set(assignments.flatMap((a) => a.capabilities)));
+      return {
+        accountId: meta?.accountId ?? `acc_${liveEmp.id}`,
+        employeeId: liveEmp.id,
+        organisationId: orgId,
+        displayName: liveEmp.name,
+        designation: liveEmp.designation,
+        phone: liveEmp.phone,
+        roleAssignments: assignments,
+        memberships: {
+          organisationId: orgId,
+          divisionIds: liveEmp.divisionId ? [liveEmp.divisionId] : [],
+          teamIds: liveEmp.teamId ? [liveEmp.teamId] : [],
+          projectIds: meta?.projectIds ?? [],
+        },
+        effectiveCapabilities,
+        permissionVersion: `v${this.permissionGenerationCounter}`,
+      };
+    }
+
+    const { getMockProfileForIdentity } = require('@/core/auth/mockProfiles.dev') as typeof import('@/core/auth/mockProfiles.dev');
+    const seeded = getMockProfileForIdentity(trimmed);
+    if (!seeded) {
+      throw new AppError({
+        title: 'Unauthorized',
+        status: 401,
+        detail: 'Unknown mock identity for OTP verification',
+      });
+    }
+    return this.buildLiveProfileFromSeed(seeded);
+  }
+
+  public getLiveProfileForAccount(accountId: string): UnifiedUserProfile {
+    const trimmed = accountId?.trim();
+    if (!trimmed) {
+      throw new AppError({
+        title: 'Unauthorized',
+        status: 401,
+        detail: 'Unknown or unauthenticated mock identity',
+      });
+    }
+    const liveEmp = this.employees.find((e) => {
+      const meta = this.employeeAdminMeta.get(e.id);
+      return meta?.accountId === trimmed || e.id === trimmed;
+    });
+    if (liveEmp) {
+      const meta = this.employeeAdminMeta.get(liveEmp.id);
+      if (meta && (!meta.isActive || meta.accountStatus === 'Deactivated')) {
+        throw new AppError({
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Account has been deactivated.',
+        });
+      }
+      const orgId = liveEmp.organisationId ?? 'org-scipl';
+      const assignments = this.getEffectiveRoleAssignmentsForEmployee(liveEmp.id, orgId);
+      const effectiveCapabilities = Array.from(new Set(assignments.flatMap((a) => a.capabilities)));
+      return {
+        accountId: meta?.accountId ?? `acc_${liveEmp.id}`,
+        employeeId: liveEmp.id,
+        organisationId: orgId,
+        displayName: liveEmp.name,
+        designation: liveEmp.designation,
+        phone: liveEmp.phone,
+        roleAssignments: assignments,
+        memberships: {
+          organisationId: orgId,
+          divisionIds: liveEmp.divisionId ? [liveEmp.divisionId] : [],
+          teamIds: liveEmp.teamId ? [liveEmp.teamId] : [],
+          projectIds: meta?.projectIds ?? [],
+        },
+        effectiveCapabilities,
+        permissionVersion: `v${this.permissionGenerationCounter}`,
+      };
+    }
+
+    const { getMockProfileForIdentity } = require('@/core/auth/mockProfiles.dev') as typeof import('@/core/auth/mockProfiles.dev');
+    const seeded = getMockProfileForIdentity(trimmed);
+    if (!seeded) {
+      throw new AppError({
+        title: 'Unauthorized',
+        status: 401,
+        detail: 'Unknown or unauthenticated mock identity',
+      });
+    }
+    return this.buildLiveProfileFromSeed(seeded);
+  }
+
+  private buildLiveProfileFromSeed(seeded: UnifiedUserProfile): UnifiedUserProfile {
+    const meta = this.employeeAdminMeta.get(seeded.employeeId);
+    if (meta && (!meta.isActive || meta.accountStatus === 'Deactivated')) {
+      throw new AppError({
+        title: 'Unauthorized',
+        status: 401,
+        detail: 'Account has been deactivated.',
+      });
+    }
+    const hasAdminEdits = this.employeeRoleAssignments.has(seeded.employeeId);
+    const rawAssignments = hasAdminEdits
+      ? this.getEffectiveRoleAssignmentsForEmployee(seeded.employeeId, seeded.organisationId)
+      : [...seeded.roleAssignments, ...this.getEffectiveRoleAssignmentsForEmployee(seeded.employeeId, seeded.organisationId).filter((a) => a.roleCode.startsWith('DELEGATED_'))];
+    const effectiveCapabilities = Array.from(
+      new Set(rawAssignments.flatMap((a) => a.capabilities))
+    );
+    return {
+      ...seeded,
+      roleAssignments: rawAssignments,
+      effectiveCapabilities,
+      permissionVersion: `v${this.permissionGenerationCounter}-${seeded.employeeId}`,
+    };
   }
 
   public listAdminDepartments(authContext?: MockAuthContext | null): DepartmentItem[] {
@@ -3704,37 +4055,74 @@ class MockTransportService {
       });
     }
     const hasActiveTaskRef = this.tasks.some((t) => {
-      if ((t.organisationId ?? 'org-scipl') !== orgId) return false;
+      if (t.organisationId !== orgId) return false;
       if (unitType === 'division') return t.divisionId === id;
       if (unitType === 'team') return t.teamId === id;
       if (unitType === 'project') return t.projectId === id;
       return false;
     });
-    if (hasActiveTaskRef) {
+    const hasEmployeeRef = this.employees.some((e) => {
+      if (e.organisationId !== orgId) return false;
+      if (unitType === 'division') return e.divisionId === id;
+      if (unitType === 'team') return e.teamId === id;
+      if (unitType === 'project') return this.employeeAdminMeta.get(e.id)?.projectIds?.includes(id) ?? false;
+      return false;
+    });
+    const hasRecurrenceRef = Array.from(this.recurrenceSchedules.values()).some((s) => {
+      if (s.organisationId !== orgId) return false;
+      return s.recipients.some(
+        (r) =>
+          (unitType === 'division' && r.divisionId === id) ||
+          (unitType === 'team' && r.teamId === id) ||
+          (unitType === 'project' && r.projectId === id)
+      );
+    });
+    const hasAttendanceRef = this.attendanceRecords.some((a) => {
+      if (a.organisationId !== orgId) return false;
+      if (unitType === 'division') return a.divisionId === id;
+      if (unitType === 'team') return a.teamId === id;
+      if (unitType === 'project') return a.projectId === id;
+      return false;
+    });
+    const hasRoleScopeRef = Array.from(this.employeeRoleAssignments.values()).some((list) =>
+      list.some((r) => r.scopeType === unitType && r.scopeId === id)
+    );
+    const hasDelegationRef = this.delegations.some(
+      (d) => d.organisationId === orgId && d.scopeType === unitType && d.scopeId === id
+    );
+    if (
+      hasActiveTaskRef ||
+      hasEmployeeRef ||
+      hasRecurrenceRef ||
+      hasAttendanceRef ||
+      hasRoleScopeRef ||
+      hasDelegationRef
+    ) {
       throw new AppError({
         title: 'Conflict',
         status: 409,
-        detail: `Cannot delete ${unitType} '${id}' because it is referenced by active or historical tasks.`,
+        detail: `Cannot delete ${unitType} '${id}' because it is referenced by active or historical records.`,
       });
     }
     if (unitType === 'division') {
       const hasChildren =
-        this.teams.some((t) => t.divisionId === id && (t.organisationId ?? 'org-scipl') === orgId) ||
-        this.projects.some((p) => p.divisionId === id && (p.organisationId ?? 'org-scipl') === orgId);
+        this.teams.some((t) => t.divisionId === id && t.organisationId === orgId) ||
+        this.projects.some((p) => p.divisionId === id && p.organisationId === orgId) ||
+        this.departments.some((d) => d.divisionId === id && d.organisationId === orgId);
       if (hasChildren) {
         throw new AppError({
           title: 'Conflict',
           status: 409,
-          detail: `Cannot delete division '${id}' while teams or projects belong to it.`,
+          detail: `Cannot delete division '${id}' while departments, teams, or projects belong to it.`,
         });
       }
-      this.divisions = this.divisions.filter((d) => !(d.id === id && (d.organisationId ?? 'org-scipl') === orgId));
+      this.divisions = this.divisions.filter((d) => !(d.id === id && d.organisationId === orgId));
     } else if (unitType === 'department') {
       this.departments = this.departments.filter((d) => !(d.id === id && d.organisationId === orgId));
     } else if (unitType === 'team') {
-      this.teams = this.teams.filter((t) => !(t.id === id && (t.organisationId ?? 'org-scipl') === orgId));
+      this.teams = this.teams.filter((t) => !(t.id === id && t.organisationId === orgId));
     } else if (unitType === 'project') {
-      this.projects = this.projects.filter((p) => !(p.id === id && (p.organisationId ?? 'org-scipl') === orgId));
+      this.projects = this.projects.filter((p) => !(p.id === id && p.organisationId === orgId));
     }
     this.appendAuditLog(ctx, 'ORG_UNIT_DELETED', `${unitType}:${id}`, 'Division', id);
     return { deleted: true };
@@ -3840,7 +4228,7 @@ class MockTransportService {
     let teamName: string | undefined;
     if (req.teamId) {
       const tm = this.teams.find(
-        (t) => t.id === req.teamId && (t.organisationId ?? 'org-scipl') === orgId && t.divisionId === div.id
+        (t) => t.id === req.teamId && t.organisationId === orgId && t.divisionId === div.id
       );
       if (!tm) {
         throw new AppError({
@@ -3851,9 +4239,68 @@ class MockTransportService {
       }
       teamName = tm.name;
     }
+    if (req.projectIds && req.projectIds.length > 0) {
+      for (const projId of req.projectIds) {
+        const proj = this.projects.find(
+          (p) => p.id === projId && p.organisationId === orgId && p.divisionId === div.id
+        );
+        if (!proj) {
+          throw new AppError({
+            title: 'Validation Error',
+            status: 400,
+            detail: `Project '${projId}' not found in division '${div.id}'.`,
+          });
+        }
+      }
+    }
+    if (req.reportingManagerId) {
+      const mgr = this.employees.find(
+        (e) => e.id === req.reportingManagerId && e.organisationId === orgId
+      );
+      const mgrMeta = this.employeeAdminMeta.get(req.reportingManagerId);
+      if (!mgr || (mgrMeta && !mgrMeta.isActive)) {
+        throw new AppError({
+          title: 'Validation Error',
+          status: 400,
+          detail: `Reporting manager '${req.reportingManagerId}' is invalid or inactive.`,
+        });
+      }
+    }
 
     const employeeId = `emp_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-    const accountId = req.createAccount ? `acc_${Date.now()}` : undefined;
+    // Prevalidate ALL requested roleAssignments atomically BEFORE mutating any state
+    if (req.roleAssignments && req.roleAssignments.length > 0) {
+      if (!hasAnyCapability(ctx.roleAssignments, 'roles.manage', orgId)) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: 'Missing roles.manage permission to assign initial roles during onboarding.',
+        });
+      }
+      for (const ra of req.roleAssignments) {
+        const role = this.customRoles.find((r) => r.id === ra.roleId && r.organisationId === orgId);
+        if (!role || !role.isActive) {
+          throw new AppError({
+            title: 'Validation Error',
+            status: 400,
+            detail: `Role '${ra.roleId}' does not exist or is inactive.`,
+          });
+        }
+        this.validateTargetScope(ra.scopeType, ra.scopeId, employeeId, orgId);
+        const unauthorisedCaps = role.capabilities.filter(
+          (c) => !this.canActorGrantCapabilityAtScope(ctx, c, ra.scopeType, ra.scopeId)
+        );
+        if (unauthorisedCaps.length > 0) {
+          throw new AppError({
+            title: 'Forbidden',
+            status: 403,
+            detail: `Cannot assign role '${role.code}' at scope '${ra.scopeType}:${ra.scopeId}': exceeds grant authority.`,
+          });
+        }
+      }
+    }
+
+    const accountId = req.createAccount ? `acc_${Date.now()}_${Math.random().toString(36).slice(2, 5)}` : undefined;
     const newEmp: EmployeeItem = {
       id: employeeId,
       organisationId: orgId,
@@ -3864,7 +4311,7 @@ class MockTransportService {
       divisionName: div.name,
       teamId: req.teamId,
       teamName,
-      todayAttendance: 'Present',
+      todayAttendance: 'Unknown',
       openTasksCount: 0,
       closedTasksCount: 0,
       phone,
@@ -3888,7 +4335,79 @@ class MockTransportService {
         );
       }
     }
+    this.permissionGenerationCounter++;
     this.appendAuditLog(ctx, 'EMPLOYEE_ONBOARDED', `${name} (${code})`, 'Employee', employeeId);
+    return this.listAdminEmployees(ctx).find((e) => e.id === employeeId)!;
+  }
+
+  public updateEmployeeMemberships(
+    employeeId: string,
+    payload: {
+      divisionId: string;
+      teamId?: string;
+      projectIds?: string[];
+      reportingManagerId?: string;
+    },
+    authContext?: MockAuthContext | null
+  ): AdminEmployeeRecord {
+    const ctx = this.requireAuthContext(authContext);
+    const orgId = ctx.organisationId!;
+    if (
+      !hasAnyCapability(ctx.roleAssignments, 'memberships.manage', orgId) &&
+      !hasAnyCapability(ctx.roleAssignments, 'employees.manage', orgId)
+    ) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Missing memberships.manage or employees.manage permission.',
+      });
+    }
+    const emp = this.employees.find((e) => e.id === employeeId && e.organisationId === orgId);
+    if (!emp) {
+      throw new AppError({ title: 'Not Found', status: 404, detail: `Employee '${employeeId}' not found.` });
+    }
+    const div = this.divisions.find((d) => d.id === payload.divisionId && d.organisationId === orgId);
+    if (!div) {
+      throw new AppError({ title: 'Validation Error', status: 400, detail: `Unknown divisionId '${payload.divisionId}'.` });
+    }
+    let teamName: string | undefined;
+    if (payload.teamId) {
+      const tm = this.teams.find(
+        (t) => t.id === payload.teamId && t.organisationId === orgId && t.divisionId === div.id
+      );
+      if (!tm) {
+        throw new AppError({ title: 'Validation Error', status: 400, detail: `Team '${payload.teamId}' not in division '${div.id}'.` });
+      }
+      teamName = tm.name;
+    }
+    if (payload.projectIds) {
+      for (const pid of payload.projectIds) {
+        const proj = this.projects.find(
+          (p) => p.id === pid && p.organisationId === orgId && p.divisionId === div.id
+        );
+        if (!proj) {
+          throw new AppError({ title: 'Validation Error', status: 400, detail: `Project '${pid}' not in division '${div.id}'.` });
+        }
+      }
+    }
+    emp.divisionId = div.id;
+    emp.divisionName = div.name;
+    emp.teamId = payload.teamId;
+    emp.teamName = teamName;
+    const prev = this.employeeAdminMeta.get(employeeId) ?? {
+      isActive: true,
+      accountId: `acc_${employeeId}`,
+      accountStatus: 'Active' as const,
+      verificationStatus: 'Verified' as const,
+      projectIds: [],
+    };
+    this.employeeAdminMeta.set(employeeId, {
+      ...prev,
+      reportingManagerId: payload.reportingManagerId ?? prev.reportingManagerId,
+      projectIds: payload.projectIds ?? prev.projectIds,
+    });
+    this.permissionGenerationCounter++;
+    this.appendAuditLog(ctx, 'EMPLOYEE_MEMBERSHIPS_UPDATED', `${emp.name} (${div.code})`, 'Employee', employeeId);
     return this.listAdminEmployees(ctx).find((e) => e.id === employeeId)!;
   }
 
@@ -3931,6 +4450,7 @@ class MockTransportService {
       isActive,
       accountStatus: prev.accountStatus === 'None' ? 'None' : isActive ? 'Active' : 'Deactivated',
     });
+    this.permissionGenerationCounter++;
     this.appendAuditLog(
       ctx,
       isActive ? 'EMPLOYEE_ACTIVATED' : 'EMPLOYEE_DEACTIVATED',
@@ -3986,8 +4506,9 @@ class MockTransportService {
         detail: `Role code '${code}' already exists in this organisation.`,
       });
     }
-    const actorCaps = this.getActorGrantableCapabilities(ctx);
-    const unauthorisedCaps = req.capabilities.filter((c) => !actorCaps.has(c));
+    const unauthorisedCaps = req.capabilities.filter(
+      (c) => !this.actorHoldsCapabilityInAnyScope(ctx, c)
+    );
     if (unauthorisedCaps.length > 0) {
       throw new AppError({
         title: 'Forbidden',
@@ -4024,7 +4545,27 @@ class MockTransportService {
     if (!role) {
       throw new AppError({ title: 'Not Found', status: 404, detail: `Role '${roleId}' not found.` });
     }
+    if (!isActive && role.isSystemRole && role.code === 'MD') {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Essential system administrator role (MD) cannot be deactivated.',
+      });
+    }
+    if (isActive) {
+      const unauthorisedCaps = role.capabilities.filter(
+        (c) => !this.actorHoldsCapabilityInAnyScope(ctx, c)
+      );
+      if (unauthorisedCaps.length > 0) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: `Cannot reactivate role '${role.code}': exceeds your grant authority.`,
+        });
+      }
+    }
     role.isActive = isActive;
+    this.permissionGenerationCounter++;
     this.appendAuditLog(
       ctx,
       isActive ? 'ROLE_ACTIVATED' : 'ROLE_DEACTIVATED',
@@ -4057,7 +4598,7 @@ class MockTransportService {
       });
     }
     const emp = this.employees.find(
-      (e) => e.id === req.employeeId && (e.organisationId ?? 'org-scipl') === orgId
+      (e) => e.id === req.employeeId && e.organisationId === orgId
     );
     if (!emp) {
       throw new AppError({
@@ -4074,45 +4615,16 @@ class MockTransportService {
         detail: `Role '${req.roleId}' does not exist or is inactive.`,
       });
     }
-    const actorCaps = this.getActorGrantableCapabilities(ctx);
-    const exceedsAuthority = role.capabilities.filter((c) => !actorCaps.has(c));
+    this.validateTargetScope(req.scopeType, req.scopeId, req.employeeId, orgId);
+    const exceedsAuthority = role.capabilities.filter(
+      (c) => !this.canActorGrantCapabilityAtScope(ctx, c, req.scopeType, req.scopeId)
+    );
     if (exceedsAuthority.length > 0) {
       throw new AppError({
         title: 'Forbidden',
         status: 403,
-        detail: `Cannot grant role '${role.code}' because it exceeds your grant authority.`,
+        detail: `Cannot grant role '${role.code}' at scope '${req.scopeType}:${req.scopeId}' because it exceeds your scoped grant authority.`,
       });
-    }
-    if (req.scopeType === 'organisation' && req.scopeId !== orgId) {
-      throw new AppError({
-        title: 'Forbidden',
-        status: 403,
-        detail: 'Cross-organisation role assignment is prohibited.',
-      });
-    }
-    if (req.scopeType === 'division') {
-      const divExists = this.divisions.some(
-        (d) => d.id === req.scopeId && (d.organisationId ?? 'org-scipl') === orgId
-      );
-      if (!divExists) {
-        throw new AppError({ title: 'Validation Error', status: 400, detail: `Unknown division scope '${req.scopeId}'.` });
-      }
-    }
-    if (req.scopeType === 'team') {
-      const teamExists = this.teams.some(
-        (t) => t.id === req.scopeId && (t.organisationId ?? 'org-scipl') === orgId
-      );
-      if (!teamExists) {
-        throw new AppError({ title: 'Validation Error', status: 400, detail: `Unknown team scope '${req.scopeId}'.` });
-      }
-    }
-    if (req.scopeType === 'project') {
-      const projExists = this.projects.some(
-        (p) => p.id === req.scopeId && (p.organisationId ?? 'org-scipl') === orgId
-      );
-      if (!projExists) {
-        throw new AppError({ title: 'Validation Error', status: 400, detail: `Unknown project scope '${req.scopeId}'.` });
-      }
     }
 
     const current = [...(this.employeeRoleAssignments.get(req.employeeId) ?? [])];
@@ -4129,6 +4641,7 @@ class MockTransportService {
         capabilities: role.capabilities,
       });
       this.employeeRoleAssignments.set(req.employeeId, current);
+      this.permissionGenerationCounter++;
       this.appendAuditLog(
         ctx,
         'SCOPED_ROLE_ASSIGNED',
@@ -4137,7 +4650,7 @@ class MockTransportService {
         role.id
       );
     }
-    return current;
+    return this.getEffectiveRoleAssignmentsForEmployee(req.employeeId, orgId);
   }
 
   public revokeScopedRole(
@@ -4155,13 +4668,24 @@ class MockTransportService {
     if (employeeId === (ctx.employeeId || ctx.userId)) {
       throw new AppError({ title: 'Forbidden', status: 403, detail: 'Self-modification of roles is prohibited.' });
     }
+    const emp = this.employees.find(
+      (e) => e.id === employeeId && e.organisationId === orgId
+    );
+    if (!emp) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `Employee '${employeeId}' is not in your organisation.`,
+      });
+    }
     const current = this.employeeRoleAssignments.get(employeeId) ?? [];
     const next = current.filter(
       (a) => !(a.roleId === roleId && a.scopeType === scopeType && a.scopeId === scopeId)
     );
     this.employeeRoleAssignments.set(employeeId, next);
-    this.appendAuditLog(ctx, 'SCOPED_ROLE_REVOKED', `${roleId} from ${employeeId}`, 'Role', roleId);
-    return next;
+    this.permissionGenerationCounter++;
+    this.appendAuditLog(ctx, 'SCOPED_ROLE_REVOKED', `${roleId} from ${emp.name} (${employeeId})`, 'Role', roleId);
+    return this.getEffectiveRoleAssignmentsForEmployee(employeeId, orgId);
   }
 
   public getEmployeeRoleAssignmentsSummary(
@@ -4176,7 +4700,17 @@ class MockTransportService {
     ) {
       throw new AppError({ title: 'Forbidden', status: 403, detail: 'Missing roles.read permission.' });
     }
-    return [...(this.employeeRoleAssignments.get(employeeId) ?? [])];
+    const emp = this.employees.find(
+      (e) => e.id === employeeId && e.organisationId === orgId
+    );
+    if (!emp) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `Employee '${employeeId}' is not in your organisation.`,
+      });
+    }
+    return this.getEffectiveRoleAssignmentsForEmployee(employeeId, orgId);
   }
 
   public createDelegation(
@@ -4222,18 +4756,21 @@ class MockTransportService {
         detail: 'Delegation requires valid startsAtUtc earlier than validUntilUtc.',
       });
     }
-    const actorCaps = this.getActorGrantableCapabilities(ctx);
-    const exceeds = req.delegatedCapabilities.filter((c) => !actorCaps.has(c));
+    this.validateTargetScope(req.scopeType, req.scopeId, delegatee.id, orgId);
+    const exceeds = req.delegatedCapabilities.filter(
+      (c) => !this.canActorGrantCapabilityAtScope(ctx, c, req.scopeType, req.scopeId)
+    );
     if (exceeds.length > 0) {
       throw new AppError({
         title: 'Forbidden',
         status: 403,
-        detail: `Delegation cannot exceed delegator's grantable authority: ${exceeds.join(', ')}`,
+        detail: `Delegation cannot exceed delegator's scoped grant authority: ${exceeds.join(', ')}`,
       });
     }
     const actor = this.getActorIdentity(ctx);
+    const nowMs = Date.now();
     const item: RoleDelegationItem = {
-      id: `del_${Date.now()}`,
+      id: `del_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       organisationId: orgId,
       delegatorId: actor.id,
       delegatorName: actor.name,
@@ -4246,9 +4783,10 @@ class MockTransportService {
       delegatedCapabilities: req.delegatedCapabilities,
       startsAtUtc: req.startsAtUtc,
       validUntilUtc: req.validUntilUtc,
-      active: endMs > Date.now(),
+      active: startMs <= nowMs && endMs > nowMs,
     };
     this.delegations.unshift(item);
+    this.permissionGenerationCounter++;
     this.appendAuditLog(
       ctx,
       'DELEGATION_CREATED',
@@ -4271,12 +4809,13 @@ class MockTransportService {
     ) {
       throw new AppError({ title: 'Forbidden', status: 403, detail: 'Missing delegations.manage permission.' });
     }
-    const del = this.delegations.find((d) => d.id === delegationId && (d.organisationId ?? 'org-scipl') === orgId);
+    const del = this.delegations.find((d) => d.id === delegationId && d.organisationId === orgId);
     if (!del) {
       throw new AppError({ title: 'Not Found', status: 404, detail: `Delegation '${delegationId}' not found.` });
     }
     del.active = false;
     del.revokedAtUtc = new Date().toISOString();
+    this.permissionGenerationCounter++;
     this.appendAuditLog(ctx, 'DELEGATION_REVOKED', `${del.role} (${del.delegateeName})`, 'Delegation', del.id);
     return del;
   }
@@ -4286,7 +4825,7 @@ class MockTransportService {
     const orgId = ctx.organisationId!;
     if (
       !hasAnyCapability(ctx.roleAssignments, 'config.manage', orgId) &&
-      !hasAnyCapability(ctx.roleAssignments, 'admin.view', orgId)
+      !hasAnyCapability(ctx.roleAssignments, 'config.read', orgId)
     ) {
       throw new AppError({ title: 'Forbidden', status: 403, detail: 'Missing config.manage permission.' });
     }
