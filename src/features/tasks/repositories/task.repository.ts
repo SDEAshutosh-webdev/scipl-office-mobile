@@ -20,6 +20,7 @@ export interface TaskListParams {
   priority?: string;
   assignedToId?: string;
   assignedById?: string;
+  employeeId?: string;
   divisionId?: string;
   period?: string;
   query?: string;

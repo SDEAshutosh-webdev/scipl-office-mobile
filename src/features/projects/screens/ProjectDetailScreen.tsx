@@ -3,11 +3,13 @@ import { View, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'reac
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { useProjectDetailQuery } from '../hooks/useProjects';
 import { useTasksQuery } from '@/features/tasks/hooks/useTasks';
+import { useSessionStore } from '@/engines/session/session.service';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { Badge } from '@/design-system/primitives/Badge';
 import { AppButton } from '@/design-system/primitives/AppButton';
 import { AppIcon } from '@/design-system/primitives/AppIcon';
+import { KpiStrip, KpiItem } from '@/design-system/components/KpiStrip';
 import { TaskSummaryCard } from '@/features/tasks/components/TaskSummaryCard';
 import { EmptyState } from '@/design-system/components/EmptyState';
 import { TaskItem } from '@/contracts/models';
@@ -16,12 +18,35 @@ export const ProjectDetailScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
+  const canAssign = useSessionStore((s) => s.canSee)('tasks.assign');
   const projectId = route.params?.projectId;
 
   const { data: project, isLoading } = useProjectDetailQuery(projectId);
-  const { data: allTasks } = useTasksQuery();
+  const { data: divisionTasks } = useTasksQuery(
+    project?.divisionId ? { divisionId: project.divisionId } : undefined
+  );
 
-  const projectTasks = allTasks?.filter((t) => t.projectName === project?.name) || [];
+  const projectTasks = divisionTasks?.filter((t) => t.projectName === project?.name) || [];
+  const projClosed = projectTasks.filter((t) => t.status === 'Closed').length;
+  const projTotal = projectTasks.length;
+  const projOpen = projectTasks.filter(
+    (t) => t.status !== 'Closed' && t.status !== 'Cancelled'
+  ).length;
+  const projHold = projectTasks.filter((t) => t.status === 'Hold').length;
+  const projReopen = projectTasks.filter((t) => t.status === 'Reopened').length;
+  const projectKpiItems: KpiItem[] = [
+    { key: 'total', label: 'Total', value: projTotal },
+    { key: 'open', label: 'Open', value: projOpen, tone: 'info' },
+    { key: 'closed', label: 'Closed', value: projClosed, tone: 'success' },
+    { key: 'hold', label: 'Hold', value: projHold, tone: 'danger' },
+    { key: 'reopen', label: 'Reopen', value: projReopen, tone: 'warning' },
+    {
+      key: 'done',
+      label: 'Done %',
+      value: `${projTotal > 0 ? Math.round((projClosed / projTotal) * 100) : project?.completionPercentage ?? 0}%`,
+      tone: 'success',
+    },
+  ];
 
   if (isLoading) {
     return (
@@ -83,13 +108,19 @@ export const ProjectDetailScreen: React.FC = () => {
           </View>
         </View>
 
-        <View style={styles.actionRow}>
-          <AppButton
-            label="Create Task for Project"
-            onPress={() => navigation.navigate('AssignTask', { divisionId: project.divisionId })}
-            variant="primary"
-          />
-        </View>
+        {canAssign ? (
+          <View style={styles.actionRow}>
+            <AppButton
+              label="Create Task for Project"
+              onPress={() => navigation.navigate('AssignTask', { divisionId: project.divisionId })}
+              variant="primary"
+            />
+          </View>
+        ) : null}
+      </View>
+
+      <View style={styles.section}>
+        <KpiStrip items={projectKpiItems} variant="grid" />
       </View>
 
       {/* Associated Tasks Section */}

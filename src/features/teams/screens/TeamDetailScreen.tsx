@@ -3,12 +3,14 @@ import { View, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'reac
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { useTeamDetailQuery } from '../hooks/useTeams';
 import { useEmployeesQuery } from '@/features/employees/hooks/useEmployees';
-import { useTasksQuery } from '@/features/tasks/hooks/useTasks';
+import { useTaskSummaryQuery, useTasksQuery } from '@/features/tasks/hooks/useTasks';
+import { useSessionStore } from '@/engines/session/session.service';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { Badge } from '@/design-system/primitives/Badge';
 import { AppButton } from '@/design-system/primitives/AppButton';
 import { AppIcon } from '@/design-system/primitives/AppIcon';
+import { KpiStrip, KpiItem } from '@/design-system/components/KpiStrip';
 import { TaskSummaryCard } from '@/features/tasks/components/TaskSummaryCard';
 import { EmptyState } from '@/design-system/components/EmptyState';
 import { TaskItem } from '@/contracts/models';
@@ -17,13 +19,39 @@ export const TeamDetailScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
+  const canSee = useSessionStore((s) => s.canSee);
+  const canAssign = canSee('tasks.assign');
+  const canViewPeople = canSee('employees.read') || canSee('employees.view');
   const teamId = route.params?.teamId;
 
   const { data: team, isLoading } = useTeamDetailQuery(teamId);
-  const { data: members } = useEmployeesQuery({ teamId });
-  const { data: allTasks } = useTasksQuery();
+  const { data: members } = useEmployeesQuery(canViewPeople ? { teamId } : undefined);
+  const { data: divisionTasks } = useTasksQuery(
+    team?.divisionId ? { divisionId: team.divisionId } : undefined
+  );
+  const { data: divisionSummary } = useTaskSummaryQuery(
+    team?.divisionId ? { divisionId: team.divisionId } : undefined
+  );
 
-  const teamTasks = allTasks?.filter((t) => t.teamName === team?.name) || [];
+  const teamTasks = divisionTasks?.filter((t) => t.teamName === team?.name) || [];
+  const teamClosed = teamTasks.filter((t) => t.status === 'Closed').length;
+  const teamTotal = teamTasks.length || divisionSummary?.total || 0;
+  const teamOpen = teamTasks.filter((t) => t.status !== 'Closed' && t.status !== 'Cancelled').length;
+  const teamHold = teamTasks.filter((t) => t.status === 'Hold').length;
+  const teamReopen = teamTasks.filter((t) => t.status === 'Reopened').length;
+  const teamKpiItems: KpiItem[] = [
+    { key: 'total', label: 'Total', value: teamTotal },
+    { key: 'open', label: 'Open', value: teamOpen, tone: 'info' },
+    { key: 'closed', label: 'Closed', value: teamClosed, tone: 'success' },
+    { key: 'hold', label: 'Hold', value: teamHold, tone: 'danger' },
+    { key: 'reopen', label: 'Reopen', value: teamReopen, tone: 'warning' },
+    {
+      key: 'done',
+      label: 'Done %',
+      value: `${teamTotal > 0 ? Math.round((teamClosed / teamTotal) * 100) : 0}%`,
+      tone: 'success',
+    },
+  ];
 
   if (isLoading) {
     return (
@@ -78,20 +106,27 @@ export const TeamDetailScreen: React.FC = () => {
           </View>
         </View>
 
-        <View style={styles.actionRow}>
-          <AppButton
-            label="Assign Task to Team"
-            onPress={() => navigation.navigate('AssignTask', { divisionId: team.divisionId })}
-            variant="primary"
-          />
-        </View>
+        {canAssign ? (
+          <View style={styles.actionRow}>
+            <AppButton
+              label="Assign Task to Team"
+              onPress={() => navigation.navigate('AssignTask', { divisionId: team.divisionId })}
+              variant="primary"
+            />
+          </View>
+        ) : null}
+      </View>
+
+      <View style={styles.section}>
+        <KpiStrip items={teamKpiItems} variant="grid" />
       </View>
 
       {/* Members Section */}
-      <View style={styles.section}>
-        <AppText variant="label" weight="700" style={styles.sectionTitle}>
-          Team Members ({members?.length || 0})
-        </AppText>
+      {canViewPeople ? (
+        <View style={styles.section}>
+          <AppText variant="label" weight="700" style={styles.sectionTitle}>
+            Team Members ({members?.length || 0})
+          </AppText>
         {members && members.length > 0 ? (
           members.map((emp) => (
             <Pressable
@@ -125,10 +160,11 @@ export const TeamDetailScreen: React.FC = () => {
               </View>
             </Pressable>
           ))
-        ) : (
-          <EmptyState title="No members listed" description="No employees assigned to this team" />
-        )}
-      </View>
+          ) : (
+            <EmptyState title="No members listed" description="No employees assigned to this team" />
+          )}
+        </View>
+      ) : null}
 
       {/* Tasks Section */}
       <View style={styles.section}>

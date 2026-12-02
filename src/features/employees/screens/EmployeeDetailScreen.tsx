@@ -2,12 +2,18 @@ import React from 'react';
 import { View, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { useEmployeeDetailQuery } from '../hooks/useEmployees';
-import { useTasksQuery } from '@/features/tasks/hooks/useTasks';
+import {
+  useReviewQueueSummaryQuery,
+  useTaskSummaryQuery,
+  useTasksQuery,
+} from '@/features/tasks/hooks/useTasks';
+import { useSessionStore } from '@/engines/session/session.service';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { Badge } from '@/design-system/primitives/Badge';
 import { AppButton } from '@/design-system/primitives/AppButton';
 import { AppIcon } from '@/design-system/primitives/AppIcon';
+import { KpiStrip, KpiItem } from '@/design-system/components/KpiStrip';
 import { TaskSummaryCard } from '@/features/tasks/components/TaskSummaryCard';
 import { EmptyState } from '@/design-system/components/EmptyState';
 import { TaskItem } from '@/contracts/models';
@@ -16,10 +22,19 @@ export const EmployeeDetailScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
+  const canSee = useSessionStore((s) => s.canSee);
+  const canAssign = canSee('tasks.assign');
+  const canReviewWorkload =
+    canSee('tasks.review') || canSee('tasks.qa') || canSee('tasks.approve');
   const employeeId = route.params?.employeeId;
 
   const { data: employee, isLoading } = useEmployeeDetailQuery(employeeId);
   const { data: tasks } = useTasksQuery({ assignedToId: employeeId });
+  const { data: taskSummary } = useTaskSummaryQuery({ assignedToId: employeeId });
+  const { data: reviewSummary } = useReviewQueueSummaryQuery(
+    { employeeId },
+    Boolean(employeeId) && canReviewWorkload
+  );
 
   if (isLoading) {
     return (
@@ -33,12 +48,20 @@ export const EmployeeDetailScreen: React.FC = () => {
     return <EmptyState title="Employee not found" description="The requested profile does not exist" />;
   }
 
-  const total = (tasks?.length || 0) + employee.closedTasksCount;
-  const closed = employee.closedTasksCount;
-  const open = tasks?.filter((t) => t.status !== 'Closed').length || employee.openTasksCount;
-  const hold = tasks?.filter((t) => t.status === 'Hold').length || 0;
-  const reopened = tasks?.filter((t) => t.status === 'Reopened').length || 0;
-  const donePercent = total > 0 ? Math.round((closed / total) * 100) : 0;
+  const total = taskSummary?.total ?? employee.openTasksCount + employee.closedTasksCount;
+  const closed = taskSummary?.closed ?? employee.closedTasksCount;
+  const open = taskSummary?.open ?? employee.openTasksCount;
+  const hold = taskSummary?.hold ?? 0;
+  const reopened = taskSummary?.reopened ?? 0;
+  const donePercent = taskSummary?.completionPercentage ?? (total > 0 ? Math.round((closed / total) * 100) : 0);
+  const employeeKpiItems: KpiItem[] = [
+    { key: 'total', label: 'Total', value: total },
+    { key: 'open', label: 'Open', value: open, tone: 'info' },
+    { key: 'closed', label: 'Closed', value: closed, tone: 'success' },
+    { key: 'hold', label: 'Hold', value: hold, tone: 'danger' },
+    { key: 'reopen', label: 'Reopen', value: reopened, tone: 'warning' },
+    { key: 'done', label: 'Done %', value: `${donePercent}%`, tone: 'success' },
+  ];
 
   return (
     <ScrollView style={[styles.container, { backgroundColor: theme.background }]}>
@@ -81,14 +104,16 @@ export const EmployeeDetailScreen: React.FC = () => {
           </View>
         </View>
 
-        <View style={styles.actionBtnRow}>
-          <AppButton
-            label="Assign Task"
-            onPress={() => navigation.navigate('AssignTask', { recipientId: employee.id })}
-            variant="primary"
-            style={{ flex: 1 }}
-          />
-        </View>
+        {canAssign ? (
+          <View style={styles.actionBtnRow}>
+            <AppButton
+              label="Assign Task"
+              onPress={() => navigation.navigate('AssignTask', { recipientId: employee.id })}
+              variant="primary"
+              style={{ flex: 1 }}
+            />
+          </View>
+        ) : null}
       </View>
 
       {/* Strict 6-metric KPI sequence: Total | Open | Closed | Hold | Reopen | Done % */}
@@ -96,48 +121,25 @@ export const EmployeeDetailScreen: React.FC = () => {
         <AppText variant="label" weight="700" style={styles.sectionTitle}>
           Workload & Performance KPIs
         </AppText>
-        <View
-          style={[
-            styles.kpiCard,
-            {
-              backgroundColor: theme.surface,
-              borderColor: theme.border,
-              borderRadius: radius.md,
-            },
-          ]}
-        >
-          <View style={styles.kpiStrip}>
-            <View style={styles.kpiItem}>
-              <AppText variant="caption" tone="muted">Total</AppText>
-              <AppText variant="title" weight="700">{total}</AppText>
-            </View>
-            <View style={[styles.kpiDivider, { backgroundColor: theme.border }]} />
-            <View style={styles.kpiItem}>
-              <AppText variant="caption" tone="muted">Open</AppText>
-              <AppText variant="title" tone="warning" weight="700">{open}</AppText>
-            </View>
-            <View style={[styles.kpiDivider, { backgroundColor: theme.border }]} />
-            <View style={styles.kpiItem}>
-              <AppText variant="caption" tone="muted">Closed</AppText>
-              <AppText variant="title" tone="success" weight="700">{closed}</AppText>
-            </View>
-            <View style={[styles.kpiDivider, { backgroundColor: theme.border }]} />
-            <View style={styles.kpiItem}>
-              <AppText variant="caption" tone="muted">Hold</AppText>
-              <AppText variant="title" tone="danger" weight="700">{hold}</AppText>
-            </View>
-            <View style={[styles.kpiDivider, { backgroundColor: theme.border }]} />
-            <View style={styles.kpiItem}>
-              <AppText variant="caption" tone="muted">Reopen</AppText>
-              <AppText variant="title" tone="secondary" weight="700">{reopened}</AppText>
-            </View>
-            <View style={[styles.kpiDivider, { backgroundColor: theme.border }]} />
-            <View style={styles.kpiItem}>
-              <AppText variant="caption" tone="muted">Done %</AppText>
-              <AppText variant="title" tone="primary" weight="700">{donePercent}%</AppText>
-            </View>
+        <KpiStrip items={employeeKpiItems} variant="grid" />
+        {canReviewWorkload && (reviewSummary?.totalPending ?? 0) > 0 ? (
+          <View
+            style={[
+              styles.kpiCard,
+              {
+                backgroundColor: theme.accentLight,
+                borderColor: theme.accentBorder,
+                borderRadius: radius.md,
+                marginTop: 8,
+                paddingVertical: 10,
+              },
+            ]}
+          >
+            <AppText variant="captionMedium" weight="700" color={theme.accent}>
+              Review & Approval Responsibilities: {reviewSummary?.totalPending ?? 0} pending items
+            </AppText>
           </View>
-        </View>
+        ) : null}
       </View>
 
       {/* Organization Details */}

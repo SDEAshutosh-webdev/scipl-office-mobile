@@ -11,6 +11,8 @@ import { HorizontalCardList } from '@/design-system/components/HorizontalCardLis
 import { Avatar } from '@/design-system/components/Avatar';
 import { ErrorState } from '@/design-system/components/ErrorState';
 import { TaskCard } from '@/features/tasks/components/TaskCard';
+import { useReviewQueueSummaryQuery } from '@/features/tasks/hooks/useTasks';
+import { useSessionStore } from '@/engines/session/session.service';
 import { useDivisionOverviewQuery } from '../hooks/useDivisions';
 
 export interface DivisionDetailScreenProps {
@@ -27,6 +29,12 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
   onSelectTask,
 }) => {
   const { theme, radius } = useAppTheme();
+  const canSee = useSessionStore((s) => s.canSee);
+  const canAssign = canSee('tasks.assign');
+  const canViewAttendance = canSee('attendance.view') || canSee('attendance.read_scope');
+  const canViewPeople = canSee('employees.read') || canSee('employees.view');
+  const canReviewWorkload =
+    canSee('tasks.review') || canSee('tasks.qa') || canSee('tasks.approve');
   const [period, setPeriod] = useState<PeriodPreset>('today');
   const [selectedManagerId, setSelectedManagerId] = useState<string | null>(null);
   const [managerTab, setManagerTab] = useState<'tasks' | 'teams' | 'people'>('tasks');
@@ -34,6 +42,10 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
   const { data: overview, isLoading, isError, error, refetch } = useDivisionOverviewQuery(
     divisionId,
     period
+  );
+  const { data: reviewSummary } = useReviewQueueSummaryQuery(
+    { divisionId },
+    canReviewWorkload
   );
 
   if (isLoading && !overview) {
@@ -118,7 +130,7 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
                 {division.peopleCount} Staff · {division.teamsCount} Teams · {division.projectsCount} Projects
               </AppText>
             </View>
-            {onAssignToDivision && (
+            {onAssignToDivision && canAssign && (
               <AppButton
                 label="+ Assign"
                 size="sm"
@@ -136,6 +148,23 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
 
       {/* 3. Compact task KPI strip */}
       <KpiStrip items={taskKpiItems} />
+      {canReviewWorkload && (reviewSummary?.totalPending ?? 0) > 0 ? (
+        <View
+          style={[
+            styles.attBox,
+            {
+              backgroundColor: theme.accentLight,
+              borderColor: theme.accentBorder,
+              borderRadius: radius.md,
+              marginBottom: 10,
+            },
+          ]}
+        >
+          <AppText variant="captionMedium" weight="700" color={theme.accent}>
+            Review Queue: {reviewSummary?.totalPending ?? 0} awaiting action
+          </AppText>
+        </View>
+      ) : null}
 
       {/* 4. Tasks (compact preview 1-2 items) */}
       <SectionHeader title="Division Tasks" count={divisionTasks.length} />
@@ -226,47 +255,13 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
         </View>
       )}
 
-      {/* 6. Compact attendance statistics */}
-      <SectionHeader title="Division Attendance" />
-      <View
-        style={[
-          styles.attBox,
-          {
-            backgroundColor: theme.surface,
-            borderColor: theme.border,
-            borderRadius: radius.md,
-          },
-        ]}
-      >
-        <View style={styles.attCol}>
-          <AppText variant="metricSmall" color={theme.success} weight="700">
-            {overview.attendanceSummary.present}
-          </AppText>
-          <AppText variant="caption" tone="muted">Present</AppText>
-        </View>
-        <View style={styles.attCol}>
-          <AppText variant="metricSmall" color={theme.warning} weight="700">
-            {overview.attendanceSummary.late}
-          </AppText>
-          <AppText variant="caption" tone="muted">Late</AppText>
-        </View>
-        <View style={styles.attCol}>
-          <AppText variant="metricSmall" color={theme.danger} weight="700">
-            {overview.attendanceSummary.absent}
-          </AppText>
-          <AppText variant="caption" tone="muted">Absent</AppText>
-        </View>
-      </View>
-
-      {/* 7. Employees Rail */}
-      <SectionHeader title="Division Employees" count={divisionEmployees.length} />
-      <HorizontalCardList
-        data={divisionEmployees}
-        keyExtractor={(item) => item.id}
-        renderItem={(item) => (
+      {/* 6. Compact attendance statistics (independent attendance permission) */}
+      {canViewAttendance ? (
+        <>
+          <SectionHeader title="Division Attendance" />
           <View
             style={[
-              styles.empCard,
+              styles.attBox,
               {
                 backgroundColor: theme.surface,
                 borderColor: theme.border,
@@ -274,16 +269,58 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
               },
             ]}
           >
-            <Avatar name={item.name} size={36} />
-            <AppText variant="captionMedium" weight="700" numberOfLines={1}>
-              {item.name}
-            </AppText>
-            <AppText variant="caption" tone="muted" numberOfLines={1}>
-              {item.designation}
-            </AppText>
+            <View style={styles.attCol}>
+              <AppText variant="metricSmall" color={theme.success} weight="700">
+                {overview.attendanceSummary.present}
+              </AppText>
+              <AppText variant="caption" tone="muted">Present</AppText>
+            </View>
+            <View style={styles.attCol}>
+              <AppText variant="metricSmall" color={theme.warning} weight="700">
+                {overview.attendanceSummary.late}
+              </AppText>
+              <AppText variant="caption" tone="muted">Late</AppText>
+            </View>
+            <View style={styles.attCol}>
+              <AppText variant="metricSmall" color={theme.danger} weight="700">
+                {overview.attendanceSummary.absent}
+              </AppText>
+              <AppText variant="caption" tone="muted">Absent</AppText>
+            </View>
           </View>
-        )}
-      />
+        </>
+      ) : null}
+
+      {/* 7. Employees Rail (independent people permission) */}
+      {canViewPeople ? (
+        <>
+          <SectionHeader title="Division Employees" count={divisionEmployees.length} />
+          <HorizontalCardList
+            data={divisionEmployees}
+            keyExtractor={(item) => item.id}
+            renderItem={(item) => (
+              <View
+                style={[
+                  styles.empCard,
+                  {
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
+                    borderRadius: radius.md,
+                  },
+                ]}
+              >
+                <Avatar name={item.name} size={36} />
+                <AppText variant="captionMedium" weight="700" numberOfLines={1}>
+                  {item.name}
+                </AppText>
+                <AppText variant="caption" tone="muted" numberOfLines={1}>
+                  {item.designation}
+                </AppText>
+              </View>
+            )}
+          />
+        </>
+      ) : null}
 
       {/* 8. Teams list */}
       <SectionHeader title="Operational Teams" count={divisionTeams.length} />

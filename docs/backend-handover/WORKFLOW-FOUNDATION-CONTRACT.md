@@ -64,3 +64,16 @@ Supported canonical codes: `accept`, `start`, `progress`, `submit`, `pass`, `rej
 ## 6. Pending Product Decisions (`PDR-01`–`PDR-09`)
 
 All 9 product decisions in `docs/references/phase-06/v58/analysis/PRODUCT-DECISIONS-REQUIRED.md` remain **pending explicit Product Owner / Technical Lead approval** before enabling policy-dependent production behaviour.
+
+
+## Sprint 3B Task Closure Contract Additions (Gates A–F)
+
+- **Canonical Execution Boundary:** All mutations on canonical tasks (`workflowSnapshot && !isProvisionalLegacySnapshot`) route through one canonical execution boundary. Legacy aliases (`approveReview`, `rejectReview`, `passQA`, `failQA`, `requestChanges`, `close`) are accepted only when compatible with the active stage and next stage; incompatible aliases return `403`.
+- **Cancelled Lifecycle Mapping:** `lifecycleStatus: 'Cancelled'` maps to `status: 'Cancelled'` (never `InProgress`), and `GET /tasks/summary` excludes `'Cancelled'` from `open`, `dueToday`, and `overdue`.
+- **Concurrency (`If-Match`):** Canonical actions marked `requiresIfMatch` fail with `428 Precondition Required` when `If-Match` is omitted and `409 Concurrency Conflict` when `If-Match !== rowVersion`.
+- **Hold / Extension Requests:** `approveHold`, `denyHold`, `approveExtension`, and `denyExtension` require `requestId` matching the pending request (`400` if missing, `409` if mismatched). `requestExtension` and `extend` require `requestedDueAtUtc` strictly later than `dueAtUtc` (`400` otherwise). Terminal transitions (`Closed`, `Cancelled`) reconcile any still-pending hold/extension requests to `Rejected`.
+- **Attachments, Checklist, Reminders & Recurrence:** `attach` associates a typed `TaskAttachment` record and rejects empty `attachmentId` (`400`). `check` validates `checklistItemId` existence (`400`). `remind` dispatches a recipient notification and timeline entry. `stopRepeat` stops recurrence without cancelling the task.
+- **Authoritative Review Queue:**
+  - `GET /tasks/review-queue` (cursor-paginated `CursorPage<TaskItem>`)
+  - `GET /tasks/review-queue/summary` (`ReviewQueueSummaryResponse`)
+  - Both endpoints apply actor capability, designated-reviewer, pending-request, org/scope, and division/team/project/employee filters **before** pagination and aggregation.
