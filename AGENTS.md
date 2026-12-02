@@ -54,7 +54,7 @@ The backend is currently unavailable. Explicit development mocks are permitted; 
 - Centralised repositories and API transport.
 - Native engines and platform adapters.
 - No Expo, Expo Router, TanStack Router or WebView-based application screens.
-- No finance or salary features.
+- No payroll processing, salary disbursement, or payslip features (`PDR-01` pending). Permission-restricted aggregate executive financial insights (`PDR-10` approved 2026-12-02) are permitted strictly behind independent `finance.*` capabilities and must never expose individual employee salary records.
 - No direct mock imports inside production screens.
 - No mock identity, fake success or simulated security in release builds.
 - Backend remains authoritative for permissions, workflows, business rules and official KPIs.

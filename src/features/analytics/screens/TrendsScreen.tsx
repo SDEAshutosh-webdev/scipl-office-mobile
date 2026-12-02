@@ -11,9 +11,12 @@ import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
 import { useDashboardHomeQuery } from '@/features/dashboard/hooks/useDashboard';
 import { useTrendAnalyticsQuery } from '../hooks/useAnalytics';
+import { useFinancialTrendsQuery } from '@/features/finance/hooks/useFinance';
+import { useSessionStore } from '@/engines/session/session.service';
 
 export const TrendsScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const canViewFinanceTrends = useSessionStore((s) => s.canSee('finance.trends'));
   const [period, setPeriod] = useState<PeriodPreset>('week');
   const [divisionId, setDivisionId] = useState<string | undefined>(undefined);
 
@@ -21,6 +24,12 @@ export const TrendsScreen: React.FC = () => {
   const authorisedDivisions = homeData?.divisions ?? [];
 
   const { data, isLoading, isError, error, refetch } = useTrendAnalyticsQuery(period, divisionId);
+  const financeTrends = useFinancialTrendsQuery(
+    divisionId ? 'division' : 'organisation',
+    divisionId,
+    period,
+    canViewFinanceTrends
+  );
 
   const validValues = (data?.points ?? [])
     .map((p) => p.value)
@@ -165,6 +174,54 @@ export const TrendsScreen: React.FC = () => {
             </AppText>
           </View>
         )}
+
+        {canViewFinanceTrends && financeTrends.data && financeTrends.data.points.length > 0 ? (
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+                borderRadius: radius.md,
+              },
+            ]}
+          >
+            <View style={styles.cardHeader}>
+              <AppText variant="bodyMedium" weight="700">
+                Financial Trends ({financeTrends.data.currency})
+              </AppText>
+              {financeTrends.data.isDevFixture ? (
+                <Badge label="Dev Fixture" tone="warning" size="sm" />
+              ) : null}
+            </View>
+            <View style={styles.seriesList}>
+              {financeTrends.data.points.map((pt) => (
+                <View key={pt.label} style={styles.pointRow}>
+                  <View style={styles.pointLabelRow}>
+                    <AppText variant="caption" tone="muted">
+                      {pt.label}
+                    </AppText>
+                    <AppText variant="captionMedium" weight="700">
+                      {pt.budgetUtilisationPct !== null ? `${pt.budgetUtilisationPct}% budget` : '—'}
+                    </AppText>
+                  </View>
+                  <ProgressBar
+                    progress={
+                      pt.budgetUtilisationPct !== null
+                        ? Math.max(0, Math.min(100, pt.budgetUtilisationPct))
+                        : 0
+                    }
+                    color={
+                      pt.budgetUtilisationPct !== null && pt.budgetUtilisationPct > 100
+                        ? theme.danger
+                        : theme.primary
+                    }
+                  />
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
       </View>
     </ScreenLayout>
   );

@@ -25,6 +25,8 @@ export const ALL_SYSTEM_CAPABILITIES: Array<{
   { key: 'tasks.view', label: 'Read Tasks', category: 'Tasks', description: 'Browse and inspect task details in assigned scope' },
   { key: 'tasks.assign', label: 'Direct Task Assignment', category: 'Tasks', description: 'Assign tasks to individual employees' },
   { key: 'tasks.assign.bulk', label: 'Bulk Task Assignment', category: 'Tasks', description: 'Multi-select recipients for broadcast assignment' },
+  { key: 'tasks.workflow.override', label: 'Override Workflow Template', category: 'Tasks', description: 'Override default task-type workflow template' },
+  { key: 'tasks.priority.override', label: 'Override Suggested Priority', category: 'Tasks', description: 'Override deadline-suggested task priority' },
   { key: 'tasks.approve', label: 'Approve & Reject Reviews', category: 'Tasks', description: 'Action items in review/approval stage' },
   { key: 'tasks.close', label: 'Sign-off & Close Tasks', category: 'Tasks', description: 'Final QA and sign-off closure' },
   { key: 'tasks.reopen', label: 'Reopen Tasks', category: 'Tasks', description: 'Reopen closed or rejected tasks' },
@@ -42,6 +44,9 @@ export const ALL_SYSTEM_CAPABILITIES: Array<{
   { key: 'admins.manage_delegations', label: 'Manage Role Delegations (Legacy)', category: 'Administration', description: 'Legacy alias for delegation authority' },
   { key: 'audit.view', label: 'View Audit Trail', category: 'Administration', description: 'Inspect actor-attributed administration audit records' },
   { key: 'config.manage', label: 'Manage App Configuration', category: 'Administration', description: 'Update organisation timezone and policy settings' },
+  { key: 'finance.view', label: 'View Aggregate Financial Insights', category: 'Finance', description: 'View scoped aggregate expenditure, budget utilisation, recovery, and staff cost share' },
+  { key: 'finance.compare', label: 'Compare Financial Performance', category: 'Finance', description: 'Compare aggregate financial metrics across authorised scopes' },
+  { key: 'finance.trends', label: 'View Financial Trends', category: 'Finance', description: 'Inspect historical aggregate financial trend series' },
 ];
 
 export class AdminRepository {

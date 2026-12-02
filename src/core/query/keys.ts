@@ -167,4 +167,50 @@ export const queryKeys = {
       userId || 'anon',
       `perm:${permissionGeneration}`,
     ] as const,
+
+  finance: (organisationId: string, userId?: string, permissionGeneration: number = 0) =>
+    [
+      ...queryKeys.all(organisationId),
+      'finance',
+      userId || 'anon',
+      `perm:${permissionGeneration}`,
+    ] as const,
+  financeSummary: (
+    organisationId: string,
+    scopeType: string,
+    scopeId: string,
+    period: string,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.finance(organisationId, userId, permissionGeneration),
+      'summary',
+      { scopeType, scopeId, period },
+    ] as const,
+  financeCompare: (
+    organisationId: string,
+    dimension: string,
+    period: string,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.finance(organisationId, userId, permissionGeneration),
+      'compare',
+      { dimension, period },
+    ] as const,
+  financeTrends: (
+    organisationId: string,
+    scopeType: string,
+    scopeId: string,
+    period: string,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.finance(organisationId, userId, permissionGeneration),
+      'trends',
+      { scopeType, scopeId, period },
+    ] as const,
 };

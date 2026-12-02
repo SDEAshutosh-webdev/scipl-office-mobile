@@ -1,6 +1,6 @@
 # SCIPL Office — Final Design and User-Flow Backlog (Deferred)
 
-**Status:** DEFERRED (Current UI, layouts, and user flows are FROZEN)  
+**Status:** RECONCILED WITH 2026-12-02 PRODUCT OWNER DECISION AMENDMENT (See [PRODUCT-DECISION-REGISTER.md](./PRODUCT-DECISION-REGISTER.md); UI layouts remain frozen except approved `PDR-10` permission-scoped aggregate financial cards)
 **Target Execution Gate:** **Phase 6** — Claude design and user flows (after Engineering Hardening Phase 5, and before Phase 6A Final API contracts, Phase 6B Backend integration, and Phase 7 Production validation).
 
 ---

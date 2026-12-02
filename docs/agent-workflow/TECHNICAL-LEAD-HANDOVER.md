@@ -453,3 +453,15 @@ Product owner will provide ZIP at Phase 6. Do not assume its contents, implement
 - **Blocked / Not Tested:** Physical Android runtime/screenshots (`adb devices -l` in `diagnostics/closure-verified-adb.txt` returned no attached device; `FLAG_SECURE` preserved on `MainActivity.kt`); iOS Xcode build/device checks (Windows host); real backend integration (Phase 6A/6B).
 - **Deliverable:** `SCIPL-OFFICE-FRONTEND-CLOSURE-VERIFIED.zip`
 - **Next Proposed Action:** Consolidated Technical Lead acceptance review of `SCIPL-OFFICE-FRONTEND-CLOSURE-VERIFIED.zip` and Product Owner sign-off on `PDR-01`–`PDR-10` before Phase 6A final API contract freeze.
+
+### Technical Lead Decision & Progress Entry — 2026-12-02 (Official Product Owner Decision Amendment & Baseline Freeze)
+- **Product Owner Decision (2026-12-02):** Explicitly approved `PDR-02`, `PDR-03`, `PDR-04`, `PDR-05`, `PDR-06`, `PDR-07`, `PDR-09`, and `PDR-10`; retained `PDR-01` (Payroll Processing Scope) and `PDR-08` (Checklist/Dependency/Subtask Submission Gate) as **PENDING**.
+- **Implemented & Reconciled:**
+  - Created canonical `docs/product/PRODUCT-DECISION-REGISTER.md` and reconciled `AGENTS.md`, `PRODUCT-DECISIONS-REQUIRED.md`, `FINAL-DESIGN-AND-FLOW-BACKLOG.md`, `FRONTEND-FINAL-ACCEPTANCE-BACKLOG.md`, `STATUS.md`, `REMEDIATION-QUEUE.md`, and `TECHNICAL-LEAD-HANDOVER.md`.
+  - Implemented `PDR-10` executive financial insights (`src/contracts/finance.ts`, `src/core/api/mockFinanceData.ts`, `src/core/query/keys.ts`, `src/features/finance/`, `HomeScreen.tsx`, `CompareScreen.tsx`, `TrendsScreen.tsx`) strictly gated by independent `finance.view`, `finance.compare`, and `finance.trends` permissions without individual employee salary exposure.
+  - Implemented `PDR-02`–`PDR-09` policy alignments in `src/contracts/models.ts`, `src/core/api/mockTransport.ts`, and `src/core/api/client.ts` (task-type workflow mapping & override, configurable priority suggestion & override, canonical SoD boundary, configurable working-day/holiday calendars, hold/extension request lifecycle, and assignment batch monitoring).
+  - Authored 13-section `docs/backend-development-kit/` (`01-...` through `13-...` + `README.md`) distinguishing approved policies/architecture, provisional wire contracts, and unresolved business rules (`PDR-01`, `PDR-08`, and ERP integration boundaries).
+  - Added `tests/unit/pdr-amendment-policy.test.ts` covering all Section 7 scenarios.
+- **Verification:** `npm run typecheck` (exit 0), `npm run lint` (exit 0), `npm test -- --no-coverage` (**56/56 suites, 359/359 tests**, exit 0), Metro production bundle (`diagnostics/baseline-frozen-release.bundle`, exit 0). Android Debug/Release builds verified on baseline `54c2f82` (`diagnostics/closure-verified-gradle.log`, exit 0); physical device runtime & iOS remain BLOCKED.
+- **Deliverables:** `SCIPL-OFFICE-FRONTEND-BASELINE-FROZEN.zip` and `SCIPL-OFFICE-BACKEND-DEVELOPMENT-KIT.zip`.
+- **Next Proposed Action:** Technical Lead review of `SCIPL-OFFICE-FRONTEND-BASELINE-FROZEN.zip` and `SCIPL-OFFICE-BACKEND-DEVELOPMENT-KIT.zip` before Phase 6A contract freeze & Phase 6B backend implementation.

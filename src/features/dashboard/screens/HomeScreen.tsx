@@ -18,6 +18,7 @@ import { DailySummaryRow } from '../components/DailySummaryRow';
 import { DivisionCard } from '../components/DivisionCard';
 import { OperationalOverviewSection } from '../components/OperationalOverviewSection';
 import { AIInsightsCard } from '../components/AIInsightsCard';
+import { ExecutiveFinancialSection } from '@/features/finance/components/ExecutiveFinancialCard';
 import { TaskCard } from '@/features/tasks/components/TaskCard';
 import { useReviewQueueSummaryQuery } from '@/features/tasks/hooks/useTasks';
 import { useDashboardHomeQuery, useDashboardInsightsQuery } from '../hooks/useDashboard';
@@ -94,6 +95,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const canReviewWorkload =
     canSee('tasks.review') || canSee('tasks.qa') || canSee('tasks.approve');
   const canViewInsights = canSee('ai.insights.view') || canAccess('dashboard.view', 'organisation', organisationId, organisationId);
+  const canViewFinance = canSee('finance.view');
 
   const {
     data: homeData,
@@ -545,6 +547,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           case 'needsAttention':
             return (
               <React.Fragment key="needsAttention">
+                {canViewFinance ? (
+                  <ExecutiveFinancialSection
+                    scopeType={divisionId ? 'division' : 'organisation'}
+                    scopeId={divisionId || organisationId || undefined}
+                    period={period}
+                  />
+                ) : null}
                 <SectionHeader
                   title={i18n.t('home.needsAttention')}
                   count={priorityTasks.length}

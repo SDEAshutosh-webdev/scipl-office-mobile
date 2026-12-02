@@ -548,6 +548,23 @@ class ApiClient {
       return { count: mockTransport.getUnreadNotificationCount(this.authContext) } as unknown as T;
     }
 
+    if (url === '/finance/summary') {
+      return mockTransport.getFinancialSummary(config?.params, this.authContext) as unknown as T;
+    }
+
+    if (url === '/finance/compare') {
+      return mockTransport.getFinancialComparison(config?.params, this.authContext) as unknown as T;
+    }
+
+    if (url === '/finance/trends') {
+      return mockTransport.getFinancialTrends(config?.params, this.authContext) as unknown as T;
+    }
+
+    if (url.startsWith('/tasks/batches/')) {
+      const batchId = url.split('/')[3];
+      return mockTransport.getAssignmentBatchSummary(batchId, this.authContext) as unknown as T;
+    }
+
     throw new AppError({
       title: 'Not Found',
       status: 404,
@@ -702,6 +719,16 @@ class ApiClient {
 
     if (url === '/admin/delegations') {
       return mockTransport.createDelegation(data, this.authContext) as unknown as T;
+    }
+
+    if (url.startsWith('/tasks/') && url.endsWith('/change-requests')) {
+      const taskId = url.split('/')[2];
+      return mockTransport.submitTaskChangeRequest(taskId, data, this.authContext) as unknown as T;
+    }
+
+    if (url.startsWith('/task-change-requests/') && url.endsWith('/decide')) {
+      const requestId = url.split('/')[2];
+      return mockTransport.decideTaskChangeRequest(requestId, data, this.authContext) as unknown as T;
     }
 
     throw new AppError({

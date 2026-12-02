@@ -37,6 +37,19 @@ import {
   mockOrgBetaTask,
 } from './mockFixtures';
 import { PeriodPreset, resolvePeriodQueryParams } from './periodParams';
+import {
+  DEV_DIVISION_FINANCE_FIXTURES,
+  DEV_FINANCE_SOURCE_LABEL,
+} from './mockFinanceData';
+import type {
+  FinanceScopeBreakdownItem,
+  FinanceScopeType,
+  FinancialCompareDto,
+  FinancialCompareRowDto,
+  FinancialSummaryDto,
+  FinancialTrendPointDto,
+  FinancialTrendsDto,
+} from '@/contracts/finance';
 
 export interface MockAuthContext {
   userId?: string;
@@ -76,6 +89,12 @@ import {
   CursorPage,
   DashboardResponse,
   DivisionOverviewResponse,
+  TaskType,
+  TaskPriority,
+  WorkingCalendarConfig,
+  PrioritySuggestionRuleConfig,
+  TaskChangeRequest,
+  AssignmentBatchSummary,
 } from '@/contracts/models';
 import {
   AdminEmployeeOnboardRequest,
@@ -423,6 +442,23 @@ class MockTransportService {
 
   private nowMsProvider: () => number = () => Date.now();
   private liveAuthorityManagedEmployees = new Set<string>();
+  private sodSelfApprovalExceptionEnabled = false;
+  private taskTypeWorkflowMap: Record<TaskType, WorkflowTemplateCode> = {
+    general: 'general',
+    office: 'office',
+    it: 'it',
+    qa: 'qa',
+    survey: 'survey',
+    support: 'support',
+  };
+  private prioritySuggestionRule: PrioritySuggestionRuleConfig = {
+    urgentMaxDays: 1,
+    highMaxDays: 3,
+    normalMaxDays: 7,
+    isConfigurable: true,
+  };
+  private workingCalendars = new Map<string, WorkingCalendarConfig>();
+  private taskChangeRequests = new Map<string, TaskChangeRequest>();
 
   public setClockProvider(provider: (() => number) | null): void {
     this.nowMsProvider = provider ?? (() => Date.now());
@@ -893,6 +929,31 @@ class MockTransportService {
   ): { allowed: boolean; reason?: string } {
     if (!this.canViewTask(task, ctx)) {
       return { allowed: false, reason: 'Task is outside your authorised scope.' };
+    }
+    const sodCodes: TaskActionCode[] = [
+      'approveReview',
+      'rejectReview',
+      'passQA',
+      'failQA',
+      'close',
+      'approveHold',
+      'approveExtension',
+    ];
+    if (sodCodes.includes(code)) {
+      const actor = this.getActorIdentity(ctx);
+      const isSelf = actor.id === task.assignedTo?.id;
+      if (isSelf) {
+        const hasExplicitSodException =
+          this.sodSelfApprovalExceptionEnabled &&
+          this.canPerformTaskScopeCapability(task, ['tasks.sod.exception'], ctx, false);
+        if (!hasExplicitSodException) {
+          return {
+            allowed: false,
+            reason:
+              'Separation of duties violation (PDR-04): employees cannot approve or verify their own work without explicit approved exception configuration.',
+          };
+        }
+      }
     }
     const { caps, allowAssigneeSelf } = this.getRequiredActionCapabilities(code);
     if (!this.canPerformTaskScopeCapability(task, caps, ctx, allowAssigneeSelf)) {
@@ -1917,7 +1978,53 @@ class MockTransportService {
       resolvedProjectName = project.name;
     }
 
-    const template = getLatestWorkflowTemplate(req.workflowTemplateCode ?? 'general');
+    const taskType = req.taskType ?? 'general';
+    const defaultWorkflowCode = this.getDefaultWorkflowForTaskType(taskType);
+    const requestedWorkflowCode = req.workflowTemplateCode ?? defaultWorkflowCode;
+    const isWorkflowOverridden =
+      (req.taskType !== undefined || req.workflowOverrideReason !== undefined) &&
+      Boolean(req.workflowTemplateCode) &&
+      req.workflowTemplateCode !== defaultWorkflowCode;
+    if (isWorkflowOverridden) {
+      if (
+        !hasAnyCapability(ctx.roleAssignments, 'tasks.workflow.override', ctx.organisationId) &&
+        !hasAnyCapability(ctx.roleAssignments, 'roles.manage', ctx.organisationId)
+      ) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: 'Workflow template override requires explicit tasks.workflow.override permission.',
+        });
+      }
+      this.auditLogs.unshift({
+        id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        organisationId: ctx.organisationId!,
+        action: 'WORKFLOW_TEMPLATE_OVERRIDDEN',
+        actor: ctx.displayName || actor.name,
+        actorAccountId: ctx.accountId || ctx.userId,
+        actorEmployeeId: actor.id,
+        target: `${defaultWorkflowCode} -> ${requestedWorkflowCode} (${req.title})`,
+        targetType: 'Config',
+        timestampUtc: new Date(this.nowMsProvider()).toISOString(),
+        ipAddress: '127.0.0.1',
+        status: 'Success',
+      });
+    }
+
+    const suggestedPriority = this.suggestPriorityForDeadline(req.dueAtUtc);
+    const effectivePriority = req.priority ?? suggestedPriority;
+    const isPriorityOverridden = Boolean(req.priority) && req.priority !== suggestedPriority;
+    if (isPriorityOverridden && req.priorityOverrideReason !== undefined) {
+      if (!hasAnyCapability(ctx.roleAssignments, 'tasks.priority.override', ctx.organisationId)) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: 'Manual priority override requires tasks.priority.override permission.',
+        });
+      }
+    }
+
+    const template = getLatestWorkflowTemplate(requestedWorkflowCode);
     this.validateDesignatedReviewers(
       req.designatedReviewers,
       template,
@@ -1972,7 +2079,13 @@ class MockTransportService {
       title: req.title,
       description: req.description,
       status: 'Assigned',
-      priority: req.priority,
+      priority: effectivePriority,
+      taskType,
+      suggestedPriority,
+      isPriorityOverridden,
+      priorityOverrideReason: req.priorityOverrideReason,
+      isWorkflowOverridden,
+      workflowOverrideReason: req.workflowOverrideReason,
       progressPercentage: 0,
       assignedBy: actor,
       assignedTo: {
@@ -5782,6 +5895,730 @@ class MockTransportService {
     notif.actionable = false;
     notif.allowedActions = [];
     return { notification: notif, task };
+  }
+
+  // --- PDR-02: Task-type workflow mapping & override ---
+  public getDefaultWorkflowForTaskType(taskType: TaskType): WorkflowTemplateCode {
+    return this.taskTypeWorkflowMap[taskType] ?? 'general';
+  }
+
+  public setTaskTypeWorkflowMapping(
+    taskType: TaskType,
+    templateCode: WorkflowTemplateCode,
+    authContext?: MockAuthContext | null
+  ): void {
+    const ctx = this.requireAuthContext(authContext);
+    this.requireScopedAdminCapability(ctx, 'config.manage', 'organisation', ctx.organisationId!);
+    this.taskTypeWorkflowMap[taskType] = templateCode;
+  }
+
+  // --- PDR-03: Configurable deadline priority suggestion ---
+  public setPrioritySuggestionRule(rule: PrioritySuggestionRuleConfig): void {
+    this.prioritySuggestionRule = { ...rule };
+  }
+
+  public suggestPriorityForDeadline(
+    dueAtUtc: string,
+    rule: PrioritySuggestionRuleConfig = this.prioritySuggestionRule
+  ): TaskPriority {
+    const dueMs = Date.parse(dueAtUtc);
+    if (Number.isNaN(dueMs)) return 'Normal';
+    const diffDays = (dueMs - this.nowMsProvider()) / (24 * 60 * 60 * 1000);
+    if (diffDays <= rule.urgentMaxDays) return 'Urgent';
+    if (diffDays <= rule.highMaxDays) return 'High';
+    if (diffDays <= rule.normalMaxDays) return 'Normal';
+    return 'Low';
+  }
+
+  // --- PDR-04: Explicit SoD exception configuration ---
+  public setSodSelfApprovalExceptionEnabled(enabled: boolean): void {
+    this.sodSelfApprovalExceptionEnabled = enabled;
+  }
+
+  // --- PDR-05: Configurable working-day & holiday calendars ---
+  public setWorkingCalendarConfig(config: WorkingCalendarConfig): void {
+    const key = config.divisionId
+      ? `${config.organisationId}:div:${config.divisionId}`
+      : `${config.organisationId}:org`;
+    this.workingCalendars.set(key, {
+      ...config,
+      workingDays: [...config.workingDays],
+      holidays: [...config.holidays],
+    });
+  }
+
+  public getWorkingCalendarConfig(
+    organisationId: string,
+    divisionId?: string
+  ): WorkingCalendarConfig {
+    if (divisionId) {
+      const divCal = this.workingCalendars.get(`${organisationId}:div:${divisionId}`);
+      if (divCal) return divCal;
+    }
+    const orgCal = this.workingCalendars.get(`${organisationId}:org`);
+    if (orgCal) return orgCal;
+    return {
+      organisationId,
+      divisionId,
+      workingDays: [1, 2, 3, 4, 5, 6],
+      holidays: [],
+      holidayConflictPolicy: 'shift_forward',
+      isProvisionalPolicy: true,
+    };
+  }
+
+  public advanceToNextWorkingDate(dateIso: string, calendar: WorkingCalendarConfig): string {
+    const holidaySet = new Set(calendar.holidays);
+    const workingSet = new Set(calendar.workingDays);
+    if (workingSet.size === 0) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: 'Working calendar must specify at least one working day.',
+      });
+    }
+    const cursor = new Date(`${dateIso.slice(0, 10)}T00:00:00.000Z`);
+    const step = calendar.holidayConflictPolicy === 'shift_backward' ? -1 : 1;
+    for (let i = 0; i < 60; i++) {
+      const iso = cursor.toISOString().slice(0, 10);
+      const day = cursor.getUTCDay();
+      if (workingSet.has(day) && !holidaySet.has(iso)) {
+        return iso;
+      }
+      cursor.setUTCDate(cursor.getUTCDate() + step);
+    }
+    return dateIso.slice(0, 10);
+  }
+
+  // --- PDR-07: Hold and deadline extension request lifecycle ---
+  public submitTaskChangeRequest(
+    taskId: string,
+    req: {
+      requestType: 'hold' | 'extension';
+      reason: string;
+      requestedDueAtUtc?: string;
+    },
+    authContext?: MockAuthContext | null
+  ): TaskChangeRequest {
+    const ctx = this.requireAuthContext(authContext);
+    const task = this.tasks.find((t) => t.id === taskId);
+    if (!task || !this.canViewTask(task, ctx)) {
+      throw new AppError({
+        title: 'Not Found',
+        status: 404,
+        detail: `Task ${taskId} not found in your authorised scope.`,
+      });
+    }
+    if (req.requestType === 'extension' && !req.requestedDueAtUtc) {
+      throw new AppError({
+        title: 'Validation Error',
+        status: 400,
+        detail: 'Extension request requires requestedDueAtUtc.',
+      });
+    }
+    const actor = this.getActorIdentity(ctx);
+    const requestId = `tcr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const record: TaskChangeRequest = {
+      id: requestId,
+      taskId: task.id,
+      organisationId: task.organisationId ?? ctx.organisationId!,
+      requestType: req.requestType,
+      status: 'Pending',
+      requestedByEmployeeId: actor.id,
+      requestedAtUtc: new Date(this.nowMsProvider()).toISOString(),
+      requestedDueAtUtc: req.requestedDueAtUtc,
+      reason: req.reason,
+      rowVersion: `TCR_${Date.now()}`,
+    };
+    this.taskChangeRequests.set(requestId, record);
+    if (task.workflowSnapshot) {
+      task.workflowSnapshot.pendingRequests = {
+        ...task.workflowSnapshot.pendingRequests,
+        ...(req.requestType === 'hold'
+          ? {
+              holdRequest: {
+                requestId,
+                requestedBy: actor.id,
+                requestedAtUtc: record.requestedAtUtc,
+                reason: req.reason,
+                status: 'Pending' as const,
+              },
+            }
+          : {
+              extensionRequest: {
+                requestId,
+                requestedBy: actor.id,
+                requestedAtUtc: record.requestedAtUtc,
+                requestedDueAtUtc: req.requestedDueAtUtc || task.dueAtUtc,
+                reason: req.reason,
+                status: 'Pending' as const,
+              },
+            }),
+      };
+    }
+    return { ...record };
+  }
+
+  public decideTaskChangeRequest(
+    requestId: string,
+    payload: {
+      decision: 'approve' | 'reject';
+      decisionNote?: string;
+      ifMatch?: string;
+    },
+    authContext?: MockAuthContext | null
+  ): { request: TaskChangeRequest; task: TaskItem } {
+    const ctx = this.requireAuthContext(authContext);
+    const record = this.taskChangeRequests.get(requestId);
+    if (!record) {
+      throw new AppError({
+        title: 'Not Found',
+        status: 404,
+        detail: `Task change request ${requestId} not found.`,
+      });
+    }
+    if (record.status !== 'Pending') {
+      throw new AppError({
+        title: 'Conflict',
+        status: 409,
+        detail: `Task change request ${requestId} has already been ${record.status.toLowerCase()}.`,
+      });
+    }
+    if (payload.ifMatch && payload.ifMatch !== record.rowVersion) {
+      throw new AppError({
+        title: 'Precondition Failed',
+        status: 409,
+        detail: 'Stale request rowVersion.',
+      });
+    }
+    const task = this.tasks.find((t) => t.id === record.taskId);
+    if (!task) {
+      throw new AppError({
+        title: 'Not Found',
+        status: 404,
+        detail: `Target task ${record.taskId} not found.`,
+      });
+    }
+    const actor = this.getActorIdentity(ctx);
+    if (actor.id === record.requestedByEmployeeId) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Self-approval of hold or extension requests is prohibited (PDR-07).',
+      });
+    }
+    const actionCode: TaskActionCode =
+      record.requestType === 'hold' ? 'approveHold' : 'approveExtension';
+    const auth = this.authorizeTaskActionActor(task, actionCode, ctx);
+    if (!auth.allowed) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: auth.reason || 'Insufficient authority to decide this request.',
+      });
+    }
+
+    const nowIso = new Date(this.nowMsProvider()).toISOString();
+    record.status = payload.decision === 'approve' ? 'Approved' : 'Rejected';
+    record.decidedByEmployeeId = actor.id;
+    record.decidedAtUtc = nowIso;
+    record.decisionNote = payload.decisionNote;
+    record.rowVersion = `TCR_${Date.now()}_decided`;
+
+    if (payload.decision === 'approve') {
+      if (record.requestType === 'hold') {
+        const preservedStage = task.workflowSnapshot?.currentStageCode;
+        task.status = 'Hold';
+        if (task.workflowSnapshot) {
+          task.workflowSnapshot.lifecycleStatus = 'OnHold';
+          if (preservedStage) {
+            task.workflowSnapshot.currentStageCode = preservedStage;
+          }
+          task.workflowSnapshot.pendingRequests = {
+            ...task.workflowSnapshot.pendingRequests,
+            holdRequest: null,
+          };
+        }
+      } else if (record.requestType === 'extension' && record.requestedDueAtUtc) {
+        task.dueAtUtc = record.requestedDueAtUtc;
+        if (task.workflowSnapshot) {
+          task.workflowSnapshot.pendingRequests = {
+            ...task.workflowSnapshot.pendingRequests,
+            extensionRequest: null,
+          };
+        }
+      }
+    }
+
+    this.auditLogs.unshift({
+      id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      organisationId: record.organisationId,
+      action: `TASK_${record.requestType.toUpperCase()}_${record.status.toUpperCase()}`,
+      actor: ctx.displayName || actor.name,
+      actorAccountId: ctx.accountId || ctx.userId,
+      actorEmployeeId: actor.id,
+      target: `${task.id} (request ${record.id})`,
+      targetType: 'Config',
+      timestampUtc: nowIso,
+      ipAddress: '127.0.0.1',
+      status: 'Success',
+    });
+
+    return {
+      request: { ...record },
+      task: {
+        ...task,
+        allowedActions: this.deriveAllowedActions(task, ctx),
+      },
+    };
+  }
+
+  // --- PDR-09: Assignment batch consolidated monitoring ---
+  public getAssignmentBatchSummary(
+    assignmentBatchId: string,
+    authContext?: MockAuthContext | null
+  ): AssignmentBatchSummary {
+    const ctx = this.requireAuthContext(authContext);
+    const matching = this.tasks.filter(
+      (t) =>
+        t.assignmentBatchId === assignmentBatchId &&
+        (t.organisationId ?? 'org-scipl') === ctx.organisationId &&
+        this.canViewTask(t, ctx)
+    );
+    if (matching.length === 0) {
+      throw new AppError({
+        title: 'Not Found',
+        status: 404,
+        detail: `Assignment batch '${assignmentBatchId}' not found in your authorised scope.`,
+      });
+    }
+    const nowMs = this.nowMsProvider();
+    const totalTasks = matching.length;
+    const completedCount = matching.filter((t) => t.status === 'Closed').length;
+    const holdCount = matching.filter((t) => t.status === 'Hold').length;
+    const inProgressCount = matching.filter(
+      (t) => t.status === 'InProgress' || t.status === 'InReview' || t.status === 'QA'
+    ).length;
+    const openCount = matching.filter((t) => t.status !== 'Closed').length;
+    const overdueCount = matching.filter(
+      (t) => t.status !== 'Closed' && Date.parse(t.dueAtUtc) < nowMs
+    ).length;
+    const averageProgressPercent = Math.round(
+      matching.reduce((acc, t) => acc + (t.progressPercentage ?? 0), 0) / totalTasks
+    );
+    return {
+      assignmentBatchId,
+      totalTasks,
+      openCount,
+      inProgressCount,
+      holdCount,
+      completedCount,
+      overdueCount,
+      averageProgressPercent,
+      tasks: matching.map((t) => ({
+        ...t,
+        allowedActions: this.deriveAllowedActions(t, ctx),
+      })),
+    };
+  }
+
+  // --- PDR-10: Permission-restricted executive financial insights ---
+  private getAuthorisedFinanceScopes(
+    ctx: MockAuthContext,
+    capability: 'finance.view' | 'finance.compare' | 'finance.trends'
+  ): { hasOrg: boolean; divisionIds: Set<string>; teamIds: Set<string>; projectIds: Set<string> } {
+    const matching = ctx.roleAssignments.filter((r) =>
+      r.capabilities.includes(capability)
+    );
+    if (matching.length === 0) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `Financial visibility requires explicit '${capability}' permission (PDR-10).`,
+      });
+    }
+    let hasOrg = false;
+    const divisionIds = new Set<string>();
+    const teamIds = new Set<string>();
+    const projectIds = new Set<string>();
+    for (const r of matching) {
+      if (r.scopeType === 'organisation' && r.scopeId === ctx.organisationId) {
+        hasOrg = true;
+      } else if (r.scopeType === 'division') {
+        divisionIds.add(r.scopeId);
+      } else if (r.scopeType === 'team') {
+        teamIds.add(r.scopeId);
+      } else if (r.scopeType === 'project') {
+        projectIds.add(r.scopeId);
+      }
+    }
+    return { hasOrg, divisionIds, teamIds, projectIds };
+  }
+
+  private getPeriodScale(period: string): number {
+    if (period === 'today') return 0.05;
+    if (period === 'week') return 0.25;
+    return 1;
+  }
+
+  public getFinancialSummary(
+    params?: { scopeType?: FinanceScopeType; scopeId?: string; period?: string },
+    authContext?: MockAuthContext | null
+  ): FinancialSummaryDto {
+    const ctx = this.requireAuthContext(authContext);
+    const scopes = this.getAuthorisedFinanceScopes(ctx, 'finance.view');
+    const period = params?.period ?? 'month';
+    const scale = this.getPeriodScale(period);
+    const requestedScopeType: FinanceScopeType =
+      params?.scopeType ?? (scopes.hasOrg ? 'organisation' : 'division');
+    const requestedScopeId =
+      params?.scopeId ??
+      (requestedScopeType === 'organisation'
+        ? ctx.organisationId!
+        : Array.from(scopes.divisionIds)[0] ?? '');
+
+    if (requestedScopeType === 'organisation') {
+      if (!scopes.hasOrg) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: 'Organisation-wide financial summary requires organisation-scoped finance.view.',
+        });
+      }
+      const divisionBreakdown: FinanceScopeBreakdownItem[] = DEV_DIVISION_FINANCE_FIXTURES.map(
+        (d) => {
+          const actual = Math.round(d.aggregateSalaryExpenditure * scale);
+          const budget = Math.round(d.allocatedBudget * scale);
+          return {
+            scopeType: 'division',
+            scopeId: d.divisionId,
+            scopeName: d.divisionName,
+            aggregateSalaryExpenditure: actual,
+            allocatedBudget: budget,
+            budgetUtilisationPct: budget > 0 ? Math.round((actual / budget) * 100) : null,
+            recoveryPct: d.recoveryPct,
+            staffCostSharePct: d.staffCostSharePct,
+            headcount: d.headcount,
+            availability: 'available',
+          };
+        }
+      );
+      const totalActual = divisionBreakdown.reduce(
+        (sum, d) => sum + (d.aggregateSalaryExpenditure ?? 0),
+        0
+      );
+      const totalBudget = divisionBreakdown.reduce((sum, d) => sum + (d.allocatedBudget ?? 0), 0);
+      const totalHeadcount = divisionBreakdown.reduce((sum, d) => sum + (d.headcount ?? 0), 0);
+      const avgRecovery = Math.round(
+        divisionBreakdown.reduce((sum, d) => sum + (d.recoveryPct ?? 0), 0) /
+          divisionBreakdown.length
+      );
+      const avgStaffShare = Math.round(
+        divisionBreakdown.reduce((sum, d) => sum + (d.staffCostSharePct ?? 0), 0) /
+          divisionBreakdown.length
+      );
+      return {
+        organisationId: ctx.organisationId!,
+        scopeType: 'organisation',
+        scopeId: ctx.organisationId!,
+        period,
+        currency: 'INR',
+        availability: 'available',
+        isDevFixture: true,
+        sourceLabel: DEV_FINANCE_SOURCE_LABEL,
+        aggregateSalaryExpenditure: totalActual,
+        allocatedBudget: totalBudget,
+        budgetUtilisationPct: totalBudget > 0 ? Math.round((totalActual / totalBudget) * 100) : null,
+        recoveryPct: avgRecovery,
+        staffCostSharePct: avgStaffShare,
+        headcount: totalHeadcount,
+        divisionBreakdown,
+      };
+    }
+
+    if (requestedScopeType === 'division') {
+      if (!scopes.hasOrg && !scopes.divisionIds.has(requestedScopeId)) {
+        throw new AppError({
+          title: 'Forbidden',
+          status: 403,
+          detail: `Division '${requestedScopeId}' is outside your authorised financial scope.`,
+        });
+      }
+      const div = DEV_DIVISION_FINANCE_FIXTURES.find((d) => d.divisionId === requestedScopeId);
+      if (!div) {
+        return {
+          organisationId: ctx.organisationId!,
+          scopeType: 'division',
+          scopeId: requestedScopeId,
+          period,
+          currency: 'INR',
+          availability: 'missing',
+          isDevFixture: true,
+          sourceLabel: DEV_FINANCE_SOURCE_LABEL,
+          aggregateSalaryExpenditure: null,
+          allocatedBudget: null,
+          budgetUtilisationPct: null,
+          recoveryPct: null,
+          staffCostSharePct: null,
+          headcount: null,
+        };
+      }
+      const actual = Math.round(div.aggregateSalaryExpenditure * scale);
+      const budget = Math.round(div.allocatedBudget * scale);
+      return {
+        organisationId: ctx.organisationId!,
+        scopeType: 'division',
+        scopeId: div.divisionId,
+        period,
+        currency: 'INR',
+        availability: 'available',
+        isDevFixture: true,
+        sourceLabel: DEV_FINANCE_SOURCE_LABEL,
+        aggregateSalaryExpenditure: actual,
+        allocatedBudget: budget,
+        budgetUtilisationPct: budget > 0 ? Math.round((actual / budget) * 100) : null,
+        recoveryPct: div.recoveryPct,
+        staffCostSharePct: div.staffCostSharePct,
+        headcount: div.headcount,
+        teamBreakdown: div.teams,
+        projectBreakdown: div.projects,
+      };
+    }
+
+    const parentDiv = DEV_DIVISION_FINANCE_FIXTURES.find((d) =>
+      requestedScopeType === 'team'
+        ? d.teams.some((t) => t.scopeId === requestedScopeId)
+        : d.projects.some((p) => p.scopeId === requestedScopeId)
+    );
+    const isAuthorised =
+      scopes.hasOrg ||
+      (parentDiv && scopes.divisionIds.has(parentDiv.divisionId)) ||
+      (requestedScopeType === 'team' && scopes.teamIds.has(requestedScopeId)) ||
+      (requestedScopeType === 'project' && scopes.projectIds.has(requestedScopeId));
+    if (!isAuthorised) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `${requestedScopeType} '${requestedScopeId}' is outside your authorised financial scope.`,
+      });
+    }
+    const item =
+      requestedScopeType === 'team'
+        ? parentDiv?.teams.find((t) => t.scopeId === requestedScopeId)
+        : parentDiv?.projects.find((p) => p.scopeId === requestedScopeId);
+    if (!item) {
+      return {
+        organisationId: ctx.organisationId!,
+        scopeType: requestedScopeType,
+        scopeId: requestedScopeId,
+        period,
+        currency: 'INR',
+        availability: 'missing',
+        isDevFixture: true,
+        sourceLabel: DEV_FINANCE_SOURCE_LABEL,
+        aggregateSalaryExpenditure: null,
+        allocatedBudget: null,
+        budgetUtilisationPct: null,
+        recoveryPct: null,
+        staffCostSharePct: null,
+        headcount: null,
+      };
+    }
+    return {
+      organisationId: ctx.organisationId!,
+      scopeType: requestedScopeType,
+      scopeId: requestedScopeId,
+      period,
+      currency: 'INR',
+      availability: item.availability,
+      isDevFixture: true,
+      sourceLabel: DEV_FINANCE_SOURCE_LABEL,
+      aggregateSalaryExpenditure:
+        item.aggregateSalaryExpenditure !== null
+          ? Math.round(item.aggregateSalaryExpenditure * scale)
+          : null,
+      allocatedBudget:
+        item.allocatedBudget !== null ? Math.round(item.allocatedBudget * scale) : null,
+      budgetUtilisationPct: item.budgetUtilisationPct,
+      recoveryPct: item.recoveryPct,
+      staffCostSharePct: item.staffCostSharePct,
+      headcount: item.headcount,
+    };
+  }
+
+  public getFinancialComparison(
+    params?: { dimension?: 'division' | 'team' | 'project'; period?: string },
+    authContext?: MockAuthContext | null
+  ): FinancialCompareDto {
+    const ctx = this.requireAuthContext(authContext);
+    const scopes = this.getAuthorisedFinanceScopes(ctx, 'finance.compare');
+    const dimension = params?.dimension ?? 'division';
+    const period = params?.period ?? 'month';
+    const scale = this.getPeriodScale(period);
+
+    const authorisedDivs = DEV_DIVISION_FINANCE_FIXTURES.filter(
+      (d) => scopes.hasOrg || scopes.divisionIds.has(d.divisionId)
+    );
+    const rows: FinancialCompareRowDto[] = [];
+    if (dimension === 'division') {
+      for (const d of authorisedDivs) {
+        const actual = Math.round(d.aggregateSalaryExpenditure * scale);
+        const budget = Math.round(d.allocatedBudget * scale);
+        rows.push({
+          entityId: d.divisionId,
+          entityName: d.divisionName,
+          scopeType: 'division',
+          aggregateSalaryExpenditure: actual,
+          allocatedBudget: budget,
+          budgetUtilisationPct: budget > 0 ? Math.round((actual / budget) * 100) : null,
+          recoveryPct: d.recoveryPct,
+          staffCostSharePct: d.staffCostSharePct,
+          availability: 'available',
+        });
+      }
+    } else if (dimension === 'team') {
+      for (const d of DEV_DIVISION_FINANCE_FIXTURES) {
+        for (const t of d.teams) {
+          if (scopes.hasOrg || scopes.divisionIds.has(d.divisionId) || scopes.teamIds.has(t.scopeId)) {
+            rows.push({
+              entityId: t.scopeId,
+              entityName: t.scopeName,
+              scopeType: 'team',
+              aggregateSalaryExpenditure:
+                t.aggregateSalaryExpenditure !== null
+                  ? Math.round(t.aggregateSalaryExpenditure * scale)
+                  : null,
+              allocatedBudget:
+                t.allocatedBudget !== null ? Math.round(t.allocatedBudget * scale) : null,
+              budgetUtilisationPct: t.budgetUtilisationPct,
+              recoveryPct: t.recoveryPct,
+              staffCostSharePct: t.staffCostSharePct,
+              availability: t.availability,
+            });
+          }
+        }
+      }
+    } else {
+      for (const d of DEV_DIVISION_FINANCE_FIXTURES) {
+        for (const p of d.projects) {
+          if (
+            scopes.hasOrg ||
+            scopes.divisionIds.has(d.divisionId) ||
+            scopes.projectIds.has(p.scopeId)
+          ) {
+            rows.push({
+              entityId: p.scopeId,
+              entityName: p.scopeName,
+              scopeType: 'project',
+              aggregateSalaryExpenditure:
+                p.aggregateSalaryExpenditure !== null
+                  ? Math.round(p.aggregateSalaryExpenditure * scale)
+                  : null,
+              allocatedBudget:
+                p.allocatedBudget !== null ? Math.round(p.allocatedBudget * scale) : null,
+              budgetUtilisationPct: p.budgetUtilisationPct,
+              recoveryPct: p.recoveryPct,
+              staffCostSharePct: p.staffCostSharePct,
+              availability: p.availability,
+            });
+          }
+        }
+      }
+    }
+    return {
+      organisationId: ctx.organisationId!,
+      dimension,
+      period,
+      currency: 'INR',
+      availability: rows.length > 0 ? 'available' : 'missing',
+      isDevFixture: true,
+      sourceLabel: DEV_FINANCE_SOURCE_LABEL,
+      rows,
+    };
+  }
+
+  public getFinancialTrends(
+    params?: { scopeType?: FinanceScopeType; scopeId?: string; period?: string },
+    authContext?: MockAuthContext | null
+  ): FinancialTrendsDto {
+    const ctx = this.requireAuthContext(authContext);
+    const scopes = this.getAuthorisedFinanceScopes(ctx, 'finance.trends');
+    const period = params?.period ?? 'month';
+    const scopeType: FinanceScopeType =
+      params?.scopeType ?? (scopes.hasOrg ? 'organisation' : 'division');
+    const scopeId =
+      params?.scopeId ??
+      (scopeType === 'organisation'
+        ? ctx.organisationId!
+        : Array.from(scopes.divisionIds)[0] ?? '');
+
+    if (scopeType === 'organisation' && !scopes.hasOrg) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: 'Organisation-wide financial trends require organisation-scoped finance.trends.',
+      });
+    }
+    if (scopeType === 'division' && !scopes.hasOrg && !scopes.divisionIds.has(scopeId)) {
+      throw new AppError({
+        title: 'Forbidden',
+        status: 403,
+        detail: `Division '${scopeId}' is outside your authorised financial trends scope.`,
+      });
+    }
+
+    const baseDiv =
+      scopeType === 'division'
+        ? DEV_DIVISION_FINANCE_FIXTURES.find((d) => d.divisionId === scopeId)
+        : null;
+    if (scopeType === 'division' && !baseDiv) {
+      return {
+        organisationId: ctx.organisationId!,
+        scopeType,
+        scopeId,
+        period,
+        currency: 'INR',
+        availability: 'missing',
+        isDevFixture: true,
+        sourceLabel: DEV_FINANCE_SOURCE_LABEL,
+        points: [],
+      };
+    }
+
+    const baseExpenditure = baseDiv
+      ? baseDiv.aggregateSalaryExpenditure
+      : DEV_DIVISION_FINANCE_FIXTURES.reduce((s, d) => s + d.aggregateSalaryExpenditure, 0);
+    const baseBudget = baseDiv
+      ? baseDiv.allocatedBudget
+      : DEV_DIVISION_FINANCE_FIXTURES.reduce((s, d) => s + d.allocatedBudget, 0);
+    const baseRecovery = baseDiv ? baseDiv.recoveryPct : 88;
+    const baseStaffShare = baseDiv ? baseDiv.staffCostSharePct : 35;
+
+    const labels = ['M-3', 'M-2', 'M-1', 'Current'];
+    const points: FinancialTrendPointDto[] = labels.map((label, idx) => {
+      const factor = 0.94 + idx * 0.02;
+      const exp = Math.round(baseExpenditure * factor);
+      return {
+        label,
+        dateIso: `2026-0${9 + idx}-01`,
+        aggregateSalaryExpenditure: exp,
+        budgetUtilisationPct: baseBudget > 0 ? Math.round((exp / baseBudget) * 100) : null,
+        recoveryPct: Math.min(100, baseRecovery - 2 + idx),
+        staffCostSharePct: Math.max(0, baseStaffShare + 1 - Math.floor(idx / 2)),
+      };
+    });
+
+    return {
+      organisationId: ctx.organisationId!,
+      scopeType,
+      scopeId,
+      period,
+      currency: 'INR',
+      availability: 'available',
+      isDevFixture: true,
+      sourceLabel: DEV_FINANCE_SOURCE_LABEL,
+      points,
+    };
   }
 }
 

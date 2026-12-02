@@ -11,6 +11,8 @@ import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
 import { CompareDimension, CompareEntityRow } from '@/contracts/models';
 import { useCompareAnalyticsQuery } from '../hooks/useAnalytics';
+import { useFinancialCompareQuery } from '@/features/finance/hooks/useFinance';
+import { useSessionStore } from '@/engines/session/session.service';
 
 function formatMetricValue(val: number | null | undefined, unit: '%' | 'count' | 'hrs'): string {
   if (val === null || val === undefined || Number.isNaN(val)) {
@@ -21,10 +23,12 @@ function formatMetricValue(val: number | null | undefined, unit: '%' | 'count' |
 
 export const CompareScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const canCompareFinance = useSessionStore((s) => s.canSee('finance.compare'));
   const [dimension, setDimension] = useState<CompareDimension>('division');
   const [period, setPeriod] = useState<PeriodPreset>('month');
 
   const { data, isLoading, isError, error, refetch } = useCompareAnalyticsQuery(dimension, period);
+  const financeCompare = useFinancialCompareQuery(dimension, period, canCompareFinance);
 
   return (
     <ListLayout
@@ -120,6 +124,49 @@ export const CompareScreen: React.FC = () => {
               description="No authorised units available for comparison in this period."
             />
           )
+        }
+        ListFooterComponent={
+          canCompareFinance && financeCompare.data && financeCompare.data.rows.length > 0 ? (
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: theme.surface,
+                  borderColor: theme.border,
+                  borderRadius: radius.md,
+                  marginTop: 10,
+                },
+              ]}
+            >
+              <View style={styles.titleRow}>
+                <AppText variant="bodyMedium" weight="700">
+                  Financial Comparison ({financeCompare.data.currency})
+                </AppText>
+                {financeCompare.data.isDevFixture ? (
+                  <Badge label="Dev Fixture" tone="warning" size="sm" />
+                ) : null}
+              </View>
+              {financeCompare.data.rows.map((row) => (
+                <View key={row.entityId} style={styles.metricsRow}>
+                  <View style={styles.metricCell}>
+                    <AppText variant="captionMedium" weight="600">
+                      {row.entityName}
+                    </AppText>
+                  </View>
+                  <View style={styles.metricCell}>
+                    <AppText variant="caption" tone="muted">
+                      Budget: {formatMetricValue(row.budgetUtilisationPct, '%')}
+                    </AppText>
+                  </View>
+                  <View style={styles.metricCell}>
+                    <AppText variant="caption" tone="muted">
+                      Recovery: {formatMetricValue(row.recoveryPct, '%')}
+                    </AppText>
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : undefined
         }
       />
     </ListLayout>

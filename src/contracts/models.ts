@@ -133,6 +133,8 @@ export interface TaskRecipient {
   projectName?: string;
 }
 
+export type TaskType = 'general' | 'office' | 'it' | 'qa' | 'survey' | 'support';
+
 export interface TaskItem {
   id: string;
   organisationId?: string;
@@ -164,13 +166,22 @@ export interface TaskItem {
   isReopened?: boolean;
   reopenedCount?: number;
   assignmentBatchId?: string | null;
+  taskType?: TaskType;
+  suggestedPriority?: TaskPriority;
+  isPriorityOverridden?: boolean;
+  priorityOverrideReason?: string;
+  isWorkflowOverridden?: boolean;
+  workflowOverrideReason?: string;
   workflowSnapshot?: TaskWorkflowSnapshot;
 }
 
 export interface TaskCreateRequest {
   title: string;
   description: string;
-  priority: TaskPriority;
+  priority?: TaskPriority;
+  taskType?: TaskType;
+  priorityOverrideReason?: string;
+  workflowOverrideReason?: string;
   dueAtUtc: string;
   estimatedDurationMinutes?: number;
   attachmentIds?: string[];
@@ -501,4 +512,50 @@ export interface SignalREvent {
   workspaceId: string;
   entityId: string;
   payload?: any;
+}
+
+export interface WorkingCalendarConfig {
+  organisationId: string;
+  divisionId?: string;
+  /** 0 = Sunday .. 6 = Saturday */
+  workingDays: number[];
+  /** ISO date strings (YYYY-MM-DD) treated as holidays */
+  holidays: string[];
+  holidayConflictPolicy: 'shift_forward' | 'shift_backward' | 'skip';
+  isProvisionalPolicy?: boolean;
+}
+
+export interface PrioritySuggestionRuleConfig {
+  urgentMaxDays: number;
+  highMaxDays: number;
+  normalMaxDays: number;
+  isConfigurable: boolean;
+}
+
+export interface TaskChangeRequest {
+  id: string;
+  taskId: string;
+  organisationId: string;
+  requestType: 'hold' | 'extension';
+  status: 'Pending' | 'Approved' | 'Rejected';
+  requestedByEmployeeId: string;
+  requestedAtUtc: string;
+  requestedDueAtUtc?: string;
+  reason: string;
+  decidedByEmployeeId?: string;
+  decidedAtUtc?: string;
+  decisionNote?: string;
+  rowVersion: string;
+}
+
+export interface AssignmentBatchSummary {
+  assignmentBatchId: string;
+  totalTasks: number;
+  openCount: number;
+  inProgressCount: number;
+  holdCount: number;
+  completedCount: number;
+  overdueCount: number;
+  averageProgressPercent: number;
+  tasks: TaskItem[];
 }

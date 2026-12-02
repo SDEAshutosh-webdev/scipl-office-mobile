@@ -55,7 +55,7 @@ export interface CreateDelegationRequest {
 export interface CapabilityMatrixItem {
   key: string;
   label: string;
-  category: 'Tasks' | 'Attendance' | 'Divisions' | 'Teams' | 'Administration' | 'General';
+  category: 'Tasks' | 'Attendance' | 'Divisions' | 'Teams' | 'Administration' | 'Finance' | 'General';
   granted: boolean;
   description: string;
 }
