@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import { create } from 'zustand';
 import { TaskActionCode } from '@/contracts/models';
 import { apiClient } from '@/core/api/client';
+import { useSessionStore, sessionService } from '@/engines/session/session.service';
 import {
   notificationAdapter,
   NotificationPermissionStatus,
@@ -135,7 +136,6 @@ class NotificationEngine {
     rawUrl: string | undefined,
     notificationWorkspaceId?: string
   ): ParsedDeepLinkResult {
-    const { useSessionStore } = require('@/engines/session/session.service');
     const session = useSessionStore.getState();
 
     if (!session.isAuthenticated || !session.user) {
@@ -174,7 +174,6 @@ class NotificationEngine {
     if (!this.registrationProvider) {
       return null;
     }
-    const { useSessionStore, sessionService } = require('@/engines/session/session.service');
     const session = useSessionStore.getState();
     if (!session.isAuthenticated || !session.user || session.isLocked) {
       return null;
@@ -228,7 +227,6 @@ class NotificationEngine {
     notification: IncomingPushNotification,
     deliveryState: NotificationDeliveryState
   ): { accepted: boolean; reason?: string; navigationTarget?: SafeDeepLinkTarget } {
-    const { useSessionStore } = require('@/engines/session/session.service');
     const session = useSessionStore.getState();
 
     if (!session.isAuthenticated || !session.user) {

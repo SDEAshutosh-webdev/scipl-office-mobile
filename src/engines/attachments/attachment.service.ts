@@ -10,6 +10,8 @@ import {
   IAttachmentUploadProvider,
 } from './attachment.types';
 import { attachmentAdapter } from '@/native/adapters/attachment.adapter';
+import { useSessionStore, sessionService } from '@/engines/session/session.service';
+import { offlineService } from '@/engines/offline/offline.service';
 
 interface AttachmentScopeWithGen extends AttachmentOwnershipScope {
   sessionGen: number;
@@ -17,7 +19,6 @@ interface AttachmentScopeWithGen extends AttachmentOwnershipScope {
 }
 
 function getCurrentScope(): AttachmentScopeWithGen | null {
-  const { useSessionStore, sessionService } = require('@/engines/session/session.service');
   const s = useSessionStore.getState();
   if (!s.isAuthenticated || !s.user || !s.organisationId || s.isLocked) {
     return null;
@@ -176,7 +177,6 @@ class AttachmentService {
 
   private async getDurableProtectedSet(): Promise<Set<string> | null> {
     try {
-      const { offlineService } = require('@/engines/offline/offline.service');
       const durableUris: string[] = await offlineService.getAllDurableProtectedUris();
       return new Set<string>(durableUris);
     } catch {
@@ -470,9 +470,8 @@ class AttachmentService {
     if (!scope) {
       throw new Error('Authenticated, unlocked session required to upload attachments.');
     }
-    const { appConfig } = require('@/core/config');
-    if (provider.isSimulatedDevProvider && !appConfig.useMockApi) {
-      throw new Error('Simulated upload provider is prohibited when mock API mode is disabled.');
+    if (provider.isSimulatedDevProvider) {
+      throw new Error('Simulated upload provider is prohibited.');
     }
     if (!session.file.localUri || !session.file.localUri.trim()) {
       throw new Error('Attachment upload requires an actual local file reference (localUri).');

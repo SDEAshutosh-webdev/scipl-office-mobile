@@ -4,6 +4,8 @@ import { audioAdapter, FeedbackSoundName } from '@/native/adapters/audio.adapter
 import { hapticAdapter, FeedbackHapticType } from '@/native/adapters/haptic.adapter';
 import { secureStorage } from '@/core/storage/secureStorage';
 import { getMonotonicNowMs } from '@/engines/app-lock/appLock.service';
+import { useSessionStore, sessionService } from '@/engines/session/session.service';
+import { voiceService } from '@/engines/voice/voice.service';
 
 export type SemanticFeedbackEvent =
   | 'task.assigned'
@@ -241,7 +243,6 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => {
         metadata?.sessionGeneration !== undefined ||
         metadata?.workspaceGeneration !== undefined
       ) {
-        const { sessionService } = require('@/engines/session/session.service');
         if (
           metadata.sessionGeneration !== undefined &&
           sessionService.getSessionGeneration() !== metadata.sessionGeneration
@@ -284,7 +285,6 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => {
       const { soundEnabled, interactionSoundsEnabled, hapticEnabled } = get();
       const isAppActive =
         AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
-      const { voiceService } = require('@/engines/voice/voice.service');
       const voiceState = voiceService.getRecorderState().state;
       const isVoiceActive =
         voiceState === 'requesting_permission' ||
@@ -314,7 +314,6 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => {
         const toastSensitivity: 'public' | 'confidential' =
           metadata?.sensitivity === 'public' ? 'public' : 'confidential';
 
-        const { useSessionStore } = require('@/engines/session/session.service');
         const sessionState = useSessionStore.getState();
         const isLockedOrBackground =
           !isAppActive || (sessionState.isAuthenticated && sessionState.isLocked);

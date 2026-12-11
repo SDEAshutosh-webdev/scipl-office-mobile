@@ -1,6 +1,5 @@
 function inlineAllowedEnvVars({ types: t }) {
   const ALLOWED_ENV_KEYS = new Set([
-    'USE_MOCK_API',
     'API_BASE_URL',
     'ENABLE_NATIVE_STORAGE_DIAGNOSTIC',
   ]);

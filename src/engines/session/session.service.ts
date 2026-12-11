@@ -11,7 +11,6 @@ import {
   canAccessResource,
 } from '@/core/auth/authorization';
 import { apiClient } from '@/core/api/client';
-import { appConfig } from '@/core/config';
 import { queryClient } from '@/core/query/client';
 import { secureStorage, isSyntheticMockToken } from '@/core/storage/secureStorage';
 import { biometricAdapter } from '@/native/adapters/biometric.adapter';
@@ -38,7 +37,7 @@ export interface UserSession {
 export interface SessionCredentials {
   accessToken: string;
   refreshToken: string;
-  source?: 'mock' | 'real';
+  source?: 'real';
 }
 
 interface SessionState {
@@ -110,7 +109,6 @@ export const useSessionStore = create<SessionState>((set, get) => {
     apiClient.setToken(null);
     apiClient.setOrganisation(null);
     apiClient.setActiveUserId(undefined);
-    apiClient.setAuthContext(null);
     apiClient.cancelOrganisationRequests();
     realtimeService.disconnect();
     attachmentService.clear();
@@ -167,11 +165,8 @@ export const useSessionStore = create<SessionState>((set, get) => {
     lastSignOutPersistenceError: null,
 
     activateSession: async (credentials, rawProfile) => {
-      if (
-        !appConfig.useMockApi &&
-        (isSyntheticMockToken(credentials.accessToken) || isSyntheticMockToken(credentials.refreshToken))
-      ) {
-        throw new Error('Synthetic mock credentials are rejected in real/release mode.');
+      if (isSyntheticMockToken(credentials.accessToken) || isSyntheticMockToken(credentials.refreshToken)) {
+        throw new Error('Synthetic mock credentials are rejected.');
       }
       const profile = validateUnifiedUserProfile(rawProfile);
       const gen = ++sessionGeneration;
@@ -185,7 +180,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
         return;
       }
 
-      const source = credentials.source ?? (appConfig.useMockApi ? 'mock' : 'real');
+      const source = credentials.source ?? 'real';
 
       await enqueuePersistence(async () => {
         if (gen !== sessionGeneration) {
@@ -235,15 +230,6 @@ export const useSessionStore = create<SessionState>((set, get) => {
       apiClient.setToken(credentials.accessToken);
       apiClient.setActiveUserId(profile.accountId);
       apiClient.setOrganisation(profile.organisationId);
-      apiClient.setAuthContext({
-        userId: profile.accountId,
-        employeeId: profile.employeeId,
-        displayName: profile.displayName,
-        designation: profile.designation,
-        organisationId: profile.organisationId,
-        roleAssignments: profile.roleAssignments,
-        memberships: profile.memberships,
-      });
 
       const sessionUser: UserSession = {
         userId: profile.employeeId,
@@ -340,83 +326,8 @@ export const useSessionStore = create<SessionState>((set, get) => {
             const shouldLockOnRestore = appLockEnabled;
             const nextLockId = shouldLockOnRestore ? ++lockInstanceCounter : get().lockInstanceId;
 
-            if (appConfig.useMockApi) {
-              if (gen !== sessionGeneration) {
-                return false;
-              }
-              apiClient.setToken(accessToken);
-              apiClient.setActiveUserId(data.accountId);
-              apiClient.setOrganisation(data.organisationId);
-              apiClient.setAuthContext({
-                userId: data.accountId,
-                employeeId: data.employeeId,
-                organisationId: data.organisationId,
-                roleAssignments: data.roleAssignments ?? [],
-                memberships: data.memberships ?? null,
-              });
-
-              // Validate mock token (including expiry after cold-start registry loss) via /me
-              let serverProfile: UnifiedUserProfile;
-              try {
-                const rawProfile = await apiClient.get<UnifiedUserProfile>('/me');
-                serverProfile = validateUnifiedUserProfile(rawProfile);
-              } catch {
-                return await failClosed(false, true);
-              }
-
-              if (gen !== sessionGeneration) {
-                return false;
-              }
-              if (
-                serverProfile.accountId !== data.accountId ||
-                serverProfile.employeeId !== data.employeeId ||
-                serverProfile.organisationId !== data.organisationId
-              ) {
-                return await failClosed(false, true);
-              }
-
-              // Gate A4: Use validated server/profile authority; never override with stale persisted roles/capabilities.
-              const restoredProfile: UnifiedUserProfile = serverProfile;
-              apiClient.setAuthContext({
-                userId: restoredProfile.accountId,
-                employeeId: restoredProfile.employeeId,
-                displayName: restoredProfile.displayName,
-                designation: restoredProfile.designation,
-                organisationId: restoredProfile.organisationId,
-                roleAssignments: restoredProfile.roleAssignments,
-                memberships: restoredProfile.memberships,
-              });
-
-              set({
-                isAuthenticated: true,
-                hasRestoredCredentials: true,
-                isLocked: shouldLockOnRestore,
-                appLockEnabled,
-                lockInstanceId: nextLockId,
-                accountId: restoredProfile.accountId,
-                employeeId: restoredProfile.employeeId,
-                organisationId: restoredProfile.organisationId,
-                roleAssignments: restoredProfile.roleAssignments,
-                memberships: restoredProfile.memberships,
-                profile: restoredProfile,
-                user: {
-                  userId: restoredProfile.employeeId,
-                  accountId: restoredProfile.accountId,
-                  employeeId: restoredProfile.employeeId,
-                  organisationId: restoredProfile.organisationId,
-                  name: restoredProfile.displayName,
-                  phone: restoredProfile.phone ?? '',
-                  accessToken,
-                  refreshToken: refreshToken || '',
-                },
-                capabilities: restoredProfile.effectiveCapabilities,
-                isRestoring: false,
-              });
-              if (gen === sessionGeneration) {
-                await offlineService.initialize().catch(() => undefined);
-                await useSyncStore.getState().restoreFromOfflineDb(restoredProfile.accountId, restoredProfile.organisationId).catch(() => undefined);
-              }
-              return true;
+            if (gen !== sessionGeneration) {
+              return false;
             }
 
             // Real API mode: credential restoration does NOT grant authentication without server validation.
@@ -454,15 +365,6 @@ export const useSessionStore = create<SessionState>((set, get) => {
 
               apiClient.setActiveUserId(profile.accountId);
               apiClient.setOrganisation(profile.organisationId);
-              apiClient.setAuthContext({
-                userId: profile.accountId,
-                employeeId: profile.employeeId,
-                displayName: profile.displayName,
-                designation: profile.designation,
-                organisationId: profile.organisationId,
-                roleAssignments: profile.roleAssignments,
-                memberships: profile.memberships,
-              });
 
               set({
                 isAuthenticated: true,
@@ -549,15 +451,10 @@ export const useSessionStore = create<SessionState>((set, get) => {
             return null;
           }
 
-          const res = appConfig.useMockApi
-            ? {
-              accessToken: `mock_refreshed_token_${Date.now()}`,
-              refreshToken: `mock_refreshed_rt_${Date.now()}`,
-            }
-            : await apiClient.post<{ accessToken: string; refreshToken: string }>(
-              '/auth/refresh',
-              { refreshToken }
-            );
+          const res = await apiClient.post<{ accessToken: string; refreshToken: string }>(
+            '/auth/refresh',
+            { refreshToken }
+          );
           const newAccessToken = res.accessToken;
           const newRefreshToken = res.refreshToken;
 
@@ -702,7 +599,6 @@ export const useSessionStore = create<SessionState>((set, get) => {
     },
 
     bumpPermissionGeneration: () => {
-      const { queryClient } = require('@/core/query/client');
       queryClient.clear();
       set((state) => ({ permissionGeneration: state.permissionGeneration + 1 }));
     },
@@ -755,15 +651,6 @@ export const useSessionStore = create<SessionState>((set, get) => {
       const hadRevocation = capabilityRevoked || roleRevoked || membershipRevoked;
 
       apiClient.setOrganisation(validated.organisationId);
-      apiClient.setAuthContext({
-        userId: validated.accountId,
-        employeeId: validated.employeeId,
-        displayName: validated.displayName,
-        designation: validated.designation,
-        organisationId: validated.organisationId,
-        roleAssignments: validated.roleAssignments,
-        memberships: validated.memberships,
-      });
 
       set((s) => ({
         organisationId: validated.organisationId,

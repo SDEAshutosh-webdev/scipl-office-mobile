@@ -57,6 +57,7 @@ ios/.xcode.env.local
 
 # Generated bundles, coverage & review archives
 coverage/
+web/dist/
 diagnostics/*.bundle
 diagnostics/*.bundle.map
 PHASE-*.zip

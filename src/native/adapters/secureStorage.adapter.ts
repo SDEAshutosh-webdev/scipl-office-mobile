@@ -1,5 +1,4 @@
 import * as Keychain from 'react-native-keychain';
-import { appConfig } from '@/core/config';
 
 export interface ISecureStorageAdapter {
   setItem(key: string, value: string): Promise<void>;
@@ -9,11 +8,10 @@ export interface ISecureStorageAdapter {
 }
 
 const REAL_SERVICE_PREFIX = 'com.scipl.office.secure.real.';
-const MOCK_SERVICE_PREFIX = 'com.scipl.office.secure.mock.';
 const DIAG_PRIMARY_SERVICE_PREFIX = 'com.scipl.office.secure.diag.primary.';
 const DIAG_SECONDARY_SERVICE_PREFIX = 'com.scipl.office.secure.diag.secondary.';
 
-export type CredentialNamespace = 'real' | 'mock' | 'diag_primary' | 'diag_secondary';
+export type CredentialNamespace = 'real' | 'diag_primary' | 'diag_secondary';
 
 export class NativeSecureStorageAdapter implements ISecureStorageAdapter {
   private readonly knownServices = new Set<string>();
@@ -24,11 +22,8 @@ export class NativeSecureStorageAdapter implements ISecureStorageAdapter {
   }
 
   private getActivePrefix(): string {
-    const ns: CredentialNamespace =
-      this.namespaceOverride ?? (appConfig.useMockApi ? 'mock' : 'real');
+    const ns: CredentialNamespace = this.namespaceOverride ?? 'real';
     switch (ns) {
-      case 'mock':
-        return MOCK_SERVICE_PREFIX;
       case 'diag_primary':
         return DIAG_PRIMARY_SERVICE_PREFIX;
       case 'diag_secondary':

@@ -1,6 +1,6 @@
 # Agent handover status
 
-- Active phase: **PRODUCT DESIGN FREEZE — IMPLEMENTATION TEMPORARILY PAUSED** (Reason: Further product design maturation, executive information hierarchy refinement, minimum-click user experience, department-specific custom workflows and Managing Director feedback). Previous Phase 6 baseline (`101b7a8`): reconciled canonical [PRODUCT-DECISION-REGISTER.md](../product/PRODUCT-DECISION-REGISTER.md) (`PDR-02`, `PDR-03`, `PDR-04`, `PDR-05`, `PDR-06`, `PDR-07`, `PDR-09`, `PDR-10` **APPROVED BY PRODUCT OWNER 2026-12-02**; `PDR-01` & `PDR-08` **PENDING**), `PDR-10` executive financial insights & `PDR-02`–`PDR-09` policy alignments, 13-section `docs/backend-development-kit/`, `tsc` (`0`), `lint` (`0`), **56/56 Jest suites (359/359 tests)**, and Metro release bundle (`0`). Next authorised activity: repository-wide gap analysis against the newly approved final product design. No implementation changes are authorised until further Product Owner instruction. Physical device screenshots & iOS build remain BLOCKED.
+- Active phase: **MOCK REMOVAL, BACKEND KIT & WEB TARGET COMPLETE (2026-12-11)** — Removed all mock data, mock transport, mock profiles, and `USE_MOCK_API` from `src/` & `scripts/start-mock.js`; removed mock-dependent tests; packaged `SCIPL-OFFICE-BACKEND-DEVELOPMENT-KIT.zip`; added `web/` Vite + `react-native-web@0.21.4` + `react-dom@19.3.0` target with in-memory `secureStorage.adapter.web.ts` and fail-closed `biometric.adapter.web.ts` / `voice.adapter.web.ts`. Verified `npm run web:build` (`0`), `tsc --noEmit` (`0`), `eslint` (`0`), **16/16 Jest suites (89/89 tests)** (`0`), and Metro Android release bundle (`0`). Live browser runtime verification, Android Gradle native build, physical device runtime, iOS build, and real backend Phase 6A/6B integration remain pending/BLOCKED.
 - Checkpoint: Branch `main` (`https://github.com/SDEAshutosh-webdev/scipl-office-mobile.git`, fast-forwarded from `chore/phase2a-rn-0.88.1-upgrade` with full history; CI/CD deferred per project owner).
 - Historical Approvals:
   - Phase 2A: **APPROVED**
@@ -20,7 +20,7 @@
   - **Phase 6A:** Final API contracts (deferred from Phase 3 until after Phase 6)
   - **Phase 6B:** Backend integration
   - **Phase 7:** Production validation
-- Backend: not ready; explicit development mocks permitted only when `USE_MOCK_API=true` (or `1`) in `__DEV__`.
+- Backend: not yet connected; all client-side mock data and `USE_MOCK_API` transport removed per Product Owner directive (`2026-12-11`). App targets `appConfig.apiBaseUrl` (`https://api.office.scipl.internal/api/v1` or `API_BASE_URL`) exclusively.
 - Production verdict: **NOT APPROVED** — pending Phases 5–7 and mandatory physical hardware release gates.
 
 ## Update after each bounded task

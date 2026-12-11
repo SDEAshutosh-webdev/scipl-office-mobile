@@ -1,5 +1,4 @@
 import { activateTestSession } from '../helpers/sessionTestHelper';
-import { MOCK_PROFILES } from '@/core/auth/mockProfiles.dev';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { AppState, NativeModules } from 'react-native';
@@ -11,8 +10,6 @@ import { audioAdapter, AudioAdapter } from '@/native/adapters/audio.adapter';
 import { hapticAdapter, HapticAdapter } from '@/native/adapters/haptic.adapter';
 
 describe('Phase 4C Native Feedback Engine & Sathi Toast Workflow', () => {
-  const originalUseMock = appConfig.useMockApi;
-
   beforeEach(() => {
     jest.restoreAllMocks();
     useFeedbackStore.getState().resetOnSessionChange();
@@ -24,10 +21,6 @@ describe('Phase 4C Native Feedback Engine & Sathi Toast Workflow', () => {
       currentToast: null,
     });
     (AppState as { currentState: string }).currentState = 'active';
-  });
-
-  afterAll(() => {
-    appConfig.useMockApi = originalUseMock;
   });
 
   test('maps all semantic events to sound, haptic, and Sathi mascot toast', () => {
@@ -238,7 +231,6 @@ describe('Phase 4C Native Feedback Engine & Sathi Toast Workflow', () => {
 
     try {
       appConfig.apiBaseUrl = `http://127.0.0.1:${port}`;
-      appConfig.useMockApi = false;
       await activateTestSession();
 
       const mutation = useCreateTaskMutation();
@@ -306,10 +298,10 @@ describe('Phase 4C Native Feedback Engine & Sathi Toast Workflow', () => {
     });
     expect(useFeedbackStore.getState().currentToast).not.toBeNull();
 
-    await activateTestSession(MOCK_PROFILES['acc-dm-01']);
+    await activateTestSession({ accountId: 'acc-dm-01', employeeId: 'emp-dm-01', organisationId: 'org-test-02' });
     expect(useFeedbackStore.getState().currentToast).toBeNull();
     expect(stopSpy).toHaveBeenCalled();
-    await activateTestSession(MOCK_PROFILES['acc-md-01']);
+    await activateTestSession({ accountId: 'acc-md-01', employeeId: 'emp-md-01', organisationId: 'org-test-01' });
 
     // Stale callback from original Workspace A (wsGenA) must be rejected even though activeWorkspaceId is 'A' again
     playSpy.mockClear();

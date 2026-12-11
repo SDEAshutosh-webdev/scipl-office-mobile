@@ -1,30 +1,76 @@
 import { useSessionStore } from '@/engines/session/session.service';
-import { MOCK_PROFILES } from '@/core/auth/mockProfiles.dev';
-import { appConfig } from '@/core/config';
 import type { UnifiedUserProfile } from '@/contracts/unifiedProfile';
+
+const BASE_TEST_PROFILE: UnifiedUserProfile = {
+  accountId: 'acc-test-01',
+  employeeId: 'emp-md-01',
+  organisationId: 'org-test-01',
+  displayName: 'Test User',
+  designation: 'Managing Director',
+  phone: '9999999999',
+  permissionVersion: 'v1',
+  roleAssignments: [
+    {
+      roleId: 'role-md',
+      roleCode: 'MANAGING_DIRECTOR',
+      scopeType: 'organisation',
+      scopeId: 'org-test-01',
+      capabilities: [
+        'dashboard.view',
+        'task.view',
+        'task.create',
+        'task.assign',
+        'task.review',
+        'task.close',
+        'task.reopen',
+        'task.hold',
+        'task.extend',
+        'task.comment',
+        'task.attach',
+        'admin.view',
+      ],
+    },
+  ],
+  memberships: {
+    organisationId: 'org-test-01',
+    divisionIds: ['div-1'],
+    teamIds: ['team-1'],
+    projectIds: ['proj-1'],
+  },
+  effectiveCapabilities: [
+    'dashboard.view',
+    'task.view',
+    'task.create',
+    'task.assign',
+    'task.review',
+    'task.close',
+    'task.reopen',
+    'task.hold',
+    'task.extend',
+    'task.comment',
+    'task.attach',
+    'admin.view',
+  ],
+};
 
 export async function activateTestSession(
   overrides?: Partial<UnifiedUserProfile>,
   tokens?: { accessToken?: string; refreshToken?: string }
 ): Promise<UnifiedUserProfile> {
-  const base = MOCK_PROFILES['acc-md-01'];
   const profile: UnifiedUserProfile = {
-    ...base,
+    ...BASE_TEST_PROFILE,
     ...overrides,
     memberships: {
-      ...base.memberships,
+      ...BASE_TEST_PROFILE.memberships,
       ...(overrides?.memberships ?? {}),
-      organisationId: overrides?.organisationId ?? base.organisationId,
+      organisationId: overrides?.organisationId ?? BASE_TEST_PROFILE.organisationId,
     },
   };
-  const isMock = appConfig.useMockApi;
-  const now = Date.now();
-  const defaultMockToken = `mock_jwt_token_${profile.accountId}_${now}_exp_${now + 3600_000}_test`;
   await useSessionStore.getState().activateSession(
     {
-      accessToken: tokens?.accessToken ?? (isMock ? defaultMockToken : 'real_jwt_test'),
-      refreshToken: tokens?.refreshToken ?? (isMock ? 'mock_refresh_test' : 'real_refresh_test'),
-      source: isMock ? 'mock' : 'real',
+      accessToken: tokens?.accessToken ?? 'real_jwt_test',
+      refreshToken: tokens?.refreshToken ?? 'real_refresh_test',
+      source: 'real',
     },
     profile
   );

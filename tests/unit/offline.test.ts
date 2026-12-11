@@ -1,5 +1,4 @@
 import { activateTestSession } from '../helpers/sessionTestHelper';
-import { appConfig } from '@/core/config';
 import { offlineDbAdapter, IOfflineDbDriver, SqlParam, SqlRow, SqlStatement } from '@/native/adapters/offlineDb.adapter';
 import { offlineService, computeBackoffDelayMs } from '@/engines/offline/offline.service';
 import { useSyncStore } from '@/engines/sync/sync.service';
@@ -173,7 +172,6 @@ class InMemoryOfflineDbDriver implements IOfflineDbDriver {
 
 describe('Phase 4 Checkpoint 3: Offline SQLite Engine', () => {
   let driver: InMemoryOfflineDbDriver;
-  const origUseMock = appConfig.useMockApi;
 
   beforeEach(async () => {
     driver = new InMemoryOfflineDbDriver();
@@ -182,14 +180,12 @@ describe('Phase 4 Checkpoint 3: Offline SQLite Engine', () => {
     useSyncStore.getState().clearOutbox();
     useSyncStore.getState().setBackendReplayApproved(false);
     attachmentService.clear();
-    appConfig.useMockApi = true;
 
     await activateTestSession();
   });
 
   afterEach(() => {
     offlineDbAdapter.setDriverForTesting(null);
-    appConfig.useMockApi = origUseMock;
   });
 
   it('runs versioned migrations idempotently and rejects storing auth tokens in SQLite', async () => {
@@ -266,7 +262,6 @@ describe('Phase 4 Checkpoint 3: Offline SQLite Engine', () => {
   });
 
   it('refuses automatic replay when backend is unapproved in real mode and applies exponential backoff', async () => {
-    appConfig.useMockApi = false;
     useSyncStore.setState({ isOnline: false });
     await useSyncStore.getState().enqueueMutation('/tasks', { title: 'Real Mode Queued' }, useSessionStore.getState().organisationId);
     useSyncStore.setState({ isOnline: true });

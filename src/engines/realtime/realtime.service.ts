@@ -1,6 +1,5 @@
 import { queryClient } from '@/core/query/client';
 import { queryKeys } from '@/core/query/keys';
-import { appConfig } from '@/core/config';
 import { useNotificationStore } from '../notifications/notification.service';
 import { useFeedbackStore } from '../feedback/feedback.service';
 import { SignalREvent } from '@/contracts/models';
@@ -103,27 +102,7 @@ class RealtimeService {
     }
 
     // Never simulate successful production SignalR connectivity when no real provider is configured
-    if (!appConfig.useMockApi) {
-      this.status = 'Unavailable';
-      return;
-    }
-
-    // Development-only mock transport connection
-    this.connectTimer = setTimeout(() => {
-      if (
-        gen !== this.connectionGeneration ||
-        this.currentWorkspaceId !== workspaceId ||
-        this.status === 'Disconnected'
-      ) {
-        return;
-      }
-      this.status = 'Connected';
-      this.reconnectAttempts = 0;
-      this.connectTimer = null;
-    }, 150);
-    if (typeof (this.connectTimer as unknown as { unref?: () => void }).unref === 'function') {
-      (this.connectTimer as unknown as { unref: () => void }).unref();
-    }
+    this.status = 'Unavailable';
   }
 
   public disconnect(): void {
@@ -194,13 +173,6 @@ class RealtimeService {
         });
         break;
     }
-  }
-
-  public emitMockServerEvent(event: SignalREvent): void {
-    if (!appConfig.useMockApi) {
-      return;
-    }
-    this.handleEvent(event);
   }
 
   public handleDisconnectRecovery(): void {

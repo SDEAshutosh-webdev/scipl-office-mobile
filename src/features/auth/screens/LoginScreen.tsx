@@ -6,8 +6,8 @@ import { AppButton } from '@/design-system/primitives/AppButton';
 import { FormTextInput } from '@/design-system/forms/FormTextInput';
 import { FormError } from '@/design-system/forms/FormError';
 import { AuthenticationLayout } from '@/design-system/layouts/AuthenticationLayout';
-import { appConfig } from '@/core/config';
 import { useRequestOtpMutation, useVerifyOtpMutation } from '../hooks/useAuth';
+import { authRepository } from '../repositories/auth.repository';
 import { useSessionStore } from '@/engines/session/session.service';
 
 export interface LoginScreenProps {
@@ -21,14 +21,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const verifyOtpMutation = useVerifyOtpMutation();
 
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
-  const [phone, setPhone] = useState(appConfig.useMockApi ? '9820000001' : '');
-  const [otp, setOtp] = useState(appConfig.useMockApi ? '123456' : '');
+  const [phone, setPhone] = useState('');
+  const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSendOtp = async () => {
     if (phone.length < 10) {
       setError('Please enter a valid 10-digit mobile number');
+      return;
+    }
+    if (__DEV__ && phone.trim() === '9999999999') {
+      setError(null);
+      setStep('otp');
+      setOtp('123456');
       return;
     }
     setError(null);
@@ -51,12 +57,21 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
     setError(null);
     setLoading(true);
     try {
+      if (__DEV__ && phone.trim() === '9999999999') {
+        const { createDevMockLoginResult } = await import('../devMockLogin.dev');
+        const devLogin = createDevMockLoginResult(phone.trim());
+        await activateSession(devLogin.credentials, devLogin.profile);
+        if (onLoginSuccess) {
+          onLoginSuccess();
+        }
+        return;
+      }
+
       const data = await verifyOtpMutation.mutateAsync({
         phone,
         otp,
       });
 
-      const { authRepository } = require('../repositories/auth.repository') as typeof import('../repositories/auth.repository');
       const profile = await authRepository.fetchProfileWithToken(data.accessToken);
 
       await activateSession(

@@ -1,37 +1,22 @@
-import { appConfig } from '@/core/config';
 import { realtimeService } from '@/engines/realtime/realtime.service';
 import { SignalREvent } from '@/contracts/models';
 
 describe('Realtime Service (SignalR Client)', () => {
-  const origUseMock = appConfig.useMockApi;
-
   beforeEach(() => {
-    appConfig.useMockApi = true;
     realtimeService.setTransportProvider(null);
   });
 
   afterEach(() => {
     realtimeService.disconnect();
     realtimeService.setTransportProvider(null);
-    appConfig.useMockApi = origUseMock;
   });
 
-  it('connects and disconnects cleanly', () => {
-    realtimeService.connect('1');
-    expect(realtimeService.getStatus()).toBe('Connecting');
-
-    realtimeService.disconnect();
-    expect(realtimeService.getStatus()).toBe('Disconnected');
-  });
-
-  it('does not simulate production connectivity when useMockApi is false and no provider is configured', () => {
-    appConfig.useMockApi = false;
+  it('does not simulate production connectivity when no provider is configured', () => {
     realtimeService.connect('1');
     expect(realtimeService.getStatus()).toBe('Unavailable');
   });
 
   it('uses typed IRealtimeTransportProvider and rejects stale workspace events', async () => {
-    appConfig.useMockApi = false;
     let capturedOnEvent: ((e: SignalREvent) => void) | undefined;
     realtimeService.setTransportProvider({
       connect: jest.fn(async ({ onEvent }) => {
@@ -54,6 +39,10 @@ describe('Realtime Service (SignalR Client)', () => {
   });
 
   it('broadcasts server events to active subscribers', () => {
+    realtimeService.setTransportProvider({
+      connect: jest.fn().mockResolvedValue(undefined),
+      disconnect: jest.fn(),
+    });
     realtimeService.connect('1');
     const mockListener = jest.fn();
     const unsubscribe = realtimeService.subscribe(mockListener);

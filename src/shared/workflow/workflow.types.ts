@@ -121,20 +121,6 @@ export const DEFAULT_UNRESOLVED_POLICY_BOUNDARIES: WorkflowPolicyBoundaries = {
   multiAssigneeExecutionMode: 'unresolved',
 };
 
-/**
- * Explicit development/test policy fixture for exercising full V58 transitions
- * while PDR-01..09 remain pending Product Owner sign-off for production.
- */
-export const DEV_SIMULATION_POLICY_BOUNDARIES: WorkflowPolicyBoundaries = {
-  workflowSelectionMode: 'manual',
-  autoPriorityEnabled: false,
-  enforceSeparationOfDuties: true,
-  workingDayCalendarMode: 'calendar_days',
-  holdExtensionAuthority: 'manager_approval',
-  checklistDependencyGateMode: 'hard_block',
-  multiAssigneeExecutionMode: 'independent_batch',
-};
-
 export interface TaskWorkflowSnapshot {
   taskId: string;
   organisationId?: string;

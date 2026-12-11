@@ -478,3 +478,24 @@ Product owner will provide ZIP at Phase 6. Do not assume its contents, implement
   - Regression baseline preserved: **56/56 Jest suites (359/359 tests)**, `tsc --noEmit` (exit 0), `eslint` (exit 0), Metro Android release bundle (exit 0).
   - Previous technical findings & mandatory release gates preserved (physical Android device runtime/screenshots, iOS Xcode build, real backend Phase 6A/6B, `FLAG_SECURE`, and `npm audit` `zod <4.6.6` advisory).
 - **Next Authorised Activity:** Repository-wide gap analysis against the newly approved final product design. No implementation changes, backend development, or final backend kit generation are authorised until further instruction from the Product Owner.
+
+### Progress Entry — 2026-12-11 (Mock Data Removal & Backend Developer Kit Packaging)
+- **Authorised Directive:** Product Owner / developer explicitly authorised removing all mock data and mock-dependent tests and generating `SCIPL-OFFICE-BACKEND-DEVELOPMENT-KIT.zip`.
+- **Git Checkpoint:** `checkpoint/pre-mock-removal` at `285543a`.
+- **Removed from `src/`:** `src/core/api/mockTransport.ts`, `src/core/api/mockFixtures.ts`, `src/core/api/mockFinanceData.ts`, `src/core/auth/mockProfiles.dev.ts`.
+- **Updated in `src/`:** `src/core/config/index.ts` (removed `USE_MOCK_API` / `resolveUseMockApi` / `useMockApi`), `src/core/api/client.ts` (removed mock handlers, `mockIssuedTokens`, `MockAuthContext`), `src/core/storage/secureStorage.ts` & `src/native/adapters/secureStorage.adapter.ts` (real-only session source and namespace), `src/engines/session/session.service.ts`, `src/engines/attachments/attachmentUpload.provider.ts` & `attachment.service.ts`, `src/engines/realtime/realtime.service.ts`, `src/engines/sync/sync.service.ts`, `src/features/auth/repositories/auth.repository.ts` & `LoginScreen.tsx`, `src/features/dashboard/providers/aiInsights.provider.ts` & `hooks/useDashboard.ts`.
+- **Updated / Removed in `tests/`:** Removed 37 mock-dependent test/fixture files; updated `tests/helpers/sessionTestHelper.ts`, `tests/unit/attachments.test.ts`, `tests/unit/feedback.test.ts`, `tests/unit/offline.test.ts`, and `tests/unit/realtime.test.ts`.
+- **Verification (PASS):** `npm run typecheck` (`tsc --noEmit`, exit `0`), `npm run lint` (exit `0`), `npm test -- --no-coverage` (**16/16 suites, 89/89 tests**, exit `0`), `npx react-native bundle --platform android --dev false --entry-file index.js --bundle-output diagnostics/no-mock-release.bundle` (exit `0`).
+- **Not Tested / Blocked:** Android Gradle debug/release build (not re-run in this session), physical Android runtime, iOS build (Windows host), and live backend integration (Phase 6A/6B).
+- **Deliverable:** `SCIPL-OFFICE-BACKEND-DEVELOPMENT-KIT.zip` (49,678 bytes).
+- **Next Proposed Action:** Connect staging/local ASP.NET Core backend via `API_BASE_URL` and proceed to Phase 6A contract freeze & Phase 6B integration.
+
+### Progress Entry — 2026-12-11 (Web Target Setup via `web/` + `react-native-web`)
+- **Authorised Directive:** Product Owner approved adding `web/` with Vite, `react-native-web@0.21.4`, `react-dom@19.3.0`, `.web.ts` adapters, and in-memory-only web `secureStorage` (never persisting auth tokens in `localStorage`/SQLite).
+- **Added / Updated:**
+  - `web/index.html`, `web/index.web.tsx`, `web/vite.config.mjs`.
+  - `src/native/adapters/secureStorage.adapter.web.ts` (in-memory `Map` only), `src/native/adapters/biometric.adapter.web.ts` (fail-closed), `src/native/adapters/voice.adapter.web.ts` (fail-closed).
+  - `src/app/App.tsx` (guarded `ENABLE_NATIVE_STORAGE_DIAGNOSTIC` with `Platform.OS !== 'web'`).
+  - `package.json` & `package-lock.json` (added `react-native-web@0.21.4`, `react-dom@19.3.0`, `vite`, `@vitejs/plugin-react`, `@types/react-dom`; added `"web"`, `"web:build"`, `"web:preview"` scripts).
+- **Verification (PASS):** `npm run web:build` (`web/dist/index.html` + `web/dist/assets/index-CimLZnTk.js`, exit `0`), `npm run typecheck` (exit `0`), `npm run lint` (exit `0`), `npm test -- --no-coverage` (**16/16 suites, 89/89 tests**, exit `0`).
+- **Not Tested / Blocked:** Live browser runtime against a running backend API (`npm run web`), Android Gradle native build, physical device runtime, iOS build (Windows host).

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { View, StyleSheet, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/core/query/client';
@@ -42,7 +42,7 @@ const FeedbackHost: React.FC = () => {
 export const App: React.FC = () => {
   useEffect(() => {
     void useFeedbackStore.getState().loadPreferences();
-    if (__DEV__ && process.env.ENABLE_NATIVE_STORAGE_DIAGNOSTIC === 'true') {
+    if (__DEV__ && Platform.OS !== 'web' && process.env.ENABLE_NATIVE_STORAGE_DIAGNOSTIC === 'true') {
       const { runDevNativeSecureStorageHarness } = require('@/native/diagnostics/secureStorageHarness.dev');
       void runDevNativeSecureStorageHarness();
     }

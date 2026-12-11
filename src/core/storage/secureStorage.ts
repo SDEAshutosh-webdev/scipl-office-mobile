@@ -1,5 +1,5 @@
-import { appConfig } from '@/core/config';
 import { secureStorageAdapter } from '@/native/adapters/secureStorage.adapter';
+import { validateUnifiedUserProfile } from '@/contracts/unifiedProfile';
 
 const KEYS = {
   ACCESS_TOKEN: 'scipl_access_token',
@@ -12,7 +12,7 @@ const KEYS = {
   FEEDBACK_PREFS: 'scipl_feedback_prefs',
 };
 
-export type SessionSource = 'mock' | 'real';
+export type SessionSource = 'real';
 
 export interface StoredUserProfile {
   userId: string;
@@ -27,8 +27,8 @@ export function isSyntheticMockToken(token: string | null | undefined): boolean 
 
 export const secureStorage = {
   async saveTokens(accessToken: string, refreshToken: string): Promise<void> {
-    if (!appConfig.useMockApi && (isSyntheticMockToken(accessToken) || isSyntheticMockToken(refreshToken))) {
-      throw new Error('Synthetic mock tokens cannot be persisted in real API mode.');
+    if (isSyntheticMockToken(accessToken) || isSyntheticMockToken(refreshToken)) {
+      throw new Error('Synthetic mock tokens cannot be persisted.');
     }
     try {
       await secureStorageAdapter.setItem(KEYS.ACCESS_TOKEN, accessToken);
@@ -45,7 +45,7 @@ export const secureStorage = {
 
   async getAccessToken(): Promise<string | null> {
     const token = await secureStorageAdapter.getItem(KEYS.ACCESS_TOKEN);
-    if (!appConfig.useMockApi && isSyntheticMockToken(token)) {
+    if (isSyntheticMockToken(token)) {
       return null;
     }
     return token;
@@ -53,7 +53,7 @@ export const secureStorage = {
 
   async getRefreshToken(): Promise<string | null> {
     const token = await secureStorageAdapter.getItem(KEYS.REFRESH_TOKEN);
-    if (!appConfig.useMockApi && isSyntheticMockToken(token)) {
+    if (isSyntheticMockToken(token)) {
       return null;
     }
     return token;
@@ -72,9 +72,9 @@ export const secureStorage = {
     effectiveCapabilities: string[];
     permissionVersion: string;
   }): Promise<void> {
-    const expectedSource: SessionSource = appConfig.useMockApi ? 'mock' : 'real';
-    if (!appConfig.useMockApi && data.source === 'mock') {
-      throw new Error('Mock-sourced session cannot be persisted in real API mode.');
+    const expectedSource: SessionSource = 'real';
+    if (data.source !== 'real') {
+      throw new Error('Only real-sourced sessions can be persisted.');
     }
     // Never duplicate accessToken/refreshToken inside scipl_user_session
     const payload = {
@@ -127,10 +127,9 @@ export const secureStorage = {
       if (parsed?.version !== 2) {
         return null;
       }
-      if (!appConfig.useMockApi && parsed.source !== 'real') {
+      if (parsed.source !== 'real') {
         return null;
       }
-      const { validateUnifiedUserProfile } = require('@/contracts/unifiedProfile') as typeof import('@/contracts/unifiedProfile');
       const profile = validateUnifiedUserProfile(parsed);
       return {
         version: 2,

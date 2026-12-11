@@ -2,6 +2,7 @@ import { AppState } from 'react-native';
 import { audioAdapter } from '@/native/adapters/audio.adapter';
 import { voiceAdapter } from '@/native/adapters/voice.adapter';
 import { getMonotonicNowMs } from '@/engines/app-lock/appLock.service';
+import { useSessionStore, sessionService } from '@/engines/session/session.service';
 import {
   IVoiceTranscriptionProvider,
   VoicePlaybackState,
@@ -126,7 +127,6 @@ class VoiceService {
   }
 
   private isSessionEligible(): { ok: boolean; reason?: string } {
-    const { useSessionStore } = require('@/engines/session/session.service');
     const session = useSessionStore.getState();
     if (!session.isAuthenticated || !session.user) {
       return { ok: false, reason: 'Authenticated session required for voice operations.' };
@@ -141,7 +141,6 @@ class VoiceService {
   }
 
   private getSessionOwnership(): { sessionGen: number; workspaceGen: number } {
-    const { sessionService } = require('@/engines/session/session.service');
     return {
       sessionGen: sessionService.getSessionGeneration(),
       workspaceGen: sessionService.getPermissionGeneration(),

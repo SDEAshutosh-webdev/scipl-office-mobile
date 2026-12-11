@@ -13,7 +13,7 @@ export interface AIInsightsCardProps {
 export const AIInsightsCard: React.FC<AIInsightsCardProps> = ({ title, insights }) => {
   const { theme, radius, elevation } = useAppTheme();
 
-  if (!insights || !insights.isSimulated || insights.items.length === 0) {
+  if (!insights || insights.items.length === 0) {
     return null;
   }
 

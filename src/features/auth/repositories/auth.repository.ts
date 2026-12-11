@@ -1,5 +1,6 @@
 import { apiClient } from '@/core/api/client';
 import { TokenResponse } from '@/contracts/models';
+import { validateUnifiedUserProfile } from '@/contracts/unifiedProfile';
 
 export class AuthRepository {
   public async requestOtp(phone: string): Promise<{ success: boolean; message?: string }> {
@@ -10,14 +11,10 @@ export class AuthRepository {
     return apiClient.post<TokenResponse>('/auth/otp/verify', { phone, otp });
   }
 
-  async fetchProfileWithToken(accessToken: string, accountOrEmployeeId?: string) {
-    const { validateUnifiedUserProfile } = require('@/contracts/unifiedProfile') as typeof import('@/contracts/unifiedProfile');
+  async fetchProfileWithToken(accessToken: string) {
     const headers: Record<string, string> = {
       Authorization: `Bearer ${accessToken}`,
     };
-    if (accountOrEmployeeId) {
-      headers['x-mock-identity'] = accountOrEmployeeId;
-    }
     const raw = await apiClient.get<unknown>('/me', { headers });
     return validateUnifiedUserProfile(raw);
   }

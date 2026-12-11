@@ -2,11 +2,11 @@ import { create } from 'zustand';
 import { OutboxItem, OutboxStatus, SyncState } from './sync.types';
 import { apiClient } from '@/core/api/client';
 import { canAccessResource, hasAnyCapability, ScopeType } from '@/core/auth/authorization';
-import { appConfig } from '@/core/config';
 import { queryClient } from '@/core/query/client';
 import { queryKeys } from '@/core/query/keys';
 import { useFeedbackStore } from '../feedback/feedback.service';
 import { computeBackoffDelayMs, offlineService } from '../offline/offline.service';
+import { useSessionStore, sessionService } from '@/engines/session/session.service';
 
 interface SessionScopeSnapshot {
   accountId: string;
@@ -17,7 +17,6 @@ interface SessionScopeSnapshot {
 }
 
 function getAuthenticatedScope(): SessionScopeSnapshot | null {
-  const { useSessionStore, sessionService } = require('@/engines/session/session.service');
   const s = useSessionStore.getState();
   if (!s.isAuthenticated || !s.user || !s.organisationId || s.isLocked) {
     return null;
@@ -67,7 +66,6 @@ function validateOfflineMutationReplay(
   item: OutboxItem,
   scope: SessionScopeSnapshot
 ): { allowed: true } | { allowed: false; reason: string } {
-  const { useSessionStore } = require('@/engines/session/session.service');
   const sessionState = useSessionStore.getState();
   const assignments = sessionState.roleAssignments ?? [];
   const activeOrgId = sessionState.organisationId;
@@ -351,7 +349,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       return { succeeded: 0, failed: 0 };
     }
     // Never automatically replay production mutations against an unavailable/unapproved backend
-    if (!appConfig.useMockApi && !backendReplayApproved) {
+    if (!backendReplayApproved) {
       return { succeeded: 0, failed: 0 };
     }
 

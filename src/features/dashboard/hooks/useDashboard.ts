@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query/keys';
 import { useSessionStore } from '@/engines/session/session.service';
 import { dashboardRepository } from '../repositories/dashboard.repository';
-import { devMockAIInsightsProvider } from '../providers/aiInsights.provider';
+import { aiInsightsProvider } from '../providers/aiInsights.provider';
 
 export const useDashboardHomeQuery = (
   period: 'today' | 'week' | 'month' | 'custom' = 'today',
@@ -45,7 +45,7 @@ export const useDashboardInsightsQuery = (
       { period, divisionId: divisionId ?? 'all' },
     ],
     queryFn: () =>
-      devMockAIInsightsProvider.getInsights({
+      aiInsightsProvider.getInsights({
         organisationId,
         period,
         divisionId,
