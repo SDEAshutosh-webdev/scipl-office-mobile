@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query/keys';
 import { useSessionStore } from '@/engines/session/session.service';
+import { isPreviewEntityId } from '@/shared/preview/previewFlag';
 import { dashboardRepository } from '../repositories/dashboard.repository';
 import { aiInsightsProvider } from '../providers/aiInsights.provider';
 
@@ -12,6 +13,7 @@ export const useDashboardHomeQuery = (
   const organisationId = useSessionStore((s) => s.organisationId);
   const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || s.user?.userId);
   const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
+  const sessionSource = useSessionStore((s) => s.sessionSource);
 
   return useQuery({
     queryKey: queryKeys.home(
@@ -22,7 +24,11 @@ export const useDashboardHomeQuery = (
       divisionId
     ),
     queryFn: () => dashboardRepository.getHomeDashboard(period, undefined, divisionId),
-    enabled: enabled && Boolean(organisationId && accountId),
+    enabled:
+      enabled &&
+      sessionSource !== 'dev_mock' &&
+      !isPreviewEntityId(divisionId) &&
+      Boolean(organisationId && accountId),
   });
 };
 
@@ -34,6 +40,7 @@ export const useDashboardInsightsQuery = (
   const organisationId = useSessionStore((s) => s.organisationId);
   const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || s.user?.userId);
   const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
+  const sessionSource = useSessionStore((s) => s.sessionSource);
 
   return useQuery({
     queryKey: [
@@ -50,6 +57,10 @@ export const useDashboardInsightsQuery = (
         period,
         divisionId,
       }),
-    enabled: enabled && Boolean(organisationId && accountId),
+    enabled:
+      enabled &&
+      sessionSource !== 'dev_mock' &&
+      !isPreviewEntityId(divisionId) &&
+      Boolean(organisationId && accountId),
   });
 };

@@ -11,6 +11,7 @@ import {
   canAccessResource,
 } from '@/core/auth/authorization';
 import { apiClient } from '@/core/api/client';
+import { appConfig } from '@/core/config';
 import { queryClient } from '@/core/query/client';
 import { secureStorage, isSyntheticMockToken } from '@/core/storage/secureStorage';
 import { biometricAdapter } from '@/native/adapters/biometric.adapter';
@@ -34,14 +35,17 @@ export interface UserSession {
   refreshToken: string;
 }
 
+export type SessionAuthSource = 'real' | 'dev_mock';
+
 export interface SessionCredentials {
   accessToken: string;
   refreshToken: string;
-  source?: 'real';
+  source?: SessionAuthSource;
 }
 
 interface SessionState {
   isAuthenticated: boolean;
+  sessionSource: SessionAuthSource | null;
   hasRestoredCredentials: boolean;
   isLocked: boolean;
   appLockEnabled: boolean;
@@ -107,6 +111,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
       return false;
     }
     apiClient.setToken(null);
+    apiClient.setDevMockSessionActive(false);
     apiClient.setOrganisation(null);
     apiClient.setActiveUserId(undefined);
     apiClient.cancelOrganisationRequests();
@@ -120,6 +125,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
 
     set({
       isAuthenticated: false,
+      sessionSource: null,
       accountId: '',
       employeeId: '',
       organisationId: '',
@@ -148,6 +154,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
 
   return {
     isAuthenticated: false,
+    sessionSource: null,
     hasRestoredCredentials: false,
     isLocked: false,
     appLockEnabled: true,
@@ -165,7 +172,17 @@ export const useSessionStore = create<SessionState>((set, get) => {
     lastSignOutPersistenceError: null,
 
     activateSession: async (credentials, rawProfile) => {
-      if (isSyntheticMockToken(credentials.accessToken) || isSyntheticMockToken(credentials.refreshToken)) {
+      const source: SessionAuthSource = credentials.source ?? 'real';
+      if (source === 'dev_mock') {
+        if (!__DEV__ || !appConfig.enableDevMockLogin) {
+          throw new Error('Development mock session is disabled.');
+        }
+      } else if (
+        !credentials.accessToken ||
+        !credentials.refreshToken ||
+        isSyntheticMockToken(credentials.accessToken) ||
+        isSyntheticMockToken(credentials.refreshToken)
+      ) {
         throw new Error('Synthetic mock credentials are rejected.');
       }
       const profile = validateUnifiedUserProfile(rawProfile);
@@ -173,61 +190,68 @@ export const useSessionStore = create<SessionState>((set, get) => {
       refreshPromise = null;
 
       const stillCurrent = await invalidateSessionImmediate(gen, {
-        hasRestoredCredentials: false,
+        hasRestoredCredentials: source === 'real' ? false : get().hasRestoredCredentials,
         resetLastSignOutError: true,
       });
       if (!stillCurrent) {
         return;
       }
 
-      const source = credentials.source ?? 'real';
-
-      await enqueuePersistence(async () => {
-        if (gen !== sessionGeneration) {
-          return;
-        }
-        await secureStorage.markLoggedOut();
-        await secureStorage.clearCredentials();
-        await secureStorage.saveTokens(credentials.accessToken, credentials.refreshToken);
-        await secureStorage.saveSessionData({
-          accountId: profile.accountId,
-          employeeId: profile.employeeId,
-          organisationId: profile.organisationId,
-          displayName: profile.displayName,
-          phone: profile.phone,
-          designation: profile.designation,
-          source,
-          roleAssignments: profile.roleAssignments,
-          memberships: profile.memberships,
-          effectiveCapabilities: profile.effectiveCapabilities,
-          permissionVersion: profile.permissionVersion,
+      if (source === 'real') {
+        await enqueuePersistence(async () => {
+          if (gen !== sessionGeneration) {
+            return;
+          }
+          await secureStorage.markLoggedOut();
+          await secureStorage.clearCredentials();
+          await secureStorage.saveTokens(credentials.accessToken, credentials.refreshToken);
+          await secureStorage.saveSessionData({
+            accountId: profile.accountId,
+            employeeId: profile.employeeId,
+            organisationId: profile.organisationId,
+            displayName: profile.displayName,
+            phone: profile.phone,
+            designation: profile.designation,
+            source: 'real',
+            roleAssignments: profile.roleAssignments,
+            memberships: profile.memberships,
+            effectiveCapabilities: profile.effectiveCapabilities,
+            permissionVersion: profile.permissionVersion,
+          });
+          await secureStorage.clearLogoutMarker();
         });
-        await secureStorage.clearLogoutMarker();
-      });
 
-      if (gen !== sessionGeneration) {
-        return;
-      }
-
-      // Coordinate biometric re-enrollment with session ownership and persistence queue,
-      // and revalidate generation before activating credentials.
-      await enqueuePersistence(async () => {
         if (gen !== sessionGeneration) {
           return;
         }
-        try {
-          await biometricAdapter.enrollBiometricGate();
-        } catch {
-          // Biometric enrollment failure must not bypass generation checks or crash login
-        }
-      });
 
-      if (gen !== sessionGeneration) {
-        return;
+        // Coordinate biometric re-enrollment with session ownership and persistence queue,
+        // and revalidate generation before activating credentials.
+        await enqueuePersistence(async () => {
+          if (gen !== sessionGeneration) {
+            return;
+          }
+          try {
+            await biometricAdapter.enrollBiometricGate();
+          } catch {
+            // Biometric enrollment failure must not bypass generation checks or crash login
+          }
+        });
+
+        if (gen !== sessionGeneration) {
+          return;
+        }
+
+        // Activate API credentials and authenticated state only AFTER persistence & revalidation succeed
+        apiClient.setDevMockSessionActive(false);
+        apiClient.setToken(credentials.accessToken);
+      } else {
+        // Development mock sessions never attach credentials to real backend requests
+        // and never overwrite real secureStorage credentials.
+        apiClient.setToken(null);
+        apiClient.setDevMockSessionActive(true);
       }
 
-      // Activate API credentials and authenticated state only AFTER persistence & revalidation succeed
-      apiClient.setToken(credentials.accessToken);
       apiClient.setActiveUserId(profile.accountId);
       apiClient.setOrganisation(profile.organisationId);
 
@@ -238,13 +262,14 @@ export const useSessionStore = create<SessionState>((set, get) => {
         organisationId: profile.organisationId,
         name: profile.displayName,
         phone: profile.phone ?? '',
-        accessToken: credentials.accessToken,
-        refreshToken: credentials.refreshToken,
+        accessToken: source === 'real' ? credentials.accessToken : '',
+        refreshToken: source === 'real' ? credentials.refreshToken : '',
       };
 
       set({
         isAuthenticated: true,
-        hasRestoredCredentials: true,
+        sessionSource: source,
+        hasRestoredCredentials: source === 'real',
         isLocked: false,
         accountId: profile.accountId,
         employeeId: profile.employeeId,
@@ -368,6 +393,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
 
               set({
                 isAuthenticated: true,
+                sessionSource: 'real',
                 hasRestoredCredentials: true,
                 isLocked: shouldLockOnRestore,
                 appLockEnabled,
@@ -427,7 +453,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
 
     refreshAccessToken: async () => {
       const state = get();
-      if (!state.isAuthenticated || !state.user) {
+      if (!state.isAuthenticated || !state.user || state.sessionSource === 'dev_mock') {
         return null;
       }
       if (refreshPromise) {
@@ -541,6 +567,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
      */
     signOut: async () => {
       const prevAccountId = get().user?.accountId;
+      const prevSource = get().sessionSource;
       const gen = ++sessionGeneration;
       refreshPromise = null;
 
@@ -550,6 +577,11 @@ export const useSessionStore = create<SessionState>((set, get) => {
         hasRestoredCredentials: false,
         resetLastSignOutError: true,
       });
+
+      // Development-only mock sessions are strictly in-memory and never touch real Keychain credentials.
+      if (prevSource === 'dev_mock') {
+        return;
+      }
 
       // 2. Persist logout tombstone BEFORE credential deletion, preserve it throughout
       //    cleanup (removed only after successful new session establishment), and handle
@@ -684,6 +716,9 @@ export const useSessionStore = create<SessionState>((set, get) => {
       }
 
       const gen = sessionGeneration;
+      if (get().sessionSource === 'dev_mock') {
+        return;
+      }
       await enqueuePersistence(async () => {
         if (gen !== sessionGeneration) {
           return;

@@ -481,6 +481,16 @@ export function evaluateWorkflowAction(
     if (snapshot.pendingRequests.holdRequest?.status !== 'Pending') {
       return { allowed: false, statusCode: 409, reason: `No pending hold request to resolve.` };
     }
+    if (
+      policies.enforceSeparationOfDuties &&
+      snapshot.pendingRequests.holdRequest.requestedBy === actor.actorEmployeeId
+    ) {
+      return {
+        allowed: false,
+        statusCode: 403,
+        reason: `Requester cannot self-approve or self-reject a hold request (PDR-07).`,
+      };
+    }
   } else if (actionCode === 'resume') {
     if (life !== 'OnHold') {
       return { allowed: false, statusCode: 403, reason: `'resume' is only valid when lifecycle is OnHold.` };
@@ -503,6 +513,16 @@ export function evaluateWorkflowAction(
   } else if (actionCode === 'approveExtension' || actionCode === 'denyExtension') {
     if (snapshot.pendingRequests.extensionRequest?.status !== 'Pending') {
       return { allowed: false, statusCode: 409, reason: `No pending extension request to resolve.` };
+    }
+    if (
+      policies.enforceSeparationOfDuties &&
+      snapshot.pendingRequests.extensionRequest.requestedBy === actor.actorEmployeeId
+    ) {
+      return {
+        allowed: false,
+        statusCode: 403,
+        reason: `Requester cannot self-approve or self-reject an extension request (PDR-07).`,
+      };
     }
   } else if (actionCode === 'cancel') {
     if (life === 'Closed' || life === 'Cancelled') {

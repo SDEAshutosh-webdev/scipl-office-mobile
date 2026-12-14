@@ -13,9 +13,11 @@ import { Avatar } from '@/design-system/components/Avatar';
 import { Skeleton } from '@/design-system/components/Skeleton';
 import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
+import { BottomSheet } from '@/design-system/components/BottomSheet';
 import { QuickActionCard } from '../components/QuickActionCard';
 import { DailySummaryRow } from '../components/DailySummaryRow';
 import { DivisionCard } from '../components/DivisionCard';
+import { DepartmentSummaryCard } from '../components/DepartmentSummaryCard';
 import { OperationalOverviewSection } from '../components/OperationalOverviewSection';
 import { AIInsightsCard } from '../components/AIInsightsCard';
 import { ExecutiveFinancialSection } from '@/features/finance/components/ExecutiveFinancialCard';
@@ -29,6 +31,9 @@ import { TaskItem, DivisionItem, EmployeeItem, TaskStatus } from '@/contracts/mo
 import { useNotificationStore } from '@/engines/notifications/notification.service';
 import { usePreferencesStore } from '@/engines/preferences/preferences.service';
 import { useVoiceRecording } from '@/engines/voice/useVoiceRecording';
+import { DevPreviewBanner } from '@/design-system/components/DevPreviewBanner';
+import { isDevUiPreviewActive, isPreviewEntityId } from '@/shared/preview/previewFlag';
+import type { DevHomePreviewBundle, DepartmentSummaryItem } from '@/shared/preview/devUiPreview.dev';
 
 export interface HomeTasksNavParams {
   tab?: 'all' | 'assignedByMe' | 'assignedToMe' | 'reviewQueue';
@@ -72,6 +77,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const {
     user,
     organisationId,
+    sessionSource,
     canSee,
     canAccess,
   } = useSessionStore();
@@ -81,9 +87,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const { toggleRecording, recorder } = useVoiceRecording();
   const voiceStatus = recorder.state;
   const voiceError = recorder.error;
-  const { period, setPeriod, divisionId, setDivisionId } = useDashboardFilterStore();
+  const {
+    period,
+    setPeriod,
+    divisionId,
+    setDivisionId,
+    departmentId,
+    setDepartmentId,
+    projectId,
+    setProjectId,
+  } = useDashboardFilterStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
+  const [previewSheet, setPreviewSheet] = useState<{
+    title: string;
+    subtitle: string;
+    details: string[];
+  } | null>(null);
 
   const isExecutive =
     canAccess('dashboard.view', 'organisation', organisationId, organisationId) ||
@@ -97,23 +117,33 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const canViewInsights = canSee('ai.insights.view') || canAccess('dashboard.view', 'organisation', organisationId, organisationId);
   const canViewFinance = canSee('finance.view');
 
+  const previewActive = isDevUiPreviewActive();
+  let previewBundle: DevHomePreviewBundle | null = null;
+  if (typeof __DEV__ !== 'undefined' && __DEV__ && previewActive) {
+    // Loaded strictly in __DEV__ + ENABLE_DEV_UI_PREVIEW=true so Metro/Vite strip it from release bundles
+    previewBundle = (require('@/shared/preview/devUiPreview.dev') as { DEV_PREVIEW_BUNDLE: DevHomePreviewBundle })
+      .DEV_PREVIEW_BUNDLE;
+  }
+
   const {
-    data: homeData,
+    data: remoteHomeData,
     isLoading,
     isError,
     error,
     refetch,
-  } = useDashboardHomeQuery(period as PeriodPreset, divisionId);
+  } = useDashboardHomeQuery(period as PeriodPreset, divisionId, !previewActive);
+
+  const homeData = previewBundle ? previewBundle.dashboard : remoteHomeData;
 
   const { data: insightsData } = useDashboardInsightsQuery(
     period as PeriodPreset,
     divisionId,
-    Boolean(homeData) && canViewInsights
+    !previewActive && Boolean(homeData) && canViewInsights
   );
 
   const { data: reviewQueueSummary } = useReviewQueueSummaryQuery(
     { divisionId: divisionId || undefined },
-    canReviewWorkload
+    canReviewWorkload && !previewActive && sessionSource !== 'dev_mock'
   );
 
   const todayFormatted = useMemo(() => {
@@ -253,10 +283,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     ? scopedDivisions.filter((d) => d.id === activeDivisionId)
     : scopedDivisions;
 
-  const siteDivision = scopedDivisions.find(
-    (d) => d.code === 'SITE' || d.name.toLowerCase().includes('site')
-  );
-
   const divisionFilterOptions: FilterChipOption[] = [
     { key: 'all', label: i18n.t('home.allDivisions'), count: scopedDivisions.length },
     ...scopedDivisions.map((d) => ({
@@ -266,14 +292,111 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     })),
   ];
 
-  const priorityTasks: TaskItem[] = homeData?.needsAttention || [];
+  const priorityTasks: TaskItem[] = (homeData?.needsAttention || []).filter(
+    (t) => (!activeDivisionId || t.divisionId === activeDivisionId) && (!projectId || t.projectId === projectId)
+  );
   const recentEmployees: EmployeeItem[] = canViewPeople ? homeData?.people || [] : [];
-  const projects = homeData?.projects || [];
-  const teams = homeData?.teams || [];
+  const projects = (homeData?.projects || []).filter(
+    (p) => !activeDivisionId || p.divisionId === activeDivisionId
+  );
+  const teams = (homeData?.teams || []).filter(
+    (t) => !activeDivisionId || t.divisionId === activeDivisionId
+  );
   const performerCategories = homeData?.performerCategories || [];
+
+  const departments: DepartmentSummaryItem[] = previewBundle
+    ? previewBundle.departments
+    : [
+        { id: 'dept-site', code: 'SITE', name: 'Site Department', leadName: 'Backend pending', activeProjects: 0, staffCount: 0, openTasks: 0, overdueTasks: 0, completionPct: 0, statusLabel: 'Watch' },
+        { id: 'dept-gis', code: 'GIS', name: 'GIS Department', leadName: 'Backend pending', activeProjects: 0, staffCount: 0, openTasks: 0, overdueTasks: 0, completionPct: 0, statusLabel: 'Watch' },
+        { id: 'dept-hr', code: 'HR', name: 'HR Department', leadName: 'Backend pending', activeProjects: 0, staffCount: 0, openTasks: 0, overdueTasks: 0, completionPct: 0, statusLabel: 'Watch' },
+        { id: 'dept-it', code: 'IT', name: 'IT Department', leadName: 'Backend pending', activeProjects: 0, staffCount: 0, openTasks: 0, overdueTasks: 0, completionPct: 0, statusLabel: 'Watch' },
+      ];
+  const visibleDepartments = departmentId
+    ? departments.filter((d) => d.id === departmentId || d.code === departmentId)
+    : departments;
+
+  const departmentFilterOptions: FilterChipOption[] = [
+    { key: 'all', label: 'All Depts' },
+    { key: 'SITE', label: 'Site' },
+    { key: 'GIS', label: 'GIS' },
+    { key: 'HR', label: 'HR' },
+    { key: 'IT', label: 'IT' },
+  ];
+
+  const projectFilterOptions: FilterChipOption[] = [
+    { key: 'all', label: 'All Projects', count: projects.length },
+    ...projects.map((p) => ({ key: p.id, label: p.name })),
+  ];
+
+  const openPreviewOrNavigateDivision = (div: DivisionItem) => {
+    if (previewActive || isPreviewEntityId(div.id)) {
+      setPreviewSheet({
+        title: `${div.name} (${div.code})`,
+        subtitle: `Divisional Manager: ${div.leader.name} · ${div.peopleCount} staff`,
+        details: [
+          `Completion: ${div.taskKpis.completionPercentage}%`,
+          `Tasks: ${div.taskKpis.total} total · ${div.taskKpis.open} open · ${div.taskKpis.closed} closed · ${div.taskKpis.hold} hold`,
+          `Attendance: ${div.attendanceKpis.present}/${div.attendanceKpis.uniqueEmployeeCount} present`,
+          'Presentation-only preview — real division drill-down disabled for synthetic IDs.',
+        ],
+      });
+      return;
+    }
+    onSelectDivision(div.id);
+  };
+
+  const openPreviewOrNavigateTask = (task: TaskItem) => {
+    if (previewActive || isPreviewEntityId(task.id)) {
+      setPreviewSheet({
+        title: task.title,
+        subtitle: `${task.priority} · ${task.status} · ${task.assignedTo.name}`,
+        details: [
+          task.description,
+          `Division: ${task.divisionName || '—'} · Progress: ${task.progressPercentage}%`,
+          'Presentation-only preview — real mutations and task detail fetch disabled.',
+        ],
+      });
+      return;
+    }
+    onSelectTask(task.id);
+  };
+
+  const openPreviewOrNavigateEmployee = (emp: EmployeeItem) => {
+    if (previewActive || isPreviewEntityId(emp.id)) {
+      setPreviewSheet({
+        title: emp.name,
+        subtitle: `${emp.designation} · ${emp.divisionName}`,
+        details: [
+          `Code: ${emp.employeeCode} · Attendance: ${emp.todayAttendance || 'Unknown'}`,
+          `Open tasks: ${emp.openTasksCount} · Closed: ${emp.closedTasksCount}`,
+          'Presentation-only preview — real employee fetch disabled.',
+        ],
+      });
+      return;
+    }
+    onSelectEmployee?.(emp.id);
+  };
+
+  const workforceStats = previewBundle
+    ? {
+        projects: String(previewBundle.workforce.totalProjects),
+        staff: String(previewBundle.workforce.totalStaff),
+        extra: String(previewBundle.workforce.extraEmployees),
+        unutilised: String(previewBundle.workforce.unutilisedStaff),
+      }
+    : {
+        projects: homeData ? String(homeData.projects.length) : '—',
+        staff: homeData?.attendanceSummary?.uniqueEmployeeCount
+          ? String(homeData.attendanceSummary.uniqueEmployeeCount)
+          : '—',
+        extra: '—',
+        unutilised: '—',
+      };
 
   return (
     <DashboardLayout refreshing={isLoading} onRefresh={refetch}>
+      {previewActive ? <DevPreviewBanner /> : null}
       {/* Offline banner */}
       {!isOnline ? (
         <View
@@ -364,7 +487,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             period,
           })
         }
-        onSelectEmployee={onSelectEmployee}
+        onSelectEmployee={(empId) => {
+          const found = recentEmployees.find((e) => e.id === empId);
+          if (found) {
+            openPreviewOrNavigateEmployee(found);
+          } else if (!previewActive && !isPreviewEntityId(empId)) {
+            onSelectEmployee?.(empId);
+          }
+        }}
         onOpenDirectory={onNavigateDirectory}
         employees={recentEmployees}
         canAssign={canAssign}
@@ -378,7 +508,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         searchPlaceholder={i18n.t('home.searchEmployeePlaceholder')}
       />
 
-      {/* D1. Period, Site Department & Division Presentation Filters */}
+      {/* D1. Period, Division, Department & Project Presentation Filters */}
       <View style={styles.filterSection}>
         <PeriodSelector selected={period as PeriodPreset} onSelect={setPeriod} />
         {canViewDivisions && scopedDivisions.length > 0 ? (
@@ -389,25 +519,54 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             accessibilityLabel="Division filter"
           />
         ) : null}
-        {canViewDivisions && siteDivision ? (
-          <Pressable
-            onPress={() => onSelectDivision(siteDivision.id)}
-            style={[
-              styles.siteEntryChip,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.accentBorder,
-                borderRadius: radius.md,
-              },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={`${i18n.t('home.siteDepartment')}: ${siteDivision.name}`}
-          >
-            <AppText variant="captionMedium" color={theme.accent} weight="700">
-              {i18n.t('home.siteDepartment')} · {siteDivision.name} ({siteDivision.taskKpis.open} open)
-            </AppText>
-          </Pressable>
+        <FilterChips
+          options={departmentFilterOptions}
+          selectedKey={departmentId ?? 'all'}
+          onSelect={(key) => setDepartmentId(key === 'all' ? null : key)}
+          accessibilityLabel="Department filter"
+        />
+        {projects.length > 0 ? (
+          <FilterChips
+            options={projectFilterOptions}
+            selectedKey={projectId ?? 'all'}
+            onSelect={(key) => setProjectId(key === 'all' ? null : key)}
+            accessibilityLabel="Project filter"
+          />
         ) : null}
+      </View>
+
+      {/* Executive Workforce Overview Strip */}
+      <View
+        style={[
+          styles.workforceCard,
+          elevation.card,
+          { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: radius.card },
+        ]}
+      >
+        <View style={styles.workforceCell}>
+          <AppText variant="metricSmall" weight="700" color={theme.text} style={styles.tabular}>
+            {workforceStats.projects}
+          </AppText>
+          <AppText variant="caption" tone="muted">Projects</AppText>
+        </View>
+        <View style={styles.workforceCell}>
+          <AppText variant="metricSmall" weight="700" color={theme.text} style={styles.tabular}>
+            {workforceStats.staff}
+          </AppText>
+          <AppText variant="caption" tone="muted">Total Staff</AppText>
+        </View>
+        <View style={styles.workforceCell}>
+          <AppText variant="metricSmall" weight="700" color={theme.warning} style={styles.tabular}>
+            {workforceStats.extra}
+          </AppText>
+          <AppText variant="caption" tone="muted">Extra</AppText>
+        </View>
+        <View style={styles.workforceCell}>
+          <AppText variant="metricSmall" weight="700" color={theme.danger} style={styles.tabular}>
+            {workforceStats.unutilised}
+          </AppText>
+          <AppText variant="caption" tone="muted">Unutilised</AppText>
+        </View>
       </View>
 
       {/* D3. Operational KPI Section (Exact 6-KPI order) */}
@@ -552,6 +711,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     scopeType={divisionId ? 'division' : 'organisation'}
                     scopeId={divisionId || organisationId || undefined}
                     period={period}
+                    previewData={previewBundle?.finance}
                   />
                 ) : null}
                 <SectionHeader
@@ -569,7 +729,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 />
                 {priorityTasks.length > 0 ? (
                   priorityTasks.map((task) => (
-                    <TaskCard key={task.id} task={task} onPress={() => onSelectTask(task.id)} />
+                    <TaskCard key={task.id} task={task} onPress={() => openPreviewOrNavigateTask(task)} />
                   ))
                 ) : (
                   <EmptyState
@@ -598,7 +758,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         <DivisionCard
                           division={div}
                           tintIndex={index}
-                          onPress={() => onSelectDivision(div.id)}
+                          onPress={() => openPreviewOrNavigateDivision(div)}
                         />
                       </View>
                     ))}
@@ -609,6 +769,46 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     description="No divisions match the active filter or role scope."
                   />
                 )}
+
+                {/* Site, GIS, HR and IT Department Cards Immediately Below Division Cards */}
+                <SectionHeader
+                  title="Departments"
+                  count={visibleDepartments.length}
+                />
+                <View style={styles.departmentGrid}>
+                  {visibleDepartments.map((dept) => (
+                    <DepartmentSummaryCard
+                      key={dept.id}
+                      code={dept.code}
+                      name={dept.name}
+                      leadName={dept.leadName}
+                      activeProjects={dept.activeProjects}
+                      staffCount={dept.staffCount}
+                      openTasks={dept.openTasks}
+                      overdueTasks={dept.overdueTasks}
+                      completionPct={dept.completionPct}
+                      statusLabel={dept.statusLabel}
+                      onPress={() =>
+                        setPreviewSheet({
+                          title: `${dept.name} (${dept.code})`,
+                          subtitle: previewBundle
+                            ? `Lead: ${dept.leadName} · ${dept.staffCount} staff · ${dept.activeProjects} projects`
+                            : 'Department metrics unavailable until backend endpoint is connected.',
+                          details: previewBundle
+                            ? [
+                                `Completion: ${dept.completionPct}% (${dept.statusLabel})`,
+                                `Tasks: ${dept.openTasks} open · ${dept.overdueTasks} overdue`,
+                                'Presentation-only preview — department workflow engine deferred to future sprint.',
+                              ]
+                            : [
+                                'Department summary API (/departments/summary) is not yet available.',
+                                'Missing data is not displayed as zero.',
+                              ],
+                        })
+                      }
+                    />
+                  ))}
+                </View>
               </React.Fragment>
             ) : null;
 
@@ -633,7 +833,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                           borderRadius: radius.card,
                         },
                       ]}
-                      onPress={() => onSelectEmployee?.(item.id)}
+                      onPress={() => openPreviewOrNavigateEmployee(item)}
                       accessibilityRole="button"
                       accessibilityLabel={`${item.name}, ${item.designation}`}
                     >
@@ -666,7 +866,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         teamsTitle={i18n.t('home.teamHighlights')}
         trendTitle={i18n.t('home.trendPreview')}
         onSelectDivision={canViewDivisions ? onSelectDivision : undefined}
-        onSelectEmployee={onSelectEmployee}
+        onSelectEmployee={(empId) => {
+          const found = recentEmployees.find((e) => e.id === empId);
+          if (found) {
+            openPreviewOrNavigateEmployee(found);
+          } else if (!previewActive && !isPreviewEntityId(empId)) {
+            onSelectEmployee?.(empId);
+          }
+        }}
       />
 
       {/* D6. Simulated AI Insights (Alerts / Development Mock Boundary Only) */}
@@ -678,6 +885,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       ) : null}
 
       <View style={styles.floatingBarSpacer} />
+
+      <BottomSheet
+        visible={Boolean(previewSheet)}
+        onClose={() => setPreviewSheet(null)}
+        title={previewSheet?.title || ''}
+      >
+        {previewSheet ? (
+          <View style={styles.previewSheetBody}>
+            <AppText variant="captionMedium" tone="muted">
+              {previewSheet.subtitle}
+            </AppText>
+            {previewSheet.details.map((line, idx) => (
+              <AppText key={idx} variant="body" style={styles.previewDetailLine}>
+                • {line}
+              </AppText>
+            ))}
+          </View>
+        ) : null}
+      </BottomSheet>
     </DashboardLayout>
   );
 };
@@ -765,13 +991,37 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
   },
-  siteEntryChip: {
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    alignSelf: 'flex-start',
-  },
   floatingBarSpacer: {
     height: 84,
+  },
+  workforceCard: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  workforceCell: {
+    alignItems: 'center',
+    flex: 1,
+  },
+  tabular: {
+    fontVariant: ['tabular-nums'],
+  },
+  departmentGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 8,
+  },
+  previewSheetBody: {
+    gap: 8,
+    paddingBottom: 16,
+  },
+  previewDetailLine: {
+    lineHeight: 20,
   },
 });

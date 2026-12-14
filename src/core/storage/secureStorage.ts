@@ -22,7 +22,11 @@ export interface StoredUserProfile {
 }
 
 export function isSyntheticMockToken(token: string | null | undefined): boolean {
-  return typeof token === 'string' && /^mock_/i.test(token.trim());
+  if (typeof token !== 'string') {
+    return false;
+  }
+  const trimmed = token.trim();
+  return /^(mock_|dev_local_|dev_mock_)/i.test(trimmed);
 }
 
 export const secureStorage = {

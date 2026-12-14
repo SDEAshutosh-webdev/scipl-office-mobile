@@ -13,6 +13,7 @@ function inlineAllowedEnvVars({ types: t }) {
     'APP_WEB_ORIGIN',
     'ENABLE_DEV_MOCK_LOGIN',
     'DEV_MOCK_LOGIN_PHONE',
+    'ENABLE_DEV_UI_PREVIEW',
     'ENABLE_NATIVE_STORAGE_DIAGNOSTIC',
   ]);
   return {

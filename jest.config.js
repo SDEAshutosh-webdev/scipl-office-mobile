@@ -9,5 +9,15 @@ module.exports = {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^react-native-keychain$': '<rootDir>/tests/__mocks__/react-native-keychain.ts',
   },
-  testPathIgnorePatterns: ['/node_modules/', '/android/', '/ios/'],
+  testPathIgnorePatterns: [
+    '/node_modules/',
+    '/android/',
+    '/ios/',
+    '/SCIPL-OFFICE-PROJECT-REDISCOVERY/',
+    '/SCIPL-OFFICE-FRONTEND-ENGINEERING-RESTART/',
+  ],
+  modulePathIgnorePatterns: [
+    '<rootDir>/SCIPL-OFFICE-PROJECT-REDISCOVERY/',
+    '<rootDir>/SCIPL-OFFICE-FRONTEND-ENGINEERING-RESTART/',
+  ],
 };

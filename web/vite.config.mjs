@@ -9,9 +9,9 @@ const rootDir = path.resolve(__dirname, '..');
 const require = createRequire(import.meta.url);
 const loadEnv = require(path.join(rootDir, 'scripts', 'load-env.js'));
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   loadEnv(rootDir, { override: true });
-  const isDev = mode !== 'production';
+  const isDev = command === 'serve' && mode === 'development';
   const webHost = process.env.WEB_HOST || 'localhost';
   const webPort = Number(process.env.WEB_PORT) || 3000;
 
@@ -25,6 +25,7 @@ export default defineConfig(({ mode }) => {
     APP_WEB_ORIGIN: process.env.APP_WEB_ORIGIN,
     ENABLE_DEV_MOCK_LOGIN: process.env.ENABLE_DEV_MOCK_LOGIN,
     DEV_MOCK_LOGIN_PHONE: process.env.DEV_MOCK_LOGIN_PHONE,
+    ENABLE_DEV_UI_PREVIEW: process.env.ENABLE_DEV_UI_PREVIEW,
     ENABLE_NATIVE_STORAGE_DIAGNOSTIC: undefined,
   };
 
@@ -114,6 +115,7 @@ export default defineConfig(({ mode }) => {
       'process.env.APP_WEB_ORIGIN': JSON.stringify(process.env.APP_WEB_ORIGIN),
       'process.env.ENABLE_DEV_MOCK_LOGIN': JSON.stringify(process.env.ENABLE_DEV_MOCK_LOGIN),
       'process.env.DEV_MOCK_LOGIN_PHONE': JSON.stringify(process.env.DEV_MOCK_LOGIN_PHONE),
+      'process.env.ENABLE_DEV_UI_PREVIEW': JSON.stringify(process.env.ENABLE_DEV_UI_PREVIEW),
       'process.env.ENABLE_NATIVE_STORAGE_DIAGNOSTIC': JSON.stringify(undefined),
       global: 'globalThis',
     },

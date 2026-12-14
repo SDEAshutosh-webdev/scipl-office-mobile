@@ -1,12 +1,14 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 import { appConfig } from '../config';
 import { AppError } from '../errors/AppError';
+import { isSyntheticMockToken } from '../storage/secureStorage';
 import { ProblemDetails } from '@/contracts/models';
 
 class ApiClient {
   private instance: AxiosInstance;
   private token: string | null = null;
   private organisationId: string | null = null;
+  private devMockSessionActive = false;
   private scopedAbortControllers: Map<string, Set<AbortController>> = new Map();
   private unauthorizedHandler: (() => Promise<string | null>) | null = null;
 
@@ -24,7 +26,15 @@ class ApiClient {
   }
 
   public setToken(token: string | null) {
+    if (token && isSyntheticMockToken(token)) {
+      this.token = null;
+      return;
+    }
     this.token = token;
+  }
+
+  public setDevMockSessionActive(active: boolean) {
+    this.devMockSessionActive = active;
   }
 
   public setUnauthorizedHandler(handler: (() => Promise<string | null>) | null) {
@@ -86,12 +96,23 @@ class ApiClient {
 
   private setupInterceptors() {
     this.instance.interceptors.request.use((config) => {
+      if (this.devMockSessionActive) {
+        return Promise.reject(
+          new AppError({
+            title: 'Development Session Active',
+            status: 503,
+            kind: 'dev_mock_blocked',
+            detail: 'Authenticated feature requests to real backend APIs are blocked during a development-only login session.',
+          })
+        );
+      }
       config.baseURL = appConfig.apiBaseUrl;
       if (!config.baseURL) {
         return Promise.reject(
           new AppError({
             title: 'Configuration Error',
             status: 500,
+            kind: 'config',
             detail: 'API_BASE_URL is not configured. Set API_BASE_URL in .env.',
           })
         );
@@ -100,7 +121,7 @@ class ApiClient {
       if (hasExplicitAuth) {
         (config as AxiosRequestConfig & { _skipRefresh?: boolean })._skipRefresh = true;
       } else {
-        if (this.token) {
+        if (this.token && !isSyntheticMockToken(this.token)) {
           config.headers.Authorization = `Bearer ${this.token}`;
         }
         if (this.organisationId) {
@@ -114,6 +135,9 @@ class ApiClient {
     this.instance.interceptors.response.use(
       (response) => response,
       async (error) => {
+        if (error instanceof AppError) {
+          return Promise.reject(error);
+        }
         const originalRequest = error.config as (AxiosRequestConfig & { _retry?: boolean; _skipRefresh?: boolean }) | undefined;
         const status = error.response?.status;
         const url = originalRequest?.url || '';
@@ -144,13 +168,20 @@ class ApiClient {
 
         if (error.response?.data) {
           const problem: ProblemDetails = error.response.data;
-          return Promise.reject(new AppError(problem));
+          return Promise.reject(new AppError({ ...problem, status: problem.status ?? status ?? 500 }));
         }
+        const isTimeout = error.code === 'ECONNABORTED' || /timeout/i.test(error.message || '');
+        const isNetwork = !error.response && !isTimeout;
         return Promise.reject(
           new AppError({
-            title: 'Network or server error',
-            status: status || 500,
-            detail: error.message,
+            title: isTimeout
+              ? 'Request Timeout'
+              : isNetwork
+                ? 'Backend Unavailable'
+                : 'Network or server error',
+            status: isTimeout ? 408 : isNetwork ? 0 : status || 500,
+            kind: isTimeout ? 'timeout' : isNetwork ? 'network' : undefined,
+            detail: error.message || 'Unable to reach SCIPL Office API.',
           })
         );
       }

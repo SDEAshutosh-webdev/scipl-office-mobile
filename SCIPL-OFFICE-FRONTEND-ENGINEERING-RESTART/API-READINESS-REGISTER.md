@@ -1,0 +1,18 @@
+# SCIPL Office — API Readiness Register
+
+**Updated:** 2026-12-14  
+**Base URL:** `API_BASE_URL` (currently `https://api.office.scipl.internal/api/v1` — **no live backend running**)
+
+| Domain | Endpoints | Frontend Consumer | Expected Contract | Backend Available | Integration Status | Validation Status | Known Issues |
+|---|---|---|---|---|---|---|---|
+| **Auth & Profile** | `POST /auth/otp/request`, `POST /auth/otp/verify`, `POST /auth/refresh`, `GET /me` | `auth.repository.ts`, `session.service.ts` | `TokenResponse`, `UnifiedUserProfile` | No | `CONFIGURED` | `/me` Zod-validated (`unifiedProfile.ts`) | Backend unimplemented; dev login isolated in `devMockLogin.dev.ts` |
+| **Dashboard** | `GET /dashboard/home`, `GET /dashboard/insights` | `dashboard.repository.ts`, `aiInsights.provider.ts` | `DashboardResponse`, `AIInsightsResult` | No | `CONFIGURED` | TypeScript only | `/dashboard/insights` degrades to `Unavailable` |
+| **Divisions / Teams / Projects** | `GET /divisions`, `/divisions/:id/overview`, `/teams`, `/teams/:id`, `/projects`, `/projects/:id` | `division.repository.ts`, `team.repository.ts`, `project.repository.ts` | `DivisionOverviewResponse`, `CursorPage<TeamItem/ProjectItem>` | No | `CONFIGURED` | TypeScript only | Department detail screen & survey/QC fields pending |
+| **Employees** | `GET /employees`, `GET /employees/:id` | `employee.repository.ts` | `CursorPage<EmployeeItem>` | No | `CONFIGURED` | TypeScript only | None |
+| **Tasks & Workflow** | `GET/POST /tasks`, `/tasks/bulk`, `/tasks/recurring`, `/tasks/summary`, `/tasks/review-queue`, `/tasks/review-queue/summary`, `/tasks/eligible-reviewers`, `/tasks/:id`, `/tasks/:id/actions`, `/tasks/:id/comments`, `/tasks/:id/timeline`, `/tasks/:id/attachments` | `task.repository.ts` | `TaskItem`, `CursorPage<TaskItem>`, `TaskSummaryResponse`, `If-Match` + `Idempotency-Key` | No | `CONFIGURED` | TypeScript + client `If-Match` 428 guard | Department-specific workflow registry pending |
+| **Attachments** | `POST /attachments/upload` | `attachmentUpload.provider.ts`, `task.repository.ts` | `FormData` multipart -> `TaskAttachment` | No | `CONFIGURED` | Magic-byte/MIME/size checks client-side | Duplicate JSON method in `task.repository.ts:125` |
+| **Attendance** | `GET /attendance/summary`, `GET /attendance/records` | `attendance.repository.ts` | `AttendanceKpis`, `CursorPage<AttendanceRecord>` | No | `CONFIGURED` | TypeScript only | Selfie-attendance endpoint not yet defined |
+| **Analytics** | `GET /analytics/compare`, `GET /analytics/trends` | `analytics.repository.ts` | `CompareAnalyticsResponse`, `TrendSeriesResponse` | No | `CONFIGURED` | TypeScript only | `PDR-06` formulas pending backend |
+| **Finance (`PDR-10`)** | `GET /finance/summary`, `GET /finance/compare`, `GET /finance/trends` | `finance.repository.ts` | `FinancialSummaryDto`, `FinancialCompareDto`, `FinancialTrendsDto` | No | `CONFIGURED` | TypeScript only | ERP boundary & formulas pending |
+| **Notifications** | `GET /notifications`, `PATCH /notifications/:id/read`, `POST /notifications/read-all`, `POST /notifications/:id/action` | `notification.repository.ts`, `notification.service.ts` | `NotificationItem[]` | No | `CONFIGURED` | Safe deep-link parser | `notification.service.ts` duplicates `apiClient` calls |
+| **Administration & RBAC** | `GET/POST/PATCH/DELETE /admin/*` (audit-logs, delegations, departments, org-units, employees, roles, role-assignments, config, grantable-catalog) | `admin.repository.ts` | `admin.types.ts`, `ScopedRoleAssignment[]` | No | `CONFIGURED` | TypeScript only | Server-authoritative SoD & grant checks pending |

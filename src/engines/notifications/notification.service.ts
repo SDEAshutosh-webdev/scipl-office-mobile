@@ -31,7 +31,7 @@ export interface NotificationState {
 }
 
 export const useNotificationStore = create<NotificationState>((set, get) => ({
-  unreadCount: 2,
+  unreadCount: 0,
   permissionStatus: 'denied',
   registeredDeviceToken: null,
   pendingDeepLink: null,

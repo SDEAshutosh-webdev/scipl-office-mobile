@@ -1,8 +1,40 @@
 import type { UnifiedUserProfile } from '@/contracts/unifiedProfile';
 import { appConfig } from '@/core/config';
+import { ALL_SYSTEM_CAPABILITIES } from '@/features/administration/repositories/admin.repository';
+
+const EXTRA_WORKFLOW_AND_NAV_CAPABILITIES: readonly string[] = [
+  'tasks.read',
+  'tasks.read.self',
+  'tasks.progress',
+  'tasks.review',
+  'tasks.qa',
+  'tasks.qc',
+  'tasks.verify',
+  'tasks.hold',
+  'tasks.extend',
+  'tasks.reassign',
+  'tasks.cancel',
+  'tasks.remind',
+  'tasks.schedule',
+  'tasks.comment',
+  'tasks.attach',
+  'notifications.view',
+  'alerts.view',
+  'analytics.compare',
+  'analytics.trends',
+  'delegations.read',
+  'ai.insights.view',
+];
+
+const DEV_MD_CAPABILITIES: string[] = Array.from(
+  new Set([
+    ...ALL_SYSTEM_CAPABILITIES.map((item) => item.key),
+    ...EXTRA_WORKFLOW_AND_NAV_CAPABILITIES,
+  ])
+);
 
 export function createDevMockLoginResult(phone: string): {
-  credentials: { accessToken: string; refreshToken: string; source: 'real' };
+  credentials: { accessToken: string; refreshToken: string; source: 'dev_mock' };
   profile: UnifiedUserProfile;
 } {
   if (!__DEV__ || !appConfig.enableDevMockLogin) {
@@ -15,9 +47,9 @@ export function createDevMockLoginResult(phone: string): {
 
   return {
     credentials: {
-      accessToken: `dev_local_access_token_${expectedPhone}`,
-      refreshToken: `dev_local_refresh_token_${expectedPhone}`,
-      source: 'real',
+      accessToken: '',
+      refreshToken: '',
+      source: 'dev_mock',
     },
     profile: {
       accountId: `acc-dev-${expectedPhone}`,
@@ -34,24 +66,7 @@ export function createDevMockLoginResult(phone: string): {
           roleName: 'Managing Director',
           scopeType: 'organisation',
           scopeId: 'org-dev-01',
-          capabilities: [
-            'dashboard.view',
-            'task.view',
-            'task.create',
-            'task.assign',
-            'task.review',
-            'task.close',
-            'task.reopen',
-            'task.hold',
-            'task.extend',
-            'task.comment',
-            'task.attach',
-            'division.view',
-            'employee.view',
-            'attendance.view',
-            'analytics.view',
-            'admin.view',
-          ],
+          capabilities: [...DEV_MD_CAPABILITIES],
         },
       ],
       memberships: {
@@ -60,24 +75,7 @@ export function createDevMockLoginResult(phone: string): {
         teamIds: ['team-dev-1'],
         projectIds: ['proj-dev-1'],
       },
-      effectiveCapabilities: [
-        'dashboard.view',
-        'task.view',
-        'task.create',
-        'task.assign',
-        'task.review',
-        'task.close',
-        'task.reopen',
-        'task.hold',
-        'task.extend',
-        'task.comment',
-        'task.attach',
-        'division.view',
-        'employee.view',
-        'attendance.view',
-        'analytics.view',
-        'admin.view',
-      ],
+      effectiveCapabilities: [...DEV_MD_CAPABILITIES],
     },
   };
 }

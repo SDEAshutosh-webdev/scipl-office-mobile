@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query/keys';
 import { useSessionStore } from '@/engines/session/session.service';
+import { isPreviewEntityId } from '@/shared/preview/previewFlag';
 import type { FinanceScopeType } from '@/contracts/finance';
 import { financeRepository } from '../repositories/finance.repository';
 
@@ -10,7 +11,7 @@ export function useFinancialSummaryQuery(
   period: string = 'month',
   enabled: boolean = true
 ) {
-  const { organisationId, user, permissionGeneration, canSee } = useSessionStore();
+  const { organisationId, user, permissionGeneration, canSee, sessionSource } = useSessionStore();
   const hasPermission = canSee('finance.view');
   const resolvedScopeId = scopeId ?? organisationId ?? 'org-scipl';
 
@@ -29,7 +30,12 @@ export function useFinancialSummaryQuery(
         scopeId: scopeId || undefined,
         period,
       }),
-    enabled: enabled && Boolean(organisationId) && hasPermission,
+    enabled:
+      enabled &&
+      sessionSource !== 'dev_mock' &&
+      !isPreviewEntityId(scopeId) &&
+      Boolean(organisationId) &&
+      hasPermission,
   });
 }
 
