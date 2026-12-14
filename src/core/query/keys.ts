@@ -13,12 +13,21 @@ export const queryKeys = {
     period: string = 'today',
     userId?: string,
     permissionGeneration: number = 0,
-    divisionId?: string | null
+    divisionId?: string | null,
+    departmentId?: string | null,
+    teamId?: string | null,
+    projectId?: string | null
   ) =>
     [
       ...queryKeys.dashboard(organisationId, userId, permissionGeneration),
       'home',
-      { period, divisionId: divisionId ?? 'all' },
+      {
+        period,
+        divisionId: divisionId ?? 'all',
+        departmentId: departmentId ?? 'all',
+        teamId: teamId ?? 'all',
+        projectId: projectId ?? 'all',
+      },
     ] as const,
 
   tasks: (organisationId: string) => [...queryKeys.all(organisationId), 'tasks'] as const,

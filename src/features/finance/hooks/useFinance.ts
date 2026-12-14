@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query/keys';
 import { useSessionStore } from '@/engines/session/session.service';
-import { isPreviewEntityId } from '@/shared/preview/previewFlag';
 import type { FinanceScopeType } from '@/contracts/finance';
 import { financeRepository } from '../repositories/finance.repository';
 
@@ -33,7 +32,6 @@ export function useFinancialSummaryQuery(
     enabled:
       enabled &&
       sessionSource !== 'dev_mock' &&
-      !isPreviewEntityId(scopeId) &&
       Boolean(organisationId) &&
       hasPermission,
   });

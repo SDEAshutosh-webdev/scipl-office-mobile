@@ -1,7 +1,6 @@
 import {
   appConfig,
   resolveDevMockLoginEnabled,
-  resolveDevUiPreviewEnabled,
   resolveApiBaseUrl,
 } from '@/core/config';
 import { apiClient } from '@/core/api/client';
@@ -24,23 +23,17 @@ describe('Development Login Isolation & Production Prohibition', () => {
     jest.restoreAllMocks();
   });
 
-  it('disables dev mock login and UI preview unconditionally in production (!__DEV__)', () => {
+  it('disables dev mock login unconditionally in production (!__DEV__)', () => {
     expect(resolveDevMockLoginEnabled('true', false)).toBe(false);
     expect(resolveDevMockLoginEnabled('1', false)).toBe(false);
-    expect(resolveDevUiPreviewEnabled('true', false)).toBe(false);
-    expect(resolveDevUiPreviewEnabled('1', false)).toBe(false);
     expect(resolveApiBaseUrl('http://localhost:5000/api/v1', false)).toBe('');
   });
 
-  it('requires explicit true/1 in __DEV__ for dev mock login and UI preview', () => {
+  it('requires explicit true/1 in __DEV__ for dev mock login', () => {
     expect(resolveDevMockLoginEnabled('', true)).toBe(false);
     expect(resolveDevMockLoginEnabled('false', true)).toBe(false);
     expect(resolveDevMockLoginEnabled('true', true)).toBe(true);
     expect(resolveDevMockLoginEnabled('1', true)).toBe(true);
-
-    expect(resolveDevUiPreviewEnabled('', true)).toBe(false);
-    expect(resolveDevUiPreviewEnabled('false', true)).toBe(false);
-    expect(resolveDevUiPreviewEnabled('true', true)).toBe(true);
   });
 
   it('rejects dev mock login when flag is disabled or phone does not match', () => {

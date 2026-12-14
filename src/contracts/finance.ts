@@ -15,6 +15,8 @@ export interface FinanceScopeBreakdownItem {
   availability: FinanceAvailability;
 }
 
+export type ProjectTeamExpenditureDto = FinanceScopeBreakdownItem;
+
 export interface FinancialSummaryDto {
   organisationId: string;
   scopeType: FinanceScopeType;

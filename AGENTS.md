@@ -8,7 +8,7 @@ Preserve existing working features, approved architecture and compact user exper
 
 This repository is the mobile client. ASP.NET Core and SQL Server are owned by the backend developer.
 
-The backend is currently unavailable. Explicit development mocks are permitted; production mocks are prohibited.
+SCIPL Office uses an API-driven frontend. Runtime mock business data, fake API responses, development presentation datasets and hardcoded operational metrics are prohibited. Development-only login and isolated automated test fixtures are the only approved exceptions.
 
 ## Instruction and Context Management
 

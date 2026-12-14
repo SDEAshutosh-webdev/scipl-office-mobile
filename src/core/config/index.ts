@@ -41,21 +41,6 @@ export function resolveDevMockLoginEnabled(
   return APPROVED_DEV_MOCK_VALUES.has(String(envValue).trim().toLowerCase());
 }
 
-/**
- * Enables presentation-only UI preview fixtures only when __DEV__ is true AND
- * ENABLE_DEV_UI_PREVIEW is explicitly 'true' or '1'.
- * Unconditionally false in release builds (!__DEV__).
- */
-export function resolveDevUiPreviewEnabled(
-  envValue: string | undefined = process.env.ENABLE_DEV_UI_PREVIEW,
-  isDev: boolean = typeof __DEV__ !== 'undefined' && Boolean(__DEV__)
-): boolean {
-  if (!isDev || envValue === undefined) {
-    return false;
-  }
-  return APPROVED_DEV_MOCK_VALUES.has(String(envValue).trim().toLowerCase());
-}
-
 export const appConfig = {
   apiBaseUrl: resolveApiBaseUrl(),
   timeoutMs: resolveTimeoutMs(),
@@ -66,5 +51,4 @@ export const appConfig = {
   webOrigin: process.env.APP_WEB_ORIGIN?.trim() || '',
   enableDevMockLogin: resolveDevMockLoginEnabled(),
   devMockLoginPhone: process.env.DEV_MOCK_LOGIN_PHONE?.trim() || '9999999999',
-  enableDevUiPreview: resolveDevUiPreviewEnabled(),
 };

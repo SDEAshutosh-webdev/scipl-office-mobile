@@ -478,6 +478,40 @@ export interface PerformerCategoryItem {
   isProvisional: true;
 }
 
+export interface ExecutiveWorkforceSummaryDto {
+  totalProjects: number | null;
+  totalStaff: number | null;
+  requiredStaff: number | null;
+  extraEmployees: number | null;
+  unutilisedStaff: number | null;
+}
+
+export interface DepartmentSummaryDto {
+  id: string;
+  code: string;
+  name: string;
+  divisionId?: string | null;
+  leadName?: string | null;
+  activeProjects: number | null;
+  staffCount: number | null;
+  openTasks: number | null;
+  overdueTasks: number | null;
+  completionPercentage: number | null;
+  statusLabel?: 'On track' | 'Watch' | 'Needs attention' | null;
+}
+
+export interface SurveyQcSummaryDto {
+  numberingCount: number | null;
+  surveyCount: number | null;
+  assistedCount: number | null;
+  unassistedCount: number | null;
+  plotsCount: number | null;
+  housesCount: number | null;
+  qcCompletedCount: number | null;
+  majorMistakesCount: number | null;
+  minorMistakesCount: number | null;
+}
+
 export interface DashboardResponse {
   period: 'today' | 'week' | 'month' | 'custom';
   asOfUtc: string;
@@ -485,11 +519,14 @@ export interface DashboardResponse {
   attendanceSummary: AttendanceKpis;
   dailySummary: DailySummary;
   divisions: DivisionItem[];
+  departments?: DepartmentSummaryDto[];
   teams: TeamItem[];
   projects: ProjectItem[];
   people: EmployeeItem[];
   needsAttention: TaskItem[];
   performerCategories?: PerformerCategoryItem[];
+  workforceSummary?: ExecutiveWorkforceSummaryDto;
+  surveyQcSummary?: SurveyQcSummaryDto;
 }
 
 export interface DivisionOverviewResponse {

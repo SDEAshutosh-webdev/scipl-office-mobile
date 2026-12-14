@@ -25,7 +25,6 @@ export default defineConfig(({ command, mode }) => {
     APP_WEB_ORIGIN: process.env.APP_WEB_ORIGIN,
     ENABLE_DEV_MOCK_LOGIN: process.env.ENABLE_DEV_MOCK_LOGIN,
     DEV_MOCK_LOGIN_PHONE: process.env.DEV_MOCK_LOGIN_PHONE,
-    ENABLE_DEV_UI_PREVIEW: process.env.ENABLE_DEV_UI_PREVIEW,
     ENABLE_NATIVE_STORAGE_DIAGNOSTIC: undefined,
   };
 
@@ -115,7 +114,6 @@ export default defineConfig(({ command, mode }) => {
       'process.env.APP_WEB_ORIGIN': JSON.stringify(process.env.APP_WEB_ORIGIN),
       'process.env.ENABLE_DEV_MOCK_LOGIN': JSON.stringify(process.env.ENABLE_DEV_MOCK_LOGIN),
       'process.env.DEV_MOCK_LOGIN_PHONE': JSON.stringify(process.env.DEV_MOCK_LOGIN_PHONE),
-      'process.env.ENABLE_DEV_UI_PREVIEW': JSON.stringify(process.env.ENABLE_DEV_UI_PREVIEW),
       'process.env.ENABLE_NATIVE_STORAGE_DIAGNOSTIC': JSON.stringify(undefined),
       global: 'globalThis',
     },

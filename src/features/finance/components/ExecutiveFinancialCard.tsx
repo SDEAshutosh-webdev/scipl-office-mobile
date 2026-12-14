@@ -147,14 +147,13 @@ export const ExecutiveFinancialSection: React.FC<{
   scopeType: FinanceScopeType;
   scopeId?: string;
   period: string;
-  previewData?: FinancialSummaryDto;
-}> = ({ scopeType, scopeId, period, previewData }) => {
-  const query = useFinancialSummaryQuery(scopeType, scopeId, period, !previewData);
+}> = ({ scopeType, scopeId, period }) => {
+  const query = useFinancialSummaryQuery(scopeType, scopeId, period, true);
   return (
     <ExecutiveFinancialCard
-      data={previewData ?? query.data}
-      isLoading={previewData ? false : query.isLoading}
-      isError={previewData ? false : query.isError}
+      data={query.data}
+      isLoading={query.isLoading}
+      isError={query.isError}
       errorMessage={query.error instanceof Error ? query.error.message : undefined}
       onRetry={query.refetch}
     />

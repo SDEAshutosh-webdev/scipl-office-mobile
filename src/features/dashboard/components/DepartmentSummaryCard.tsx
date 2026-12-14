@@ -3,48 +3,54 @@ import { View, StyleSheet, Pressable } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { ProgressBar } from '@/design-system/primitives/ProgressBar';
+import type { DepartmentSummaryDto } from '@/contracts/models';
 
 export interface DepartmentSummaryCardProps {
-  code: string;
-  name: string;
-  leadName: string;
-  activeProjects: number;
-  staffCount: number;
-  openTasks: number;
-  overdueTasks: number;
-  completionPct: number;
-  statusLabel: 'On track' | 'Watch' | 'Needs attention';
-  onPress: () => void;
+  department: DepartmentSummaryDto;
+  onPress?: () => void;
   width?: number | `${number}%`;
 }
 
+function formatMetric(value: number | null | undefined): string {
+  return value === null || value === undefined || Number.isNaN(value) ? '—' : String(value);
+}
+
 export const DepartmentSummaryCard: React.FC<DepartmentSummaryCardProps> = ({
-  code,
-  name,
-  leadName,
-  activeProjects,
-  staffCount,
-  openTasks,
-  overdueTasks,
-  completionPct,
-  statusLabel,
+  department,
   onPress,
   width,
 }) => {
   const { theme, radius, elevation } = useAppTheme();
+  const {
+    code,
+    name,
+    leadName,
+    activeProjects,
+    staffCount,
+    openTasks,
+    overdueTasks,
+    completionPercentage,
+    statusLabel,
+  } = department;
 
   const tone =
     statusLabel === 'On track'
       ? { bg: theme.successLight, fg: theme.success }
       : statusLabel === 'Watch'
         ? { bg: theme.warningLight, fg: theme.warning }
-        : { bg: theme.dangerLight, fg: theme.danger };
+        : statusLabel === 'Needs attention'
+          ? { bg: theme.dangerLight, fg: theme.danger }
+          : null;
+
+  const progressValue =
+    completionPercentage !== null && completionPercentage !== undefined ? completionPercentage : 0;
 
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${name}, lead ${leadName}, ${completionPct}% complete, ${openTasks} open tasks`}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : 'summary'}
+      accessibilityLabel={`${name}${leadName ? `, lead ${leadName}` : ''}`}
       style={({ pressed }) => [
         styles.card,
         elevation.card,
@@ -53,7 +59,7 @@ export const DepartmentSummaryCard: React.FC<DepartmentSummaryCardProps> = ({
           backgroundColor: theme.surface,
           borderColor: theme.border,
           borderRadius: radius.md,
-          opacity: pressed ? 0.84 : 1,
+          opacity: pressed && onPress ? 0.84 : 1,
         },
       ]}
     >
@@ -63,33 +69,48 @@ export const DepartmentSummaryCard: React.FC<DepartmentSummaryCardProps> = ({
             {code}
           </AppText>
         </View>
-        <View style={[styles.statusChip, { backgroundColor: tone.bg, borderRadius: radius.full }]}>
-          <AppText variant="caption" color={tone.fg} weight="700" numberOfLines={1}>
-            {statusLabel}
-          </AppText>
-        </View>
+        {tone && statusLabel ? (
+          <View style={[styles.statusChip, { backgroundColor: tone.bg, borderRadius: radius.full }]}>
+            <AppText variant="caption" color={tone.fg} weight="700" numberOfLines={1}>
+              {statusLabel}
+            </AppText>
+          </View>
+        ) : null}
       </View>
 
       <AppText variant="bodyMedium" weight="700" numberOfLines={1} style={styles.name}>
         {name}
       </AppText>
       <AppText variant="caption" tone="muted" numberOfLines={1}>
-        {leadName} · {activeProjects} projects · {staffCount} staff
+        {leadName || '—'} · {formatMetric(activeProjects)} projects · {formatMetric(staffCount)} staff
       </AppText>
 
       <View style={styles.metricsRow}>
         <AppText variant="metricSmall" color={theme.accent} weight="700" style={styles.tabular}>
-          {completionPct}%
+          {completionPercentage !== null && completionPercentage !== undefined
+            ? `${completionPercentage}%`
+            : '—'}
         </AppText>
-        <AppText variant="caption" tone={overdueTasks > 0 ? 'muted' : 'muted'} style={styles.tabular}>
-          {openTasks} open{overdueTasks > 0 ? ` · ${overdueTasks} late` : ''}
+        <AppText variant="caption" tone="muted" style={styles.tabular}>
+          {formatMetric(openTasks)} open
+          {overdueTasks !== null && overdueTasks !== undefined && overdueTasks > 0
+            ? ` · ${overdueTasks} late`
+            : ''}
         </AppText>
       </View>
 
       <ProgressBar
-        progress={completionPct}
+        progress={progressValue}
         height={4}
-        color={statusLabel === 'On track' ? theme.success : statusLabel === 'Watch' ? theme.warning : theme.danger}
+        color={
+          statusLabel === 'On track'
+            ? theme.success
+            : statusLabel === 'Watch'
+              ? theme.warning
+              : statusLabel === 'Needs attention'
+                ? theme.danger
+                : theme.border
+        }
       />
     </Pressable>
   );

@@ -26,8 +26,19 @@ export const useDashboardFilterStore = create<DashboardFilterState>((set) => ({
   teamId: null,
   projectId: null,
   setPeriod: (period) => set({ period }),
-  setDivisionId: (divisionId) => set({ divisionId }),
-  setDepartmentId: (departmentId) => set({ departmentId }),
+  setDivisionId: (divisionId) =>
+    set({
+      divisionId,
+      departmentId: null,
+      teamId: null,
+      projectId: null,
+    }),
+  setDepartmentId: (departmentId) =>
+    set({
+      departmentId,
+      teamId: null,
+      projectId: null,
+    }),
   setTeamId: (teamId) => set({ teamId }),
   setProjectId: (projectId) => set({ projectId }),
   resetFilters: () =>
