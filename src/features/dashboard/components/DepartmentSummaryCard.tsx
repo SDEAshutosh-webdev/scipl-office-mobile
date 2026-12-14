@@ -4,15 +4,13 @@ import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { ProgressBar } from '@/design-system/primitives/ProgressBar';
 import type { DepartmentSummaryDto } from '@/contracts/models';
+import { useTranslation } from '@/i18n';
+import { formatNumber, getLocalizedName } from '@/shared/utilities/formatting';
 
 export interface DepartmentSummaryCardProps {
   department: DepartmentSummaryDto;
   onPress?: () => void;
   width?: number | `${number}%`;
-}
-
-function formatMetric(value: number | null | undefined): string {
-  return value === null || value === undefined || Number.isNaN(value) ? '—' : String(value);
 }
 
 export const DepartmentSummaryCard: React.FC<DepartmentSummaryCardProps> = ({
@@ -21,9 +19,9 @@ export const DepartmentSummaryCard: React.FC<DepartmentSummaryCardProps> = ({
   width,
 }) => {
   const { theme, radius, elevation } = useAppTheme();
+  const { t, language, plural } = useTranslation();
   const {
     code,
-    name,
     leadName,
     activeProjects,
     staffCount,
@@ -32,14 +30,27 @@ export const DepartmentSummaryCard: React.FC<DepartmentSummaryCardProps> = ({
     completionPercentage,
     statusLabel,
   } = department;
+  const localizedName = getLocalizedName(department as { name: string; nameLocal?: string | null }, language);
+
+  // Separate canonical status classification from translated display labels
+  type DeptStatusCode = 'on_track' | 'watch' | 'needs_attention';
+  const rawStatus = (department as { statusCode?: string }).statusCode ?? statusLabel;
+  const statusCode: DeptStatusCode | null =
+    rawStatus === 'on_track' || rawStatus === 'On track'
+      ? 'on_track'
+      : rawStatus === 'watch' || rawStatus === 'Watch'
+        ? 'watch'
+        : rawStatus === 'needs_attention' || rawStatus === 'Needs attention'
+          ? 'needs_attention'
+          : null;
 
   const tone =
-    statusLabel === 'On track'
-      ? { bg: theme.successLight, fg: theme.success }
-      : statusLabel === 'Watch'
-        ? { bg: theme.warningLight, fg: theme.warning }
-        : statusLabel === 'Needs attention'
-          ? { bg: theme.dangerLight, fg: theme.danger }
+    statusCode === 'on_track'
+      ? { bg: theme.successLight, fg: theme.success, label: t('home.statusOnTrack') }
+      : statusCode === 'watch'
+        ? { bg: theme.warningLight, fg: theme.warning, label: t('home.statusWatch') }
+        : statusCode === 'needs_attention'
+          ? { bg: theme.dangerLight, fg: theme.danger, label: t('home.statusNeedsAttention') }
           : null;
 
   const progressValue =
@@ -50,7 +61,7 @@ export const DepartmentSummaryCard: React.FC<DepartmentSummaryCardProps> = ({
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : 'summary'}
-      accessibilityLabel={`${name}${leadName ? `, lead ${leadName}` : ''}`}
+      accessibilityLabel={`${localizedName}${leadName ? `, ${leadName}` : ''}`}
       style={({ pressed }) => [
         styles.card,
         elevation.card,
@@ -69,32 +80,41 @@ export const DepartmentSummaryCard: React.FC<DepartmentSummaryCardProps> = ({
             {code}
           </AppText>
         </View>
-        {tone && statusLabel ? (
+        {tone ? (
           <View style={[styles.statusChip, { backgroundColor: tone.bg, borderRadius: radius.full }]}>
             <AppText variant="caption" color={tone.fg} weight="700" numberOfLines={1}>
-              {statusLabel}
+              {tone.label}
             </AppText>
           </View>
         ) : null}
       </View>
 
       <AppText variant="bodyMedium" weight="700" numberOfLines={1} style={styles.name}>
-        {name}
+        {localizedName}
       </AppText>
       <AppText variant="caption" tone="muted" numberOfLines={1}>
-        {leadName || '—'} · {formatMetric(activeProjects)} projects · {formatMetric(staffCount)} staff
+        {leadName || '—'} ·{' '}
+        {activeProjects !== null && activeProjects !== undefined
+          ? t('org.projectsCount', { count: formatNumber(activeProjects, language) })
+          : '—'}{' '}
+        ·{' '}
+        {staffCount !== null && staffCount !== undefined
+          ? plural('org.staffCount', staffCount)
+          : '—'}
       </AppText>
 
       <View style={styles.metricsRow}>
         <AppText variant="metricSmall" color={theme.accent} weight="700" style={styles.tabular}>
           {completionPercentage !== null && completionPercentage !== undefined
-            ? `${completionPercentage}%`
+            ? `${formatNumber(completionPercentage, language)}%`
             : '—'}
         </AppText>
         <AppText variant="caption" tone="muted" style={styles.tabular}>
-          {formatMetric(openTasks)} open
+          {openTasks !== null && openTasks !== undefined
+            ? t('org.openCount', { count: formatNumber(openTasks, language) })
+            : '—'}
           {overdueTasks !== null && overdueTasks !== undefined && overdueTasks > 0
-            ? ` · ${overdueTasks} late`
+            ? ` · ${t('org.lateCount', { count: formatNumber(overdueTasks, language) })}`
             : ''}
         </AppText>
       </View>
@@ -103,11 +123,11 @@ export const DepartmentSummaryCard: React.FC<DepartmentSummaryCardProps> = ({
         progress={progressValue}
         height={4}
         color={
-          statusLabel === 'On track'
+          statusCode === 'on_track'
             ? theme.success
-            : statusLabel === 'Watch'
+            : statusCode === 'watch'
               ? theme.warning
-              : statusLabel === 'Needs attention'
+              : statusCode === 'needs_attention'
                 ? theme.danger
                 : theme.border
         }

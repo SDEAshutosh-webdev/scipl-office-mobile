@@ -3,7 +3,7 @@ import { View, StyleSheet, Pressable } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { DailySummary } from '@/contracts/models';
-import { i18n } from '@/i18n';
+import { useTranslation } from '@/i18n';
 
 export interface DailySummaryRowProps {
   summary: DailySummary;
@@ -15,6 +15,7 @@ export const DailySummaryRow: React.FC<DailySummaryRowProps> = ({
   onActionPress,
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
 
   return (
@@ -24,10 +25,10 @@ export const DailySummaryRow: React.FC<DailySummaryRowProps> = ({
         style={styles.pulseHeader}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={`${i18n.t('home.dailyPulse')}, ${expanded ? 'collapse' : 'expand'}`}
+        accessibilityLabel={t('home.dailyPulse')}
       >
         <AppText variant="captionMedium" tone="muted" weight="700">
-          {i18n.t('home.dailyPulse')}
+          {t('home.dailyPulse')}
         </AppText>
         <AppText variant="caption" color={theme.accent} weight="600">
           {expanded ? '▲' : '▼'}
@@ -45,7 +46,7 @@ export const DailySummaryRow: React.FC<DailySummaryRowProps> = ({
         ]}
       >
         <AppText variant="caption" tone="muted">
-          Assigned today
+          {t('home.assignedToday')}
         </AppText>
         <AppText variant="metricSmall" weight="700">
           {summary.assignedToday}
@@ -63,7 +64,7 @@ export const DailySummaryRow: React.FC<DailySummaryRowProps> = ({
         ]}
       >
         <AppText variant="caption" tone="muted">
-          Due today
+          {t('home.dueToday')}
         </AppText>
         <AppText
           variant="metricSmall"
@@ -92,7 +93,7 @@ export const DailySummaryRow: React.FC<DailySummaryRowProps> = ({
           color={summary.myActions > 0 ? theme.warning : theme.textMuted}
           weight="600"
         >
-          My actions
+          {t('home.myActions')}
         </AppText>
         <AppText
           variant="metricSmall"
@@ -115,7 +116,11 @@ export const DailySummaryRow: React.FC<DailySummaryRowProps> = ({
           ]}
         >
           <AppText variant="caption" tone="muted">
-            {`${summary.assignedToday} assigned today · ${summary.dueToday} due today · ${summary.myActions} pending your review`}
+            {t('home.dailyPulseDetail', {
+              assigned: summary.assignedToday,
+              due: summary.dueToday,
+              actions: summary.myActions,
+            })}
           </AppText>
         </View>
       ) : null}

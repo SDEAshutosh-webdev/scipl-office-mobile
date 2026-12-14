@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
-import { i18n } from '@/i18n';
+import { useTranslation } from '@/i18n';
+import { getLocalizedErrorMessage } from '@/core/errors/AppError';
+import { formatNumber } from '@/shared/utilities/formatting';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { DashboardLayout } from '@/design-system/layouts/DashboardLayout';
@@ -73,6 +75,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenVoiceModal,
 }) => {
   const { theme, radius, elevation } = useAppTheme();
+  const { t, language } = useTranslation();
   const { user, organisationId, sessionSource, canSee, canAccess } = useSessionStore();
   const { unreadCount } = useNotificationStore();
   const { homeSectionOrder } = usePreferencesStore();
@@ -136,16 +139,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const todayFormatted = useMemo(() => {
     try {
-      const locale = i18n.getLanguage() === 'mr' ? 'mr-IN' : 'en-IN';
+      const locale = language === 'mr' ? 'mr-IN-u-nu-latn' : 'en-IN';
       return new Date().toLocaleDateString(locale, {
         weekday: 'short',
         day: 'numeric',
         month: 'short',
       });
     } catch {
-      return i18n.t('common.today') || 'Today';
+      return t('common.today');
     }
-  }, []);
+  }, [language, t]);
 
   const scopedDivisions = useMemo(() => {
     const allDivisions: DivisionItem[] = homeData?.divisions || [];
@@ -192,10 +195,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <AppText variant="captionMedium" tone="muted">
-              {todayFormatted} · {user?.name || i18n.t('home.greeting')}
+              {todayFormatted} · {user?.name || t('home.greeting')}
             </AppText>
             <AppText variant="h1" weight="700" numberOfLines={1}>
-              {isExecutive ? i18n.t('home.directorsView') : i18n.t('home.myWorkspace')}
+              {isExecutive ? t('home.directorsView') : t('home.myWorkspace')}
             </AppText>
           </View>
           <Pressable
@@ -208,8 +211,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </Pressable>
         </View>
         <EmptyState
-          title="Development-only session active"
-          description="Runtime mock business data is disabled. Sign in with a real backend session to load live dashboard metrics."
+          title={t('home.devSessionTitle')}
+          description={t('home.devSessionDescription')}
         />
       </DashboardLayout>
     );
@@ -232,8 +235,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     return (
       <DashboardLayout refreshing={isLoading} onRefresh={refetch}>
         <ErrorState
-          title="Unable to load dashboard"
-          message={error instanceof Error ? error.message : 'Backend connection failed.'}
+          title={t('home.dashboardErrorTitle')}
+          message={getLocalizedErrorMessage(error, language)}
           onRetry={refetch}
         />
       </DashboardLayout>
@@ -246,42 +249,42 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const taskKpiItems: KpiItem[] = [
     {
       key: 'total',
-      label: i18n.t('kpi.total'),
-      value: kpis ? kpis.total : '—',
+      label: t('kpi.total'),
+      value: kpis ? formatNumber(kpis.total, language) : '—',
       onPress: () => onNavigateTasks({ tab: 'all', statusFilter: 'all', divisionId, period }),
     },
     {
       key: 'open',
-      label: i18n.t('kpi.open'),
-      value: kpis ? kpis.open : '—',
+      label: t('kpi.open'),
+      value: kpis ? formatNumber(kpis.open, language) : '—',
       tone: 'info',
       onPress: () => onNavigateTasks({ tab: 'all', statusFilter: 'open', divisionId, period }),
     },
     {
       key: 'closed',
-      label: i18n.t('kpi.closed'),
-      value: kpis ? kpis.closed : '—',
+      label: t('kpi.closed'),
+      value: kpis ? formatNumber(kpis.closed, language) : '—',
       tone: 'success',
       onPress: () => onNavigateTasks({ tab: 'all', statusFilter: 'Closed', divisionId, period }),
     },
     {
       key: 'hold',
-      label: i18n.t('kpi.hold'),
-      value: kpis ? kpis.hold : '—',
+      label: t('kpi.hold'),
+      value: kpis ? formatNumber(kpis.hold, language) : '—',
       tone: 'danger',
       onPress: () => onNavigateTasks({ tab: 'all', statusFilter: 'Hold', divisionId, period }),
     },
     {
       key: 'reopen',
-      label: i18n.t('kpi.reopen'),
-      value: kpis ? kpis.reopened : '—',
+      label: t('kpi.reopen'),
+      value: kpis ? formatNumber(kpis.reopened, language) : '—',
       tone: 'warning',
       onPress: () => onNavigateTasks({ tab: 'all', statusFilter: 'Reopened', divisionId, period }),
     },
     {
       key: 'done',
-      label: i18n.t('kpi.donePct'),
-      value: kpis ? `${kpis.completionPercentage}%` : '—',
+      label: t('kpi.donePct'),
+      value: kpis ? `${formatNumber(kpis.completionPercentage, language)}%` : '—',
       tone: 'accent',
     },
   ];
@@ -293,7 +296,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     : scopedDivisions;
 
   const divisionFilterOptions: FilterChipOption[] = [
-    { key: 'all', label: i18n.t('home.allDivisions'), count: scopedDivisions.length },
+    { key: 'all', label: t('home.allDivisions'), count: scopedDivisions.length },
     ...scopedDivisions.map((d) => ({
       key: d.id,
       label: d.code || d.name,
@@ -306,13 +309,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     ? departments.filter((d) => d.id === departmentId || d.code === departmentId)
     : departments;
   const departmentFilterOptions: FilterChipOption[] = [
-    { key: 'all', label: 'All Depts', count: departments.length },
+    { key: 'all', label: t('home.allDepartments'), count: departments.length },
     ...departments.map((d) => ({ key: d.id, label: d.code || d.name })),
   ];
 
   const projects = homeData?.projects || [];
   const projectFilterOptions: FilterChipOption[] = [
-    { key: 'all', label: 'All Projects', count: projects.length },
+    { key: 'all', label: t('home.allProjects'), count: projects.length },
     ...projects.map((p) => ({ key: p.id, label: p.name })),
   ];
 
@@ -323,10 +326,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const workforce = homeData?.workforceSummary;
   const workforceStats = {
-    projects: formatNullableCount(workforce?.totalProjects ?? (homeData ? projects.length : null)),
-    staff: formatNullableCount(
-      workforce?.totalStaff ?? (attKpis ? attKpis.uniqueEmployeeCount : null)
-    ),
+    projects: formatNullableCount(workforce?.totalProjects),
+    staff: formatNullableCount(workforce?.totalStaff),
     extra: formatNullableCount(workforce?.extraEmployees),
     unutilised: formatNullableCount(workforce?.unutilisedStaff),
   };
@@ -342,7 +343,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           accessibilityRole="alert"
         >
           <AppText variant="captionMedium" color={theme.warning} weight="700">
-            {i18n.t('home.offlineBanner')}
+            {t('home.offlineBanner')}
           </AppText>
         </View>
       ) : null}
@@ -350,10 +351,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <AppText variant="captionMedium" tone="muted">
-            {todayFormatted} · {user?.name || i18n.t('home.greeting')}
+            {todayFormatted} · {user?.name || t('home.greeting')}
           </AppText>
           <AppText variant="h1" weight="700" numberOfLines={1}>
-            {isExecutive ? i18n.t('home.directorsView') : i18n.t('home.myWorkspace')}
+            {isExecutive ? t('home.directorsView') : t('home.myWorkspace')}
           </AppText>
         </View>
         <View style={styles.headerRight}>
@@ -397,7 +398,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           ]}
         >
           <AppText variant="captionMedium" color={theme.info} weight="600">
-            {i18n.t('home.restrictedScope')}
+            {t('home.restrictedScope')}
           </AppText>
         </View>
       ) : null}
@@ -422,10 +423,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         onOpenDirectory={onNavigateDirectory}
         employees={recentEmployees}
         canAssign={canAssign}
-        assignLabel={i18n.t('home.assignTask')}
-        myTasksLabel={isExecutive ? i18n.t('home.assignedByMe') : i18n.t('home.assignedToMe')}
+        assignLabel={t('home.assignTask')}
+        myTasksLabel={isExecutive ? t('home.assignedByMe') : t('home.assignedToMe')}
         myTasksCount={homeData?.dailySummary?.myActions ?? 0}
-        searchPlaceholder={i18n.t('home.searchEmployeePlaceholder')}
+        searchPlaceholder={t('home.searchEmployeePlaceholder')}
       />
 
       <View style={styles.filterSection}>
@@ -468,7 +469,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             {workforceStats.projects}
           </AppText>
           <AppText variant="caption" tone="muted">
-            Projects
+            {t('home.totalProjects')}
           </AppText>
         </View>
         <View style={styles.workforceCell}>
@@ -476,7 +477,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             {workforceStats.staff}
           </AppText>
           <AppText variant="caption" tone="muted">
-            Total Staff
+            {t('home.totalStaff')}
           </AppText>
         </View>
         <View style={styles.workforceCell}>
@@ -484,7 +485,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             {workforceStats.extra}
           </AppText>
           <AppText variant="caption" tone="muted">
-            Extra
+            {t('home.extraEmployees')}
           </AppText>
         </View>
         <View style={styles.workforceCell}>
@@ -492,14 +493,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             {workforceStats.unutilised}
           </AppText>
           <AppText variant="caption" tone="muted">
-            Unutilised
+            {t('home.unutilisedStaff')}
           </AppText>
         </View>
       </View>
 
       <SectionHeader
-        title={i18n.t('home.tasksOverview')}
-        actionLabel={i18n.t('common.viewAll')}
+        title={t('home.tasksOverview')}
+        actionLabel={t('common.viewAll')}
         onAction={() =>
           onNavigateTasks({ tab: 'all', statusFilter: 'all', divisionId: activeDivisionId, period })
         }
@@ -527,10 +528,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           ]}
         >
           <AppText variant="captionMedium" weight="700" color={theme.accent}>
-            Review & Approval Workload
+            {t('home.reviewWorkloadTitle')}
           </AppText>
           <AppText variant="captionMedium" weight="700" color={theme.accent}>
-            {reviewQueueSummary?.totalPending ?? 0} awaiting action →
+            {t('home.reviewWorkloadPending', { count: reviewQueueSummary?.totalPending ?? 0 })} →
           </AppText>
         </Pressable>
       ) : null}
@@ -552,8 +553,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             return canViewAttendance ? (
               <React.Fragment key="attendance">
                 <SectionHeader
-                  title={i18n.t('home.todayAttendance')}
-                  actionLabel={i18n.t('common.details')}
+                  title={t('home.todayAttendance')}
+                  actionLabel={t('common.details')}
                   onAction={() => onNavigateAttendance({ period, divisionId: activeDivisionId })}
                 />
                 <View
@@ -583,7 +584,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         {attKpis ? attKpis.present : '—'}
                       </AppText>
                       <AppText variant="caption" tone="muted">
-                        {i18n.t('attendance.present')}
+                        {t('attendance.present')}
                       </AppText>
                     </Pressable>
                     <Pressable
@@ -601,7 +602,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         {attKpis ? attKpis.late : '—'}
                       </AppText>
                       <AppText variant="caption" tone="muted">
-                        {i18n.t('attendance.late')}
+                        {t('attendance.late')}
                       </AppText>
                     </Pressable>
                     <Pressable
@@ -619,7 +620,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         {attKpis ? attKpis.absent : '—'}
                       </AppText>
                       <AppText variant="caption" tone="muted">
-                        {i18n.t('attendance.absent')}
+                        {t('attendance.absent')}
                       </AppText>
                     </Pressable>
                     <Pressable
@@ -637,7 +638,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         {attKpis ? attKpis.leave : '—'}
                       </AppText>
                       <AppText variant="caption" tone="muted">
-                        {i18n.t('attendance.onLeave')}
+                        {t('attendance.onLeave')}
                       </AppText>
                     </Pressable>
                   </View>
@@ -656,9 +657,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   />
                 ) : null}
                 <SectionHeader
-                  title={i18n.t('home.needsAttention')}
+                  title={t('home.needsAttention')}
                   count={priorityTasks.length}
-                  actionLabel={i18n.t('common.viewAll')}
+                  actionLabel={t('common.viewAll')}
                   onAction={() =>
                     onNavigateTasks({
                       tab: 'all',
@@ -674,8 +675,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   ))
                 ) : (
                   <EmptyState
-                    title="All caught up"
-                    description="No urgent tasks require your attention right now."
+                    title={t('home.allCaughtUpTitle')}
+                    description={t('home.allCaughtUpDesc')}
                   />
                 )}
               </React.Fragment>
@@ -685,9 +686,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             return canViewDivisions ? (
               <React.Fragment key="divisions">
                 <SectionHeader
-                  title={i18n.t('home.divisions')}
+                  title={t('home.divisions')}
                   badgeCount={kpis?.open}
-                  actionLabel={visibleDivisions[0] ? i18n.t('common.viewAll') : undefined}
+                  actionLabel={visibleDivisions[0] ? t('common.viewAll') : undefined}
                   onAction={
                     visibleDivisions[0] ? () => onSelectDivision(visibleDivisions[0].id) : undefined
                   }
@@ -706,12 +707,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </View>
                 ) : (
                   <EmptyState
-                    title="No divisions visible"
-                    description="No divisions match the active filter or role scope."
+                    title={t('home.noDivisionsTitle')}
+                    description={t('home.noDivisionsDesc')}
                   />
                 )}
 
-                <SectionHeader title="Departments" count={visibleDepartments.length} />
+                <SectionHeader title={t('home.departments')} count={visibleDepartments.length} />
                 {visibleDepartments.length > 0 ? (
                   <View style={styles.departmentGrid}>
                     {visibleDepartments.map((dept) => (
@@ -720,8 +721,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   </View>
                 ) : (
                   <EmptyState
-                    title="Department summaries unavailable"
-                    description="Department operational summaries will appear here once delivered by the backend API."
+                    title={t('home.departmentsUnavailableTitle')}
+                    description={t('home.departmentsUnavailableDesc')}
                   />
                 )}
               </React.Fragment>
@@ -730,7 +731,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           case 'peopleRail':
             return recentEmployees.length > 0 ? (
               <React.Fragment key="peopleRail">
-                <SectionHeader title={i18n.t('home.keyPersonnel')} count={recentEmployees.length} />
+                <SectionHeader title={t('home.keyPersonnel')} count={recentEmployees.length} />
                 <HorizontalCardList
                   data={recentEmployees}
                   keyExtractor={(item) => item.id}
@@ -773,15 +774,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         divisions={visibleDivisions}
         performerCategories={performerCategories}
         overallCompletionPct={kpis ? kpis.completionPercentage : 0}
-        projectsTitle={i18n.t('home.projectsOverview')}
-        teamsTitle={i18n.t('home.teamHighlights')}
-        trendTitle={i18n.t('home.trendPreview')}
+        projectsTitle={t('home.projectsOverview')}
+        teamsTitle={t('home.teamHighlights')}
+        trendTitle={t('home.trendPreview')}
         onSelectDivision={canViewDivisions ? onSelectDivision : undefined}
         onSelectEmployee={onSelectEmployee}
       />
 
       {canViewInsights ? (
-        <AIInsightsCard title={i18n.t('home.aiInsights')} insights={insightsData} />
+        <AIInsightsCard title={t('home.aiInsights')} insights={insightsData} />
       ) : null}
 
       <View style={styles.floatingBarSpacer} />

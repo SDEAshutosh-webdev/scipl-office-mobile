@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { View, StyleSheet, FlatList } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
-import { Badge } from '@/design-system/primitives/Badge';
 import { ListLayout } from '@/design-system/layouts/ListLayout';
 import { SegmentedTabs } from '@/design-system/components/SegmentedTabs';
 import { PeriodSelector, PeriodPreset } from '@/design-system/components/PeriodSelector';
@@ -13,6 +12,7 @@ import { CompareDimension, CompareEntityRow } from '@/contracts/models';
 import { useCompareAnalyticsQuery } from '../hooks/useAnalytics';
 import { useFinancialCompareQuery } from '@/features/finance/hooks/useFinance';
 import { useSessionStore } from '@/engines/session/session.service';
+import { useTranslation } from '@/i18n';
 
 function formatMetricValue(val: number | null | undefined, unit: '%' | 'count' | 'hrs'): string {
   if (val === null || val === undefined || Number.isNaN(val)) {
@@ -23,6 +23,7 @@ function formatMetricValue(val: number | null | undefined, unit: '%' | 'count' |
 
 export const CompareScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const canCompareFinance = useSessionStore((s) => s.canSee('finance.compare'));
   const [dimension, setDimension] = useState<CompareDimension>('division');
   const [period, setPeriod] = useState<PeriodPreset>('month');
@@ -36,11 +37,8 @@ export const CompareScreen: React.FC = () => {
         <View style={styles.header}>
           <View style={styles.titleRow}>
             <AppText variant="h1" weight="700">
-              Compare
+              {t('analytics.compareTitle')}
             </AppText>
-            {data?.isProvisionalDevFixture ? (
-              <Badge label="Dev Fixture" tone="warning" size="sm" />
-            ) : null}
           </View>
           <SegmentedTabs
             tabs={[
@@ -114,14 +112,14 @@ export const CompareScreen: React.FC = () => {
             </View>
           ) : isError ? (
             <ErrorState
-              title="Compare unavailable"
-              message={error instanceof Error ? error.message : 'Unable to load comparison metrics.'}
+              title={t('analytics.compareUnavailable')}
+              error={error}
               onRetry={refetch}
             />
           ) : (
             <EmptyState
-              title="No comparison data"
-              description="No authorised units available for comparison in this period."
+              title={t('analytics.noComparisonData')}
+              description={t('analytics.noComparisonDesc')}
             />
           )
         }
@@ -142,9 +140,6 @@ export const CompareScreen: React.FC = () => {
                 <AppText variant="bodyMedium" weight="700">
                   Financial Comparison ({financeCompare.data.currency})
                 </AppText>
-                {financeCompare.data.isDevFixture ? (
-                  <Badge label="Dev Fixture" tone="warning" size="sm" />
-                ) : null}
               </View>
               {financeCompare.data.rows.map((row) => (
                 <View key={row.entityId} style={styles.metricsRow}>

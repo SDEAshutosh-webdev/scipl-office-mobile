@@ -5,6 +5,7 @@ import { AppText } from '@/design-system/primitives/AppText';
 import { ProgressBar } from '@/design-system/primitives/ProgressBar';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
 import { TaskItem } from '@/contracts/models';
+import { useTranslation } from '@/i18n';
 
 export interface TaskSummaryCardProps {
   task: TaskItem;
@@ -12,11 +13,12 @@ export interface TaskSummaryCardProps {
 
 export const TaskSummaryCard: React.FC<TaskSummaryCardProps> = ({ task }) => {
   const { theme, radius } = useAppTheme();
+  const { t, locale } = useTranslation();
 
   const formatDate = (isoString?: string) => {
-    if (!isoString) return 'Not set';
+    if (!isoString) return t('tasks.notSet');
     const d = new Date(isoString);
-    return d.toLocaleDateString('en-IN', {
+    return d.toLocaleDateString(locale, {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',

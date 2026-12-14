@@ -6,9 +6,11 @@ import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { Badge } from '@/design-system/primitives/Badge';
 import { EmptyState } from '@/design-system/components/EmptyState';
+import { useTranslation } from '@/i18n';
 
 export const AuditLogScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const { data: logs, isLoading, refetch } = useAuditLogsQuery();
 
   const renderLogItem = ({ item }: { item: AuditLogItem }) => (
@@ -27,7 +29,6 @@ export const AuditLogScreen: React.FC = () => {
           {item.action}
         </AppText>
         <View style={{ flexDirection: 'row', gap: 6 }}>
-          {item.isDevFixture ? <Badge label="DEV FIXTURE" tone="warning" size="sm" /> : null}
           <Badge label={item.status} tone="success" size="sm" />
         </View>
       </View>
@@ -66,7 +67,7 @@ export const AuditLogScreen: React.FC = () => {
           refreshing={isLoading}
         />
       ) : (
-        <EmptyState title="No audit records" description="No security actions logged yet" />
+        <EmptyState title={t('admin.noAuditRecords')} description={t('admin.noAuditRecordsDesc')} />
       )}
     </View>
   );

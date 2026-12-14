@@ -3,19 +3,29 @@ import { View, StyleSheet } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
 import { AppText } from '../primitives/AppText';
 import { AppButton } from '../primitives/AppButton';
+import { useTranslation } from '@/i18n';
+import { getLocalizedErrorMessage } from '@/core/errors/AppError';
 
 export interface ErrorStateProps {
   title?: string;
-  message: string;
+  message?: string;
+  error?: unknown;
   onRetry?: () => void;
 }
 
 export const ErrorState: React.FC<ErrorStateProps> = ({
-  title = 'Something went wrong',
+  title,
   message,
+  error,
   onRetry,
 }) => {
   const { theme } = useAppTheme();
+  const { t, language } = useTranslation();
+
+  const resolvedTitle = title || t('states.unavailable');
+  const resolvedMessage = error
+    ? getLocalizedErrorMessage(error, language)
+    : message || t('errors.unknown');
 
   return (
     <View style={styles.container}>
@@ -23,7 +33,7 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
         ⚠️
       </AppText>
       <AppText variant="h3" weight="700" align="center">
-        {title}
+        {resolvedTitle}
       </AppText>
       <AppText
         variant="body"
@@ -31,11 +41,11 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
         align="center"
         style={styles.message}
       >
-        {message}
+        {resolvedMessage}
       </AppText>
       {onRetry && (
         <AppButton
-          label="Retry"
+          label={t('common.retry')}
           onPress={onRetry}
           variant="secondary"
           size="sm"

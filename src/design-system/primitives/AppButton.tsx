@@ -74,7 +74,8 @@ export const AppButton: React.FC<AppButtonProps> = ({
     }
 
     return {
-      height: getHeight(),
+      minHeight: getHeight(),
+      paddingVertical: 6,
       paddingHorizontal: getPaddingHorizontal(),
       borderRadius: radius.md,
       backgroundColor: bg,

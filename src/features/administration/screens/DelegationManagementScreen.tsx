@@ -19,9 +19,12 @@ import {
   useRevokeDelegationMutation,
   useRoleDelegationsQuery,
 } from '../hooks/useAdmin';
+import { getLocalizedErrorMessage } from '@/core/errors/AppError';
+import { useTranslation } from '@/i18n';
 
 export const DelegationManagementScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const { t, language } = useTranslation();
   const canSee = useSessionStore((s) => s.canSee);
   const canRead =
     canSee('delegations.read') ||
@@ -35,11 +38,12 @@ export const DelegationManagementScreen: React.FC = () => {
   const [roleTitle, setRoleTitle] = useState('Acting Division Lead');
   const [scopeId, setScopeId] = useState('');
   const [daysValid, setDaysValid] = useState('7');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorValue, setErrorValue] = useState<unknown>(null);
+  const errorMsg = errorValue ? getLocalizedErrorMessage(errorValue, language) : null;
 
   const { data: divisions = [] } = useDivisionsQuery();
   const { data: catalog } = useGrantableCatalogQuery(canManage);
-  const { data: delegations = [], isLoading, isError, refetch } = useRoleDelegationsQuery(canRead);
+  const { data: delegations = [], isLoading, isError, error, refetch } = useRoleDelegationsQuery(canRead);
   const createMutation = useCreateDelegationMutation();
   const revokeMutation = useRevokeDelegationMutation();
 
@@ -50,8 +54,8 @@ export const DelegationManagementScreen: React.FC = () => {
     return (
       <View style={[styles.container, { backgroundColor: theme.background }]}>
         <ErrorState
-          title="Access Restricted"
-          message="Delegation view requires delegations.read or delegations.manage permission."
+          title={t('admin.accessRestricted')}
+          message={t('errors.accessDenied')}
         />
       </View>
     );
@@ -59,7 +63,7 @@ export const DelegationManagementScreen: React.FC = () => {
 
   const handleCreate = async () => {
     if (!delegatee) return;
-    setErrorMsg(null);
+    setErrorValue(null);
     const days = Math.max(1, parseInt(daysValid, 10) || 7);
     const startsAtUtc = new Date().toISOString();
     const validUntilUtc = new Date(Date.now() + days * 86400000).toISOString();
@@ -75,8 +79,8 @@ export const DelegationManagementScreen: React.FC = () => {
       });
       setShowCreate(false);
       setDelegatee(null);
-    } catch (err: any) {
-      setErrorMsg(err?.detail || err?.message || 'Unable to create delegation.');
+    } catch (err: unknown) {
+      setErrorValue(err);
     }
   };
 
@@ -84,10 +88,10 @@ export const DelegationManagementScreen: React.FC = () => {
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.header}>
         <AppText variant="h3" weight="700">
-          Authority Delegations
+          {t('admin.authorityDelegations')}
         </AppText>
         {canManage ? (
-          <AppButton label="+ Delegate" size="sm" onPress={() => setShowCreate(true)} />
+          <AppButton label={`+ ${t('admin.delegateBtn')}`} size="sm" onPress={() => setShowCreate(true)} />
         ) : null}
       </View>
 
@@ -105,8 +109,8 @@ export const DelegationManagementScreen: React.FC = () => {
         </View>
       ) : isError ? (
         <ErrorState
-          title="Unable to load delegations"
-          message="Failed to fetch authority delegations."
+          title={t('admin.unableToLoadDelegations')}
+          error={error}
           onRetry={refetch}
         />
       ) : (
@@ -115,7 +119,7 @@ export const DelegationManagementScreen: React.FC = () => {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
-            <EmptyState title="No delegations" description="No active or historical delegations." />
+            <EmptyState title={t('admin.noDelegations')} description={t('admin.noDelegationsDesc')} />
           }
           renderItem={({ item }) => (
             <View
@@ -234,18 +238,18 @@ export const DelegationManagementScreen: React.FC = () => {
 
       <ConfirmationDialog
         visible={Boolean(confirmRevokeId)}
-        title="Revoke Delegation?"
-        message="Revoking this delegation immediately terminates the delegatee's acting authority."
-        confirmLabel="Revoke"
+        title={t('admin.revokeDelegationTitle')}
+        message={t('admin.revokeDelegationMsg')}
+        confirmLabel={t('admin.revoke')}
         isDestructive
         onCancel={() => setConfirmRevokeId(null)}
         onConfirm={async () => {
           if (!confirmRevokeId) return;
-          setErrorMsg(null);
+          setErrorValue(null);
           try {
             await revokeMutation.mutateAsync(confirmRevokeId);
-          } catch (err: any) {
-            setErrorMsg(err?.detail || err?.message || 'Unable to revoke delegation.');
+          } catch (err: unknown) {
+            setErrorValue(err);
           } finally {
             setConfirmRevokeId(null);
           }

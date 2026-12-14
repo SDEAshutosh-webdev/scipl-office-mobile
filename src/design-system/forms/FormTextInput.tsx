@@ -7,7 +7,9 @@ import {
   ViewStyle,
 } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
+import { fontFamilies } from '../tokens/typography';
 import { AppText } from '../primitives/AppText';
+import { useLanguageStore } from '@/i18n';
 
 export interface FormTextInputProps extends TextInputProps {
   label: string;
@@ -27,6 +29,7 @@ export const FormTextInput: React.FC<FormTextInputProps> = ({
   ...rest
 }) => {
   const { theme, radius } = useAppTheme();
+  const language = useLanguageStore((s) => s.language);
 
   return (
     <View style={[styles.container, containerStyle]}>
@@ -48,6 +51,7 @@ export const FormTextInput: React.FC<FormTextInputProps> = ({
             borderColor: error ? theme.danger : theme.border,
             color: theme.text,
             borderRadius: radius.md,
+            fontFamily: language === 'mr' ? fontFamilies.marathiFallback : fontFamilies.sans,
           },
           style,
         ]}

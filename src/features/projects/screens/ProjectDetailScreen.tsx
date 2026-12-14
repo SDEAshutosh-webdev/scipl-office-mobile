@@ -13,9 +13,11 @@ import { KpiStrip, KpiItem } from '@/design-system/components/KpiStrip';
 import { TaskSummaryCard } from '@/features/tasks/components/TaskSummaryCard';
 import { EmptyState } from '@/design-system/components/EmptyState';
 import { TaskItem } from '@/contracts/models';
+import { useTranslation } from '@/i18n';
 
 export const ProjectDetailScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
   const canAssign = useSessionStore((s) => s.canSee)('tasks.assign');
@@ -34,14 +36,14 @@ export const ProjectDetailScreen: React.FC = () => {
 
   const summaryAvailable = Boolean(projectSummary) && !isSummaryError;
   const projectKpiItems: KpiItem[] = [
-    { key: 'total', label: 'Total', value: summaryAvailable ? projectSummary!.total : '--' },
-    { key: 'open', label: 'Open', value: summaryAvailable ? projectSummary!.open : '--', tone: 'info' },
-    { key: 'closed', label: 'Closed', value: summaryAvailable ? projectSummary!.closed : '--', tone: 'success' },
-    { key: 'hold', label: 'Hold', value: summaryAvailable ? projectSummary!.hold : '--', tone: 'danger' },
-    { key: 'reopen', label: 'Reopen', value: summaryAvailable ? projectSummary!.reopened : '--', tone: 'warning' },
+    { key: 'total', label: t('kpi.total'), value: summaryAvailable ? projectSummary!.total : '--' },
+    { key: 'open', label: t('kpi.open'), value: summaryAvailable ? projectSummary!.open : '--', tone: 'info' },
+    { key: 'closed', label: t('kpi.closed'), value: summaryAvailable ? projectSummary!.closed : '--', tone: 'success' },
+    { key: 'hold', label: t('kpi.hold'), value: summaryAvailable ? projectSummary!.hold : '--', tone: 'danger' },
+    { key: 'reopen', label: t('kpi.reopen'), value: summaryAvailable ? projectSummary!.reopened : '--', tone: 'warning' },
     {
       key: 'done',
-      label: 'Done %',
+      label: t('kpi.donePct'),
       value: summaryAvailable ? `${projectSummary!.completionPercentage}%` : '--',
       tone: 'success',
     },
@@ -56,7 +58,7 @@ export const ProjectDetailScreen: React.FC = () => {
   }
 
   if (!project) {
-    return <EmptyState title="Project not found" description="The requested project does not exist" />;
+    return <EmptyState title={t('org.projectNotFound')} description={t('org.projectNotFoundDesc')} />;
   }
 
   return (

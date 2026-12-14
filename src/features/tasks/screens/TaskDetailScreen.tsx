@@ -27,6 +27,8 @@ import {
   useTaskDetailQuery,
 } from '../hooks/useTasks';
 import { TaskActionCode, TaskActionRequest, TaskComment, TimelineEvent } from '@/contracts/models';
+import { getLocalizedErrorMessage } from '@/core/errors/AppError';
+import { useTranslation } from '@/i18n';
 
 export interface TaskDetailScreenProps {
   taskId: string;
@@ -69,6 +71,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
   onActionComplete,
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t, language } = useTranslation();
   const [activeTab, setActiveTab] = useState<'overview' | 'timeline' | 'comments' | 'files'>('overview');
   const [pendingConfirmAction, setPendingConfirmAction] = useState<TaskActionCode | null>(null);
   const [showProgressSheet, setShowProgressSheet] = useState(false);
@@ -80,7 +83,8 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
   const [showReassignSheet, setShowReassignSheet] = useState(false);
   const [showAttachSheet, setShowAttachSheet] = useState(false);
   const [attachBusy, setAttachBusy] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionErrorValue, setActionErrorValue] = useState<unknown>(null);
+  const actionError = actionErrorValue ? getLocalizedErrorMessage(actionErrorValue, language) : null;
 
   // Queries
   const { data: task, isError, error, refetch: refetchTask } = useTaskDetailQuery(taskId);
@@ -104,7 +108,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
 
   const executeActionPayload = (req: TaskActionRequest) => {
     if (!task) return;
-    setActionError(null);
+    setActionErrorValue(null);
     actionMutation.mutate(
       { req, rowVersion: task.rowVersion },
       {
@@ -121,10 +125,10 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
             onActionComplete(req.code);
           }
         },
-        onError: (err: any) => {
+        onError: (err: unknown) => {
           setPendingConfirmAction(null);
           setShowProgressSheet(false);
-          setActionError(err?.message || `Action '${req.code}' failed.`);
+          setActionErrorValue(err);
         },
       }
     );
@@ -186,14 +190,14 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
               </AppText>
             </Pressable>
             <AppText variant="h3" weight="700">
-              Task Details
+              {t('tasks.taskDetailsTitle')}
             </AppText>
           </View>
         }
       >
         <ErrorState
-          title="Unable to load task"
-          message={error instanceof Error ? error.message : 'Backend connection failed.'}
+          title={t('tasks.unableToLoadTask')}
+          error={error}
           onRetry={refetchTask}
         />
       </DetailLayout>
@@ -490,11 +494,11 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
             Select a document or capture a photo via the native attachment engine. Upload must verify before linking.
           </AppText>
           <AppButton
-            label={attachBusy ? 'Uploading...' : 'Pick Document'}
+            label={attachBusy ? t('tasks.uploading') : t('tasks.chooseDocument')}
             variant="primary"
             disabled={attachBusy || actionMutation.isPending}
             onPress={async () => {
-              setActionError(null);
+              setActionErrorValue(null);
               setAttachBusy(true);
               try {
                 const picked = await attachmentService.pickDocumentForCurrentSession();
@@ -516,19 +520,19 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                   code: 'attach',
                   attachmentId: completed.file.serverAttachmentId,
                 });
-              } catch (err: any) {
-                setActionError(err?.message || 'Document upload failed.');
+              } catch (err: unknown) {
+                setActionErrorValue(err);
               } finally {
                 setAttachBusy(false);
               }
             }}
           />
           <AppButton
-            label={attachBusy ? 'Uploading...' : 'Capture Photo'}
+            label={attachBusy ? t('tasks.uploading') : t('tasks.capturePhoto')}
             variant="secondary"
             disabled={attachBusy || actionMutation.isPending}
             onPress={async () => {
-              setActionError(null);
+              setActionErrorValue(null);
               setAttachBusy(true);
               try {
                 const captured = await attachmentService.capturePhotoForCurrentSession();
@@ -550,8 +554,8 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
                   code: 'attach',
                   attachmentId: completed.file.serverAttachmentId,
                 });
-              } catch (err: any) {
-                setActionError(err?.message || 'Camera capture upload failed.');
+              } catch (err: unknown) {
+                setActionErrorValue(err);
               } finally {
                 setAttachBusy(false);
               }
@@ -562,7 +566,7 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
 
       <BottomSheet
         visible={showProgressSheet}
-        title="Update Task Progress"
+        title={t('tasks.updateProgress')}
         onClose={() => setShowProgressSheet(false)}
       >
         <View style={styles.progressSheetGrid}>

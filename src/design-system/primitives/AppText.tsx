@@ -1,6 +1,8 @@
 import React from 'react';
-import { Text, TextProps, TextStyle } from 'react-native';
+import { Text, TextProps, TextStyle, StyleSheet } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
+import { fontFamilies, resolveTypographyStyle } from '../tokens/typography';
+import { useLanguageStore } from '@/i18n';
 
 export interface AppTextProps extends TextProps {
   variant?: 'h1' | 'h2' | 'h3' | 'title' | 'body' | 'bodyMedium' | 'label' | 'caption' | 'captionMedium' | 'metric' | 'metricSmall' | 'kpiNumber' | 'kpiLabel';
@@ -22,6 +24,7 @@ export const AppText: React.FC<AppTextProps> = ({
   ...rest
 }) => {
   const { theme, typography } = useAppTheme();
+  const language = useLanguageStore((s) => s.language);
 
   const getToneColor = () => {
     switch (tone) {
@@ -46,7 +49,26 @@ export const AppText: React.FC<AppTextProps> = ({
   };
 
   const textColor = color || getToneColor();
-  const fontStyle = typography[variant] || typography.body;
+  const isMarathi = language === 'mr';
+  const baseFontStyle = typography[variant] || typography.body;
+  const fontStyle = resolveTypographyStyle(baseFontStyle, isMarathi);
+
+  let marathiProtection: TextStyle | undefined;
+  if (isMarathi) {
+    const flatCaller = style ? StyleSheet.flatten(style) : undefined;
+    const callerFontSize = flatCaller?.fontSize;
+    const callerLineHeight = flatCaller?.lineHeight;
+    marathiProtection = {
+      fontFamily: fontFamilies.marathiFallback,
+      letterSpacing: 0,
+      ...(flatCaller?.textTransform === 'uppercase' || fontStyle.textTransform === 'uppercase'
+        ? { textTransform: 'none' }
+        : {}),
+      ...(callerFontSize !== undefined && callerLineHeight === undefined
+        ? { lineHeight: Math.ceil(callerFontSize * 1.48) }
+        : {}),
+    };
+  }
 
   return (
     <Text
@@ -56,6 +78,7 @@ export const AppText: React.FC<AppTextProps> = ({
         align ? { textAlign: align } : undefined,
         weight ? { fontWeight: weight } : undefined,
         style,
+        marathiProtection,
       ]}
       {...rest}
     >

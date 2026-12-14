@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Pressable, ScrollView } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
 import { AppText } from '../primitives/AppText';
+import { useTranslation } from '@/i18n';
 
 export type PeriodPreset = 'today' | 'week' | 'month' | 'custom';
 
@@ -19,11 +20,12 @@ export const PeriodSelector: React.FC<PeriodSelectorProps> = ({
   customLabel,
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
 
   const presets: { key: PeriodPreset; label: string }[] = [
-    { key: 'today', label: 'Today' },
-    { key: 'week', label: 'Week' },
-    { key: 'month', label: 'Month' },
+    { key: 'today', label: t('period.today') },
+    { key: 'week', label: t('period.week') },
+    { key: 'month', label: t('period.month') },
   ];
 
   return (
@@ -80,7 +82,7 @@ export const PeriodSelector: React.FC<PeriodSelectorProps> = ({
             color={selected === 'custom' ? theme.background : theme.text}
             weight={selected === 'custom' ? '700' : '500'}
           >
-            {customLabel || 'Calendar'}
+            {customLabel || t('period.custom')}
           </AppText>
         </Pressable>
       )}

@@ -19,6 +19,7 @@ import {
   useInfiniteAttendanceRecordsQuery,
 } from '../hooks/useAttendance';
 import { AttendanceRecord } from '@/contracts/models';
+import { useTranslation } from '@/i18n';
 
 export interface AttendanceScreenProps {
   initialPeriod?: PeriodPreset;
@@ -32,6 +33,7 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
   initialStatusFilter,
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const isOnline = useSyncStore((s) => s.isOnline);
   const [period, setPeriod] = useState<PeriodPreset>(initialPeriod);
   const [divisionId, setDivisionId] = useState<string | null>(initialDivisionId);
@@ -88,35 +90,35 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
   const attKpiItems: KpiItem[] = [
     {
       key: 'present',
-      label: 'Present',
+      label: t('attendance.present'),
       value: kpis ? kpis.present : '--',
       tone: 'success',
       onPress: () => setFilterStatus(filterStatus === 'Present' ? undefined : 'Present'),
     },
     {
       key: 'late',
-      label: 'Late',
+      label: t('attendance.late'),
       value: kpis ? kpis.late : '--',
       tone: 'warning',
       onPress: () => setFilterStatus(filterStatus === 'Late' ? undefined : 'Late'),
     },
     {
       key: 'absent',
-      label: 'Absent',
+      label: t('attendance.absent'),
       value: kpis ? kpis.absent : '--',
       tone: 'danger',
       onPress: () => setFilterStatus(filterStatus === 'Absent' ? undefined : 'Absent'),
     },
     {
       key: 'leave',
-      label: 'Leave',
+      label: t('attendance.onLeave'),
       value: kpis ? kpis.leave : '--',
       tone: 'info',
       onPress: () => setFilterStatus(filterStatus === 'Leave' ? undefined : 'Leave'),
     },
     {
       key: 'off',
-      label: 'Off',
+      label: t('attendance.off'),
       value: kpis ? kpis.off : '--',
       onPress: () => setFilterStatus(filterStatus === 'Off' ? undefined : 'Off'),
     },
@@ -132,18 +134,18 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
         <View style={styles.header}>
           <View style={styles.titleRow}>
             <AppText variant="h1" weight="700">
-              Attendance
+              {t('attendance.title')}
             </AppText>
             <AppText variant="captionMedium" tone="muted">
               {summary
-                ? `${summary.uniqueEmployeeCount ?? summary.totalRecords ?? 0} ${summary.unit || 'Records'}`
-                : 'Attendance Summary'}
+                ? `${summary.uniqueEmployeeCount ?? summary.totalRecords ?? 0} ${summary.unit || t('attendance.recordsUnit')}`
+                : t('attendance.summaryTitle')}
             </AppText>
           </View>
           {!isOnline ? (
             <View style={[styles.offlineBanner, { backgroundColor: theme.warningLight, borderRadius: radius.md }]}>
               <AppText variant="captionMedium" color={theme.warning} weight="600">
-                Offline mode — showing cached attendance where available.
+                {t('attendance.offlineBanner')}
               </AppText>
             </View>
           ) : null}
@@ -151,7 +153,7 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
           <SearchBar
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search employee or team..."
+            placeholder={t('attendance.searchPlaceholder')}
           />
           {authorisedDivisions.length > 1 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.divChipsRow}>
@@ -167,7 +169,7 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
                 ]}
               >
                 <AppText variant="captionMedium" color={!divisionId ? '#FFFFFF' : theme.textMuted} weight={!divisionId ? '700' : '500'}>
-                  All Divisions
+                  {t('home.allDivisions')}
                 </AppText>
               </Pressable>
               {authorisedDivisions.map((div) => {
@@ -265,14 +267,14 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
             </View>
           ) : isError ? (
             <ErrorState
-              title="Unable to load attendance"
-              message={error instanceof Error ? error.message : 'Backend connection failed.'}
+              title={t('attendance.unableToLoad')}
+              error={error}
               onRetry={refetch}
             />
           ) : (
             <EmptyState
-              title="No attendance records"
-              description="No records match the selected filters or reporting period."
+              title={t('attendance.noRecordsTitle')}
+              description={t('attendance.noRecordsDesc')}
             />
           )
         }
@@ -280,7 +282,7 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
 
       <BottomSheet
         visible={Boolean(selectedRecord)}
-        title={selectedRecord?.employeeName || 'Attendance Details'}
+        title={selectedRecord?.employeeName || t('attendance.detailsTitle')}
         onClose={() => setSelectedRecord(null)}
       >
         {selectedRecord ? (
@@ -289,11 +291,11 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
               {selectedRecord.employeeCode} · {selectedRecord.divisionName} · {selectedRecord.teamName}
             </AppText>
             <AppText variant="body" weight="600">
-              Status: {selectedRecord.status} ({selectedRecord.businessDate})
+              {t('attendance.statusLabel')}: {selectedRecord.status} ({selectedRecord.businessDate})
             </AppText>
             <AppText variant="caption" tone="secondary">
-              Check-in: {selectedRecord.checkInTime || 'Not recorded'} · Check-out:{' '}
-              {selectedRecord.checkOutTime || 'Not recorded'}
+              {t('attendance.checkIn')}: {selectedRecord.checkInTime || t('attendance.notRecorded')} · {t('attendance.checkOut')}:{' '}
+              {selectedRecord.checkOutTime || t('attendance.notRecorded')}
             </AppText>
           </View>
         ) : null}

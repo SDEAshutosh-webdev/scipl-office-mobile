@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
-import { Badge } from '@/design-system/primitives/Badge';
 import { ProgressBar } from '@/design-system/primitives/ProgressBar';
 import { ScreenLayout } from '@/design-system/layouts/ScreenLayout';
 import { PeriodSelector, PeriodPreset } from '@/design-system/components/PeriodSelector';
@@ -13,9 +12,11 @@ import { useDashboardHomeQuery } from '@/features/dashboard/hooks/useDashboard';
 import { useTrendAnalyticsQuery } from '../hooks/useAnalytics';
 import { useFinancialTrendsQuery } from '@/features/finance/hooks/useFinance';
 import { useSessionStore } from '@/engines/session/session.service';
+import { useTranslation } from '@/i18n';
 
 export const TrendsScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const canViewFinanceTrends = useSessionStore((s) => s.canSee('finance.trends'));
   const [period, setPeriod] = useState<PeriodPreset>('week');
   const [divisionId, setDivisionId] = useState<string | undefined>(undefined);
@@ -44,11 +45,8 @@ export const TrendsScreen: React.FC = () => {
       <View style={styles.container}>
         <View style={styles.titleRow}>
           <AppText variant="h1" weight="700">
-            Trends
+            {t('analytics.trendsTitle')}
           </AppText>
-          {data?.isProvisionalDevFixture ? (
-            <Badge label="Dev Fixture" tone="warning" size="sm" />
-          ) : null}
         </View>
 
         <PeriodSelector selected={period} onSelect={setPeriod} />
@@ -113,14 +111,14 @@ export const TrendsScreen: React.FC = () => {
           </View>
         ) : isError ? (
           <ErrorState
-            title="Trends unavailable"
-            message={error instanceof Error ? error.message : 'Unable to load trend series.'}
+            title={t('analytics.trendsUnavailable')}
+            error={error}
             onRetry={refetch}
           />
         ) : !data || data.points.length === 0 ? (
           <EmptyState
-            title="No historical trend points"
-            description="No recorded trend data is available for the selected period."
+            title={t('analytics.noTrendsTitle')}
+            description={t('analytics.noTrendsDesc')}
           />
         ) : (
           <View
@@ -190,9 +188,6 @@ export const TrendsScreen: React.FC = () => {
               <AppText variant="bodyMedium" weight="700">
                 Financial Trends ({financeTrends.data.currency})
               </AppText>
-              {financeTrends.data.isDevFixture ? (
-                <Badge label="Dev Fixture" tone="warning" size="sm" />
-              ) : null}
             </View>
             <View style={styles.seriesList}>
               {financeTrends.data.points.map((pt) => (

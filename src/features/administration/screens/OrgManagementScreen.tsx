@@ -20,11 +20,14 @@ import {
   useUpsertOrgUnitMutation,
 } from '../hooks/useAdmin';
 import { AdminOrgUnitUpsertRequest } from '../types/admin.types';
+import { getLocalizedErrorMessage } from '@/core/errors/AppError';
+import { useTranslation } from '@/i18n';
 
 type UnitTab = AdminOrgUnitUpsertRequest['unitType'];
 
 export const OrgManagementScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const { t, language } = useTranslation();
   const canSee = useSessionStore((s) => s.canSee);
   const canManageOrg =
     canSee('org.units.manage') ||
@@ -38,7 +41,8 @@ export const OrgManagementScreen: React.FC = () => {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [divisionId, setDivisionId] = useState('');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorValue, setErrorValue] = useState<unknown>(null);
+  const errorMsg = errorValue ? getLocalizedErrorMessage(errorValue, language) : null;
 
   const divisionsQuery = useDivisionsQuery();
   const departmentsQuery = useAdminDepartmentsQuery(canManageOrg || canSee('divisions.view'));
@@ -51,8 +55,8 @@ export const OrgManagementScreen: React.FC = () => {
     return (
       <View style={[styles.container, { backgroundColor: theme.background }]}>
         <ErrorState
-          title="Access Restricted"
-          message="Organisation management requires org.units.manage or unit-specific manage permission."
+          title={t('admin.accessRestricted')}
+          message={t('errors.accessDenied')}
         />
       </View>
     );
@@ -112,7 +116,7 @@ export const OrgManagementScreen: React.FC = () => {
             }));
 
   const handleSave = async () => {
-    setErrorMsg(null);
+    setErrorValue(null);
     try {
       await upsertMutation.mutateAsync({
         unitType: activeTab,
@@ -123,8 +127,8 @@ export const OrgManagementScreen: React.FC = () => {
       setShowCreate(false);
       setName('');
       setCode('');
-    } catch (err: any) {
-      setErrorMsg(err?.detail || err?.message || 'Unable to save organisation unit.');
+    } catch (err: unknown) {
+      setErrorValue(err);
     }
   };
 
@@ -132,22 +136,22 @@ export const OrgManagementScreen: React.FC = () => {
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.header}>
         <AppText variant="h3" weight="700">
-          Organisation Management
+          {t('admin.orgManagement')}
         </AppText>
-        <AppButton label="+ Add Unit" size="sm" onPress={() => setShowCreate(true)} />
+        <AppButton label={`+ ${t('admin.addUnitBtn')}`} size="sm" onPress={() => setShowCreate(true)} />
       </View>
 
       <View style={styles.tabs}>
         <SegmentedTabs
           tabs={[
-            { key: 'division', label: 'Divisions', count: divisions.length },
-            { key: 'department', label: 'Depts', count: departments.length },
-            { key: 'team', label: 'Teams', count: teams.length },
-            { key: 'project', label: 'Projects', count: projects.length },
+            { key: 'division', label: t('home.divisions'), count: divisions.length },
+            { key: 'department', label: t('admin.deptsTab'), count: departments.length },
+            { key: 'team', label: t('org.teamsTitle'), count: teams.length },
+            { key: 'project', label: t('org.projectsTitle'), count: projects.length },
           ]}
           activeKey={activeTab}
           onChange={(k) => {
-            setErrorMsg(null);
+            setErrorValue(null);
             setActiveTab(k as UnitTab);
           }}
         />
@@ -167,8 +171,16 @@ export const OrgManagementScreen: React.FC = () => {
         </View>
       ) : isError ? (
         <ErrorState
-          title="Unable to load units"
-          message="Failed to fetch organisation hierarchy."
+          title={t('admin.unableToLoadUnits')}
+          error={
+            activeTab === 'division'
+              ? divisionsQuery.error
+              : activeTab === 'department'
+                ? departmentsQuery.error
+                : activeTab === 'team'
+                  ? teamsQuery.error
+                  : projectsQuery.error
+          }
           onRetry={() => divisionsQuery.refetch()}
         />
       ) : (
@@ -177,7 +189,7 @@ export const OrgManagementScreen: React.FC = () => {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
-            <EmptyState title="No units found" description={`No ${activeTab}s configured yet.`} />
+            <EmptyState title={t('admin.noUnits')} description={t('common.noData')} />
           }
           renderItem={({ item }) => (
             <View
@@ -278,18 +290,18 @@ export const OrgManagementScreen: React.FC = () => {
 
       <ConfirmationDialog
         visible={Boolean(confirmDeleteId)}
-        title={`Delete ${activeTab}?`}
-        message="Deletion is blocked if this unit is referenced by employees, tasks, attendance, recurrence, or role scopes."
-        confirmLabel="Delete"
+        title={t('admin.deleteUnitTitle')}
+        message={t('admin.deleteUnitMsg')}
+        confirmLabel={t('common.delete')}
         isDestructive
         onCancel={() => setConfirmDeleteId(null)}
         onConfirm={async () => {
           if (!confirmDeleteId) return;
-          setErrorMsg(null);
+          setErrorValue(null);
           try {
             await deleteMutation.mutateAsync({ unitType: activeTab, id: confirmDeleteId });
-          } catch (err: any) {
-            setErrorMsg(err?.detail || err?.message || 'Cannot delete referenced unit.');
+          } catch (err: unknown) {
+            setErrorValue(err);
           } finally {
             setConfirmDeleteId(null);
           }

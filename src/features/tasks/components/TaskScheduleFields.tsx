@@ -3,17 +3,18 @@ import { View, StyleSheet, Pressable } from 'react-native';
 import { AppText } from '@/design-system/primitives/AppText';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { RecurrenceFrequency, RecurrenceSchedule } from '@/contracts/models';
+import { TranslationKey, useTranslation } from '@/i18n';
 
 export interface TaskScheduleFieldsProps {
   schedule: RecurrenceSchedule;
   onChange: (schedule: RecurrenceSchedule) => void;
 }
 
-const FREQUENCIES: Array<{ key: RecurrenceFrequency; label: string }> = [
-  { key: 'Daily', label: 'Daily' },
-  { key: 'Weekly', label: 'Weekly' },
-  { key: 'Weekdays', label: 'Weekdays (Mon-Fri)' },
-  { key: 'Monthly', label: 'Monthly' },
+const FREQUENCIES: Array<{ key: RecurrenceFrequency; labelKey: TranslationKey }> = [
+  { key: 'Daily', labelKey: 'tasks.freqDaily' },
+  { key: 'Weekly', labelKey: 'tasks.freqWeekly' },
+  { key: 'Weekdays', labelKey: 'tasks.freqWeekdays' },
+  { key: 'Monthly', labelKey: 'tasks.freqMonthly' },
 ];
 
 const WEEKDAYS = [
@@ -31,6 +32,7 @@ export const TaskScheduleFields: React.FC<TaskScheduleFieldsProps> = ({
   onChange,
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
 
   const handleFrequencyChange = (freq: RecurrenceFrequency) => {
     onChange({
@@ -52,7 +54,7 @@ export const TaskScheduleFields: React.FC<TaskScheduleFieldsProps> = ({
   return (
     <View style={styles.container}>
       <AppText variant="captionMedium" tone="muted">
-        RECURRENCE FREQUENCY
+        {t('tasks.recurrenceFrequency')}
       </AppText>
 
       <View style={styles.freqRow}>
@@ -76,7 +78,7 @@ export const TaskScheduleFields: React.FC<TaskScheduleFieldsProps> = ({
                 weight={isSelected ? '600' : '400'}
                 tone={isSelected ? 'primary' : 'default'}
               >
-                {f.label}
+                {t(f.labelKey)}
               </AppText>
             </Pressable>
           );
@@ -87,7 +89,7 @@ export const TaskScheduleFields: React.FC<TaskScheduleFieldsProps> = ({
       {schedule.frequency === 'Weekly' && (
         <View style={styles.weekdaysSection}>
           <AppText variant="captionMedium" tone="muted">
-            RUN ON DAYS
+            {t('tasks.runOnDays')}
           </AppText>
           <View style={styles.daysRow}>
             {WEEKDAYS.map((w, idx) => {
@@ -126,11 +128,7 @@ export const TaskScheduleFields: React.FC<TaskScheduleFieldsProps> = ({
         ]}
       >
         <AppText variant="caption" tone="muted">
-          ⏰ Occurrences will be automatically generated at{' '}
-          <AppText variant="caption" weight="700">
-            {schedule.startTime || '09:00 AM IST'}
-          </AppText>{' '}
-          by the background worker.
+          ⏰ {t('tasks.scheduleWorkerNote', { time: schedule.startTime || '09:00 AM IST' })}
         </AppText>
       </View>
     </View>

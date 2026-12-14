@@ -14,6 +14,7 @@ import { TaskCard } from '@/features/tasks/components/TaskCard';
 import { useReviewQueueSummaryQuery } from '@/features/tasks/hooks/useTasks';
 import { useSessionStore } from '@/engines/session/session.service';
 import { useDivisionOverviewQuery } from '../hooks/useDivisions';
+import { useTranslation } from '@/i18n';
 
 export interface DivisionDetailScreenProps {
   divisionId: string;
@@ -29,6 +30,7 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
   onSelectTask,
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const canSee = useSessionStore((s) => s.canSee);
   const canAssign = canSee('tasks.assign');
   const canViewAttendance = canSee('attendance.view') || canSee('attendance.read_scope');
@@ -82,8 +84,8 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
         }
       >
         <ErrorState
-          title="Unable to load division"
-          message={error instanceof Error ? error.message : 'Failed to fetch division overview.'}
+          title={t('org.unableToLoadDivision')}
+          error={error}
           onRetry={refetch}
         />
       </DetailLayout>

@@ -29,6 +29,8 @@ import {
   WorkflowStageCode,
   WorkflowTemplateCode,
 } from '../workflow';
+import { getLocalizedErrorMessage } from '@/core/errors/AppError';
+import { useTranslation } from '@/i18n';
 
 export interface AssignTaskScreenProps {
   initialRecipientId?: string;
@@ -65,6 +67,7 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
   onSwitchToRecurring,
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t, language } = useTranslation();
   const { data: initialEmployee } = useEmployeeDetailQuery(initialRecipientId || '');
   const createTaskMutation = useCreateTaskMutation();
   const bulkCreateMutation = useBulkCreateTasksMutation();
@@ -88,7 +91,22 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
   const [files, setFiles] = useState<AttachmentItem[]>([]);
   const [voiceUri, setVoiceUri] = useState<string | undefined>(undefined);
   const [voiceDuration, setVoiceDuration] = useState<number | undefined>(undefined);
-  const [error, setError] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<
+    | { kind: 'titleRequired' }
+    | { kind: 'recipientRequired' }
+    | { kind: 'invalidDeadline' }
+    | { kind: 'invalidReferenceUrl' }
+    | { kind: 'attachmentsUploadRequired' }
+    | { kind: 'api'; err: unknown }
+    | null
+  >(null);
+
+  const error =
+    errorState === null
+      ? null
+      : errorState.kind === 'api'
+        ? getLocalizedErrorMessage(errorState.err, language)
+        : t(`tasks.${errorState.kind}`);
 
   useEffect(() => {
     if (initialEmployee) {
@@ -143,20 +161,20 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
       return;
     }
     if (!title.trim()) {
-      setError('Task title is required.');
+      setErrorState({ kind: 'titleRequired' });
       return;
     }
     if (selectedRecipients.length === 0) {
-      setError('Please select at least one authorised recipient.');
+      setErrorState({ kind: 'recipientRequired' });
       return;
     }
     const parsedDue = new Date(`${dueDate}T18:00:00Z`);
     if (Number.isNaN(parsedDue.getTime())) {
-      setError('Please enter a valid deadline date (YYYY-MM-DD).');
+      setErrorState({ kind: 'invalidDeadline' });
       return;
     }
     if (!isValidHttpUrl(referenceLink)) {
-      setError('Reference link must start with http:// or https://.');
+      setErrorState({ kind: 'invalidReferenceUrl' });
       return;
     }
 
@@ -164,16 +182,13 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
     if (files.length > 0) {
       try {
         attachmentIds = attachmentService.getSubmittableServerAttachmentIds(files);
-      } catch (err: any) {
-        setError(
-          err?.message ||
-            'Local attachments must be uploaded to the server before submitting.'
-        );
+      } catch {
+        setErrorState({ kind: 'attachmentsUploadRequired' });
         return;
       }
     }
 
-    setError(null);
+    setErrorState(null);
     submittingRef.current = true;
     const dueAtUtc = parsedDue.toISOString();
     const combinedDescription = referenceLink.trim()
@@ -229,9 +244,9 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
             releaseGuard();
             onSuccess(data.result.scheduleId || 'recurring');
           },
-          onError: (err: any) => {
+          onError: (err: unknown) => {
             releaseGuard();
-            setError(err?.message || 'Failed to schedule recurring task.');
+            setErrorState({ kind: 'api', err });
           },
         }
       );
@@ -262,9 +277,9 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
             releaseGuard();
             onSuccess(createdTasks[0]?.id || 'bulk');
           },
-          onError: (err: any) => {
+          onError: (err: unknown) => {
             releaseGuard();
-            setError(err?.message || 'Failed to assign bulk tasks.');
+            setErrorState({ kind: 'api', err });
           },
         }
       );
@@ -295,9 +310,9 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
           releaseGuard();
           onSuccess(createdTask.id);
         },
-        onError: (err: any) => {
+        onError: (err: unknown) => {
           releaseGuard();
-          setError(err?.message || 'Failed to assign task.');
+          setErrorState({ kind: 'api', err });
         },
       }
     );
@@ -310,24 +325,24 @@ export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
           <View style={styles.headerRow}>
             <Pressable onPress={onBack} hitSlop={10}>
               <AppText variant="label" color={theme.primary} weight="600">
-                Cancel
+                {t('common.cancel')}
               </AppText>
             </Pressable>
             <AppText variant="h3" weight="700">
-              Assign Task
+              {t('tasks.assignTask')}
             </AppText>
             <View style={styles.headerActions}>
               {onSwitchToBulk && (
                 <Pressable onPress={onSwitchToBulk} hitSlop={8}>
                   <AppText variant="label" color={theme.primary} weight="600">
-                    Bulk
+                    {t('tasks.bulkShort')}
                   </AppText>
                 </Pressable>
               )}
               {onSwitchToRecurring && (
                 <Pressable onPress={onSwitchToRecurring} hitSlop={8}>
                   <AppText variant="label" color={theme.primary} weight="600">
-                    Recurring
+                    {t('tasks.recurringShort')}
                   </AppText>
                 </Pressable>
               )}

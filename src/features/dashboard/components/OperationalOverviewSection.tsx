@@ -6,7 +6,7 @@ import { ProgressBar } from '@/design-system/primitives/ProgressBar';
 import { SectionHeader } from '@/design-system/components/SectionHeader';
 import { HorizontalCardList } from '@/design-system/components/HorizontalCardList';
 import { DivisionItem, PerformerCategoryItem, ProjectItem, TeamItem } from '@/contracts/models';
-import { i18n } from '@/i18n';
+import { useTranslation } from '@/i18n';
 
 export interface OperationalOverviewSectionProps {
   projects: ProjectItem[];
@@ -34,6 +34,7 @@ export const OperationalOverviewSection: React.FC<OperationalOverviewSectionProp
   onSelectEmployee,
 }) => {
   const { theme, radius, elevation } = useAppTheme();
+  const { t } = useTranslation();
 
   const totalOpen = divisions.reduce((sum, d) => sum + d.taskKpis.open, 0);
 
@@ -55,10 +56,10 @@ export const OperationalOverviewSection: React.FC<OperationalOverviewSectionProp
           <View style={styles.rowBetween}>
             <View style={{ flex: 1 }}>
               <AppText variant="captionMedium" color={theme.accent} weight="700">
-                {i18n.t('home.maharashtraOverview')}
+                {t('home.maharashtraOverview')}
               </AppText>
               <AppText variant="caption" tone="muted" numberOfLines={1}>
-                {divisions.length} divisions · {totalOpen} open
+                {t('home.divisionsOpenSummary', { divisions: divisions.length, open: totalOpen })}
               </AppText>
             </View>
             <AppText variant="metric" color={theme.accent} weight="800">
@@ -67,7 +68,7 @@ export const OperationalOverviewSection: React.FC<OperationalOverviewSectionProp
           </View>
           <ProgressBar progress={overallCompletionPct} height={6} color={theme.accent} />
           <AppText variant="caption" tone="muted">
-            {i18n.t('home.provisionalNote')}
+            {t('home.provisionalNote')}
           </AppText>
         </View>
       ) : null}

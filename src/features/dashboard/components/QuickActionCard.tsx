@@ -6,6 +6,7 @@ import { AppButton } from '@/design-system/primitives/AppButton';
 import { SearchBar } from '@/design-system/components/SearchBar';
 import { Avatar } from '@/design-system/components/Avatar';
 import { EmployeeItem } from '@/contracts/models';
+import { useTranslation } from '@/i18n';
 
 export interface QuickActionCardProps {
   searchQuery: string;
@@ -37,12 +38,16 @@ export const QuickActionCard: React.FC<QuickActionCardProps> = ({
   onOpenDirectory,
   employees = [],
   canAssign = true,
-  assignLabel = 'Assign task',
-  myTasksLabel = 'My tasks',
+  assignLabel,
+  myTasksLabel,
   myTasksCount = 0,
-  searchPlaceholder = 'Type a name or initials...',
+  searchPlaceholder,
 }) => {
   const { theme, radius, elevation } = useAppTheme();
+  const { t } = useTranslation();
+  const resolvedAssignLabel = assignLabel ?? t('home.assignTask');
+  const resolvedMyTasksLabel = myTasksLabel ?? t('home.myTasks');
+  const resolvedSearchPlaceholder = searchPlaceholder ?? t('home.searchEmployeePlaceholder');
 
   const matchedEmployees = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -75,11 +80,11 @@ export const QuickActionCard: React.FC<QuickActionCardProps> = ({
           borderRadius: radius.hero,
         },
       ]}
-      accessibilityLabel="Quick task assignment"
+      accessibilityLabel={resolvedAssignLabel}
     >
       <View style={styles.headerRow}>
         <AppText variant="title" weight="700">
-          {assignLabel}
+          {resolvedAssignLabel}
         </AppText>
         <Pressable
           onPress={onMyTasksPress}
@@ -92,10 +97,10 @@ export const QuickActionCard: React.FC<QuickActionCardProps> = ({
             },
           ]}
           accessibilityRole="button"
-          accessibilityLabel={`${myTasksLabel} (${myTasksCount})`}
+          accessibilityLabel={`${resolvedMyTasksLabel} (${myTasksCount})`}
         >
           <AppText variant="label" color={theme.accentDark} weight="700">
-            {myTasksLabel}
+            {resolvedMyTasksLabel}
           </AppText>
           <View
             style={[
@@ -116,7 +121,7 @@ export const QuickActionCard: React.FC<QuickActionCardProps> = ({
         onMicPress={onMicPress}
         isRecording={isRecording}
         variant="hero"
-        placeholder={searchPlaceholder}
+        placeholder={resolvedSearchPlaceholder}
       />
 
       {voiceFeedback ? (
@@ -223,14 +228,14 @@ export const QuickActionCard: React.FC<QuickActionCardProps> = ({
       <View style={styles.buttonRow}>
         {canAssign ? (
           <AppButton
-            label={assignLabel}
+            label={resolvedAssignLabel}
             variant="primary"
             onPress={() => onAssignPress()}
             style={styles.btn}
           />
         ) : null}
         <AppButton
-          label={`${myTasksLabel} (${myTasksCount})`}
+          label={`${resolvedMyTasksLabel} (${myTasksCount})`}
           variant={canAssign ? 'secondary' : 'primary'}
           onPress={onMyTasksPress}
           style={styles.btn}

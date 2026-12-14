@@ -5,6 +5,7 @@ import { EmptyState } from '@/design-system/components/EmptyState';
 import { AppButton } from '@/design-system/primitives/AppButton';
 import { AppText } from '@/design-system/primitives/AppText';
 import { useSessionStore } from '@/engines/session/session.service';
+import { useTranslation } from '@/i18n';
 import { canAccessRoute } from './navigationRegistry';
 
 export interface RouteGuardProps {
@@ -18,6 +19,7 @@ export const RouteGuard: React.FC<RouteGuardProps> = ({
   children,
   onGoHome,
 }) => {
+  const { t } = useTranslation();
   const isAuthenticated = useSessionStore((s) => s.isAuthenticated);
   const organisationId = useSessionStore((s) => s.organisationId);
   const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
@@ -37,16 +39,16 @@ export const RouteGuard: React.FC<RouteGuardProps> = ({
       <ScreenLayout>
         <View testID={`route-guard-denied-${routeName}`} style={styles.container}>
           <AppText variant="h2" weight="700">
-            Access Restricted
+            {t('common.restricted')}
           </AppText>
           <EmptyState
-            title="Permission Required"
-            description="Your current role assignments do not permit access to this screen."
+            title={t('common.restricted')}
+            description={t('nav.accessDenied')}
           />
           {onGoHome ? (
             <AppButton
               testID={`route-guard-back-${routeName}`}
-              label="Return to Home"
+              label={t('nav.goHome')}
               variant="secondary"
               onPress={onGoHome}
             />

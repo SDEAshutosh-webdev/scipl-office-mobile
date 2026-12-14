@@ -8,9 +8,11 @@ import { AppText } from '@/design-system/primitives/AppText';
 import { Badge } from '@/design-system/primitives/Badge';
 import { AppIcon } from '@/design-system/primitives/AppIcon';
 import { CapabilityMatrixItem } from '../types/admin.types';
+import { useTranslation } from '@/i18n';
 
 export const AdminMatrixScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const navigation = useNavigation<any>();
   const profile = useSessionStore((s) => s.profile);
   const canSee = useSessionStore((s) => s.canSee);
@@ -84,7 +86,7 @@ export const AdminMatrixScreen: React.FC = () => {
             >
               <AppIcon name="Shield" size={14} color={theme.primary} />
               <AppText variant="caption" tone="primary" weight="700" style={{ marginLeft: 4 }}>
-                Audit Logs
+                {t('admin.auditLogs')}
               </AppText>
             </Pressable>
           ) : null}
@@ -94,7 +96,7 @@ export const AdminMatrixScreen: React.FC = () => {
       {/* Capability-Gated Administration Modules */}
       <View style={styles.section}>
         <AppText variant="label" weight="700" style={styles.sectionTitle}>
-          Administration Modules
+          {t('admin.modulesTitle')}
         </AppText>
         <View style={{ gap: 8 }}>
           {canManageOrg ? (
@@ -105,9 +107,9 @@ export const AdminMatrixScreen: React.FC = () => {
               ]}
               onPress={() => navigation.navigate('OrgManagement')}
             >
-              <AppText variant="label" weight="700">Organisation Management</AppText>
+              <AppText variant="label" weight="700">{t('admin.orgManagement')}</AppText>
               <AppText variant="caption" tone="muted">
-                Divisions, departments, teams, projects & leadership
+                {t('admin.orgManagementDesc')}
               </AppText>
             </Pressable>
           ) : null}
@@ -119,9 +121,9 @@ export const AdminMatrixScreen: React.FC = () => {
               ]}
               onPress={() => navigation.navigate('EmployeeManagement')}
             >
-              <AppText variant="label" weight="700">Employee Onboarding & Staff</AppText>
+              <AppText variant="label" weight="700">{t('admin.employeeManagement')}</AppText>
               <AppText variant="caption" tone="muted">
-                Onboard staff, memberships, verification & activation
+                {t('admin.employeeManagementDesc')}
               </AppText>
             </Pressable>
           ) : null}
@@ -133,9 +135,9 @@ export const AdminMatrixScreen: React.FC = () => {
               ]}
               onPress={() => navigation.navigate('RoleManagement')}
             >
-              <AppText variant="label" weight="700">Custom Roles & Scoped RBAC</AppText>
+              <AppText variant="label" weight="700">{t('admin.roleManagement')}</AppText>
               <AppText variant="caption" tone="muted">
-                Custom roles, multi-role bindings & permission preview
+                {t('admin.roleManagementDesc')}
               </AppText>
             </Pressable>
           ) : null}

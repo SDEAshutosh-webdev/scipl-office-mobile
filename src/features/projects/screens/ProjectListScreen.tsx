@@ -9,9 +9,11 @@ import { Badge } from '@/design-system/primitives/Badge';
 import { SearchBar } from '@/design-system/components/SearchBar';
 import { AppIcon } from '@/design-system/primitives/AppIcon';
 import { EmptyState } from '@/design-system/components/EmptyState';
+import { useTranslation } from '@/i18n';
 
 export const ProjectListScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const { t, plural } = useTranslation();
   const navigation = useNavigation<any>();
   const [query, setQuery] = useState('');
 
@@ -42,7 +44,7 @@ export const ProjectListScreen: React.FC = () => {
             </AppText>
           </View>
           <Badge
-            label={`${item.completionPercentage}% Done`}
+            label={t('org.donePctBadge', { pct: item.completionPercentage })}
             tone={item.completionPercentage >= 75 ? 'success' : 'info'}
             size="sm"
           />
@@ -52,14 +54,14 @@ export const ProjectListScreen: React.FC = () => {
           <View style={styles.managerRow}>
             <AppIcon name="User" size={14} color={theme.textMuted} />
             <AppText variant="caption" tone="secondary" style={{ marginLeft: 6 }}>
-              Manager: <AppText variant="caption" weight="700">{item.manager.name}</AppText>
+              {t('org.managerLabel')}: <AppText variant="caption" weight="700">{item.manager.name}</AppText>
             </AppText>
           </View>
 
           <View style={styles.memberRow}>
             <AppIcon name="Users" size={14} color={theme.textMuted} />
             <AppText variant="caption" tone="muted" style={{ marginLeft: 4 }}>
-              {item.memberCount} Staff
+              {plural('org.staffCount', item.memberCount)}
             </AppText>
           </View>
         </View>
@@ -71,7 +73,7 @@ export const ProjectListScreen: React.FC = () => {
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.searchSection}>
         <SearchBar
-          placeholder="Search projects by name or manager..."
+          placeholder={t('org.searchProjectsPlaceholder')}
           value={query}
           onChangeText={setQuery}
           onClear={() => setQuery('')}
@@ -92,7 +94,7 @@ export const ProjectListScreen: React.FC = () => {
           refreshing={isLoading}
         />
       ) : (
-        <EmptyState title="No projects found" description="Try refining your search keyword" />
+        <EmptyState title={t('org.noProjectsTitle')} description={t('org.noProjectsDesc')} />
       )}
     </View>
   );

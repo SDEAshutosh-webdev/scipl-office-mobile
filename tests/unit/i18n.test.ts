@@ -19,7 +19,8 @@ describe('i18n Localization Engine', () => {
     i18n.setLanguage('mr');
     expect(i18n.getLanguage()).toBe('mr');
 
-    expect(i18n.t('common.appName')).toBe('एससीआयपीएल कार्यालय');
+    expect(i18n.t('common.appName')).toBe('SCIPL Office');
+    expect(i18n.t('home.directorsView')).toBe('संचालक डॅशबोर्ड');
     expect(i18n.t('kpi.total')).toBe('एकूण');
     expect(i18n.t('kpi.open')).toBe('प्रलंबित');
     expect(i18n.t('kpi.closed')).toBe('पूर्ण');

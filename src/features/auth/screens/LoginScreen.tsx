@@ -6,7 +6,10 @@ import { AppButton } from '@/design-system/primitives/AppButton';
 import { FormTextInput } from '@/design-system/forms/FormTextInput';
 import { FormError } from '@/design-system/forms/FormError';
 import { AuthenticationLayout } from '@/design-system/layouts/AuthenticationLayout';
+import { LanguageToggle } from '@/design-system/components/LanguageToggle';
 import { appConfig } from '@/core/config';
+import { getLocalizedErrorMessage } from '@/core/errors/AppError';
+import { useTranslation } from '@/i18n';
 import { useRequestOtpMutation, useVerifyOtpMutation } from '../hooks/useAuth';
 import { authRepository } from '../repositories/auth.repository';
 import { useSessionStore } from '@/engines/session/session.service';
@@ -17,6 +20,7 @@ export interface LoginScreenProps {
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const { theme, radius } = useAppTheme();
+  const { t, language } = useTranslation();
   const activateSession = useSessionStore((s) => s.activateSession);
   const requestOtpMutation = useRequestOtpMutation();
   const verifyOtpMutation = useVerifyOtpMutation();
@@ -25,26 +29,40 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<
+    | { kind: 'invalidPhone' }
+    | { kind: 'invalidOtp' }
+    | { kind: 'api'; err: unknown; fallbackKey: 'auth.otpSendFailed' | 'auth.otpVerifyFailed' }
+    | null
+  >(null);
+
+  const error =
+    errorState === null
+      ? null
+      : errorState.kind === 'invalidPhone'
+        ? t('auth.invalidPhone')
+        : errorState.kind === 'invalidOtp'
+          ? t('auth.invalidOtpLength')
+          : getLocalizedErrorMessage(errorState.err, language) || t(errorState.fallbackKey);
 
   const handleSendOtp = async () => {
     if (phone.length < 10) {
-      setError('Please enter a valid 10-digit mobile number');
+      setErrorState({ kind: 'invalidPhone' });
       return;
     }
     if (__DEV__ && appConfig.enableDevMockLogin && phone.trim() === appConfig.devMockLoginPhone) {
-      setError(null);
+      setErrorState(null);
       setStep('otp');
       setOtp('123456');
       return;
     }
-    setError(null);
+    setErrorState(null);
     setLoading(true);
     try {
       await requestOtpMutation.mutateAsync(phone);
       setStep('otp');
-    } catch (err: any) {
-      setError(err.message || 'Failed to send OTP');
+    } catch (err: unknown) {
+      setErrorState({ kind: 'api', err, fallbackKey: 'auth.otpSendFailed' });
     } finally {
       setLoading(false);
     }
@@ -52,10 +70,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
   const handleVerifyOtp = async () => {
     if (otp.length < 4) {
-      setError('Please enter the 6-digit OTP');
+      setErrorState({ kind: 'invalidOtp' });
       return;
     }
-    setError(null);
+    setErrorState(null);
     setLoading(true);
     try {
       if (__DEV__ && appConfig.enableDevMockLogin && phone.trim() === appConfig.devMockLoginPhone) {
@@ -86,8 +104,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
       if (onLoginSuccess) {
         onLoginSuccess();
       }
-    } catch (err: any) {
-      setError(err.message || 'Invalid or expired OTP');
+    } catch (err: unknown) {
+      setErrorState({ kind: 'api', err, fallbackKey: 'auth.otpVerifyFailed' });
     } finally {
       setLoading(false);
     }
@@ -105,18 +123,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
           },
         ]}
       >
+        <View style={styles.topLanguageRow}>
+          <LanguageToggle compact />
+        </View>
+
         <View style={styles.brandRow}>
           <View style={[styles.logoBadge, { backgroundColor: theme.primary }]}>
             <AppText variant="h3" color="#FFFFFF">
               🏢
             </AppText>
           </View>
-          <View>
+          <View style={styles.brandTextWrap}>
             <AppText variant="h2" weight="700">
-              SCIPL Office
+              {t('common.appName')}
             </AppText>
             <AppText variant="caption" tone="muted">
-              Executive & Employee Workspace
+              {t('auth.subtitle')}
             </AppText>
           </View>
         </View>
@@ -126,19 +148,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
         {step === 'phone' ? (
           <View style={styles.formContent}>
             <AppText variant="body" tone="secondary" style={styles.sub}>
-              Enter your registered mobile number to receive a secure one-time password.
+              {t('auth.enterMobilePrompt')}
             </AppText>
             <FormTextInput
-              label="Mobile Number"
+              label={t('auth.mobileLabel')}
               value={phone}
               onChangeText={setPhone}
-              placeholder="e.g. 9822012345"
+              placeholder={t('auth.mobilePlaceholder')}
               keyboardType="phone-pad"
               maxLength={10}
               required
             />
             <AppButton
-              label="Get One-Time Password"
+              label={t('auth.getOtp')}
               onPress={handleSendOtp}
               loading={loading}
               fullWidth
@@ -148,19 +170,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
         ) : (
           <View style={styles.formContent}>
             <AppText variant="body" tone="secondary" style={styles.sub}>
-              Enter the 6-digit OTP sent to +91 {phone}.
+              {t('auth.otpSentPrompt', { phone })}
             </AppText>
             <FormTextInput
-              label="One-Time Password (OTP)"
+              label={t('auth.otpLabel')}
               value={otp}
               onChangeText={setOtp}
-              placeholder="123456"
+              placeholder={t('auth.otpPlaceholder')}
               keyboardType="number-pad"
               maxLength={6}
               required
             />
             <AppButton
-              label="Verify & Enter Workspace"
+              label={t('auth.verifyAndEnter')}
               onPress={handleVerifyOtp}
               loading={loading}
               fullWidth
@@ -172,7 +194,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
               style={styles.backBtn}
             >
               <AppText variant="label" color={theme.primary} align="center">
-                ← Change mobile number
+                ← {t('auth.changeMobile')}
               </AppText>
             </Pressable>
           </View>
@@ -184,7 +206,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
 
 const styles = StyleSheet.create({
   container: {
-    padding: 24,
+    width: '100%',
+    padding: 20,
     borderWidth: 1,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
@@ -192,11 +215,21 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 3,
   },
+  topLanguageRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginBottom: 12,
+  },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     marginBottom: 16,
+  },
+  brandTextWrap: {
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
   },
   logoBadge: {
     width: 44,

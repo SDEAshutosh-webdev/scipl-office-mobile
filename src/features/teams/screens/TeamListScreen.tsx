@@ -9,9 +9,11 @@ import { Badge } from '@/design-system/primitives/Badge';
 import { SearchBar } from '@/design-system/components/SearchBar';
 import { AppIcon } from '@/design-system/primitives/AppIcon';
 import { EmptyState } from '@/design-system/components/EmptyState';
+import { useTranslation } from '@/i18n';
 
 export const TeamListScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const navigation = useNavigation<any>();
   const [query, setQuery] = useState('');
 
@@ -41,20 +43,20 @@ export const TeamListScreen: React.FC = () => {
               {item.divisionName}
             </AppText>
           </View>
-          <Badge label={`${item.memberCount} Members`} tone="default" size="sm" />
+          <Badge label={t('org.membersCount', { count: item.memberCount })} tone="default" size="sm" />
         </View>
 
         <View style={[styles.cardBody, { borderTopColor: theme.border }]}>
           <View style={styles.leadRow}>
             <AppIcon name="User" size={14} color={theme.textMuted} />
             <AppText variant="caption" tone="secondary" style={{ marginLeft: 6 }}>
-              Lead: <AppText variant="caption" weight="700">{item.lead.name}</AppText>
+              {t('org.leadLabel')}: <AppText variant="caption" weight="700">{item.lead.name}</AppText>
             </AppText>
           </View>
 
           <View style={styles.taskBadge}>
             <AppText variant="caption" tone="warning" weight="700">
-              {item.openTasksCount} Open Tasks
+              {t('org.openTasksCount', { count: item.openTasksCount })}
             </AppText>
           </View>
         </View>
@@ -66,7 +68,7 @@ export const TeamListScreen: React.FC = () => {
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.searchSection}>
         <SearchBar
-          placeholder="Search teams by name, lead, or division..."
+          placeholder={t('org.searchTeamsPlaceholder')}
           value={query}
           onChangeText={setQuery}
           onClear={() => setQuery('')}
@@ -87,7 +89,7 @@ export const TeamListScreen: React.FC = () => {
           refreshing={isLoading}
         />
       ) : (
-        <EmptyState title="No teams found" description="Try refining your search keyword" />
+        <EmptyState title={t('org.noTeamsTitle')} description={t('org.noTeamsDesc')} />
       )}
     </View>
   );

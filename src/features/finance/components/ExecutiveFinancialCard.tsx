@@ -2,44 +2,33 @@ import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
-import { Badge } from '@/design-system/primitives/Badge';
 import { ProgressBar } from '@/design-system/primitives/ProgressBar';
 import { Skeleton } from '@/design-system/components/Skeleton';
 import { ErrorState } from '@/design-system/components/ErrorState';
 import type { FinanceScopeType, FinancialSummaryDto } from '@/contracts/finance';
+import { useTranslation } from '@/i18n';
+import { formatCompactCurrency, formatPercent } from '@/shared/utilities/formatting';
 import { useFinancialSummaryQuery } from '../hooks/useFinance';
 
 export interface ExecutiveFinancialCardProps {
   data?: FinancialSummaryDto;
   isLoading?: boolean;
   isError?: boolean;
+  error?: unknown;
   errorMessage?: string;
   onRetry?: () => void;
-}
-
-function formatLakhs(amount: number | null, currency: string): string {
-  if (amount === null || amount === undefined || Number.isNaN(amount)) {
-    return '—';
-  }
-  const lakhs = amount / 100000;
-  return `${currency === 'INR' ? '₹' : `${currency} `}${lakhs.toFixed(1)}L`;
-}
-
-function formatPct(value: number | null): string {
-  if (value === null || value === undefined || Number.isNaN(value)) {
-    return '—';
-  }
-  return `${value}%`;
 }
 
 export const ExecutiveFinancialCard: React.FC<ExecutiveFinancialCardProps> = ({
   data,
   isLoading,
   isError,
+  error,
   errorMessage,
   onRetry,
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t, language } = useTranslation();
 
   if (isLoading) {
     return <Skeleton height={116} />;
@@ -48,7 +37,8 @@ export const ExecutiveFinancialCard: React.FC<ExecutiveFinancialCardProps> = ({
   if (isError) {
     return (
       <ErrorState
-        message={errorMessage || 'Unable to load aggregate financial summary.'}
+        error={error}
+        message={errorMessage || t('finance.loadError')}
         onRetry={onRetry}
       />
     );
@@ -67,23 +57,24 @@ export const ExecutiveFinancialCard: React.FC<ExecutiveFinancialCardProps> = ({
         ]}
       >
         <AppText variant="bodyMedium" weight="700">
-          Aggregate Financial Insights
+          {t('finance.unavailableTitle')}
         </AppText>
         <AppText variant="caption" tone="muted">
           {data.availability === 'unavailable'
-            ? 'Financial reporting source is currently unavailable.'
-            : 'No aggregate financial figures recorded for this scope and period.'}
+            ? t('finance.sourceUnavailable')
+            : t('finance.noRecords')}
         </AppText>
       </View>
     );
   }
 
-  const util = data.budgetUtilisationPct ?? 0;
+  const util = data.budgetUtilisationPct;
+  const hasUtil = util !== null && util !== undefined && !Number.isNaN(util);
 
   return (
     <View
       accessible
-      accessibilityLabel="Aggregate executive financial summary"
+      accessibilityLabel={t('finance.title')}
       style={[
         styles.card,
         { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: radius.md },
@@ -91,50 +82,51 @@ export const ExecutiveFinancialCard: React.FC<ExecutiveFinancialCardProps> = ({
     >
       <View style={styles.headerRow}>
         <AppText variant="bodyMedium" weight="700">
-          Executive Financial Summary
+          {t('finance.title')}
         </AppText>
-        {data.isDevFixture ? <Badge label="Dev Fixture" tone="warning" size="sm" /> : null}
       </View>
 
       <View style={styles.metricsGrid}>
         <View style={styles.metricCell}>
           <AppText variant="caption" tone="muted">
-            Salary Spend
+            {t('finance.expenditure')}
           </AppText>
           <AppText variant="bodyMedium" weight="700">
-            {formatLakhs(data.aggregateSalaryExpenditure, data.currency)}
+            {formatCompactCurrency(data.aggregateSalaryExpenditure, data.currency, language)}
           </AppText>
         </View>
         <View style={styles.metricCell}>
           <AppText variant="caption" tone="muted">
-            Budget Used
+            {t('finance.budgetUsed')}
           </AppText>
           <AppText variant="bodyMedium" weight="700">
-            {formatPct(data.budgetUtilisationPct)}
+            {formatPercent(data.budgetUtilisationPct, language)}
           </AppText>
         </View>
         <View style={styles.metricCell}>
           <AppText variant="caption" tone="muted">
-            Recovery
+            {t('finance.recovery')}
           </AppText>
           <AppText variant="bodyMedium" weight="700">
-            {formatPct(data.recoveryPct)}
+            {formatPercent(data.recoveryPct, language)}
           </AppText>
         </View>
         <View style={styles.metricCell}>
           <AppText variant="caption" tone="muted">
-            Staff Share
+            {t('finance.staffCostShare')}
           </AppText>
           <AppText variant="bodyMedium" weight="700">
-            {formatPct(data.staffCostSharePct)}
+            {formatPercent(data.staffCostSharePct, language)}
           </AppText>
         </View>
       </View>
 
-      <ProgressBar
-        progress={Math.min(100, Math.max(0, util))}
-        color={util > 100 ? theme.danger : util > 90 ? theme.warning : theme.success}
-      />
+      {hasUtil ? (
+        <ProgressBar
+          progress={Math.min(100, Math.max(0, util))}
+          color={util > 100 ? theme.danger : util > 90 ? theme.warning : theme.success}
+        />
+      ) : null}
 
       <AppText variant="caption" tone="muted">
         {data.sourceLabel}
@@ -154,7 +146,7 @@ export const ExecutiveFinancialSection: React.FC<{
       data={query.data}
       isLoading={query.isLoading}
       isError={query.isError}
-      errorMessage={query.error instanceof Error ? query.error.message : undefined}
+      error={query.error}
       onRetry={query.refetch}
     />
   );

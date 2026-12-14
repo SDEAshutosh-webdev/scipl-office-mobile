@@ -19,7 +19,7 @@ import { useSessionStore } from '@/engines/session/session.service';
 import { useNotificationStore } from '@/engines/notifications/notification.service';
 import { hapticAdapter } from '@/native/adapters/haptic.adapter';
 import { useFeedbackStore } from '@/engines/feedback/feedback.service';
-import { i18n } from '@/i18n';
+import { useTranslation } from '@/i18n';
 import {
   DockDestinationId,
   ResolvedDockItem,
@@ -68,7 +68,8 @@ const DockItemButton: React.FC<DockItemButtonProps> = ({
     }).start();
   }, [anim, isFocused, reduceMotion]);
 
-  const label = i18n.t(item.labelKey);
+  const { tDynamic } = useTranslation();
+  const label = tDynamic(item.labelKey);
   const iconColor = isFocused ? theme.accent : theme.textMuted;
 
   const animatedBackgroundColor = anim.interpolate({
@@ -145,9 +146,10 @@ const DockItemButton: React.FC<DockItemButtonProps> = ({
 
 export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
   state,
-  descriptors,
+  descriptors: _descriptors,
   navigation,
 }) => {
+  const { t, tDynamic } = useTranslation();
   const { theme, elevation } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -310,7 +312,7 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
           <Pressable
             testID="dock-item-more"
             accessibilityRole="button"
-            accessibilityLabel={i18n.t('nav.more')}
+            accessibilityLabel={t('nav.more')}
             accessibilityState={{ expanded: moreOpen, selected: isOverflowFocused }}
             onPress={() => {
               if (hapticEnabled) {
@@ -356,7 +358,7 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
                   maxFontSizeMultiplier={1.3}
                   style={[styles.activeLabel, { color: theme.accent, maxWidth: compactWidth ? 72 : 96 }]}
                 >
-                  {i18n.t('nav.more')}
+                  {t('nav.more')}
                 </AppText>
               ) : null}
             </View>
@@ -390,9 +392,7 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
             >
               {resolved.overflowItems.map((item) => {
                 const isFocused = activeRouteName === item.id;
-                const label =
-                  (descriptors[state.routes.find((r) => r.name === item.id)?.key || '']?.options
-                    ?.tabBarLabel as string | undefined) || i18n.t(item.labelKey);
+                const label = tDynamic(item.labelKey);
                 return (
                   <Pressable
                     key={item.id}

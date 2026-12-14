@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
-import { i18n, SupportedLanguage } from '@/i18n';
+import { useTranslation } from '@/i18n';
+import { LanguageToggle } from '@/design-system/components/LanguageToggle';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { AppButton } from '@/design-system/primitives/AppButton';
@@ -21,8 +22,8 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
   onOpenAdmin,
 }) => {
   const { theme, isDark, setMode } = useAppTheme();
+  const { t } = useTranslation();
   const { user, signOut, lockApp, canSee } = useSessionStore();
-  const [language, setLanguageState] = useState<SupportedLanguage>(i18n.getLanguage());
   const canAccessAdmin =
     canSee('roles.read') ||
     canSee('roles.manage') ||
@@ -55,7 +56,7 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
   } = usePreferencesStore();
 
   const handleTestAudio = () => {
-    emit('task.assigned', { message: 'Audible sound check: Sathi notification chime verified.' });
+    emit('task.assigned', { message: t('settings.audioCheckMsg') });
   };
 
   return (
@@ -63,10 +64,10 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
       header={
         <View style={styles.header}>
           <AppText variant="h1" weight="700">
-            Profile & Settings
+            {t('settings.title')}
           </AppText>
           <AppText variant="body" tone="secondary">
-            User preferences, native audio/haptic feedback and security.
+            {t('settings.subtitle')}
           </AppText>
         </View>
       }
@@ -74,7 +75,7 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
       {/* 1. User Identity & Active Role */}
       <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <AppText variant="captionMedium" tone="muted">
-          SIGNED IN USER
+          {t('settings.signedInUser').toUpperCase()}
         </AppText>
         <AppText variant="h2" weight="700">
           {user?.name || 'Managing Director'}
@@ -87,57 +88,58 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
       {/* 2. Theme & Language */}
       <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <AppText variant="captionMedium" tone="muted">
-          APPEARANCE & LANGUAGE
+          {t('settings.appearanceAndLanguage').toUpperCase()}
         </AppText>
         <FormSwitch
-          label="Dark Mode"
-          description="High-contrast dark palette for evening operations"
+          label={t('settings.darkMode')}
+          description={t('settings.darkModeDesc')}
           value={isDark}
           onValueChange={(val) => setMode(val ? 'dark' : 'light')}
         />
-        <FormSwitch
-          label="Marathi (मराठी)"
-          description="Switch workspace labels between English and Marathi"
-          value={language === 'mr'}
-          onValueChange={(val) => {
-            const next: SupportedLanguage = val ? 'mr' : 'en';
-            i18n.setLanguage(next);
-            setLanguageState(next);
-          }}
-        />
+        <View style={styles.langRow}>
+          <View style={{ flex: 1 }}>
+            <AppText variant="bodyMedium" weight="600">
+              {t('settings.language')}
+            </AppText>
+            <AppText variant="caption" tone="secondary">
+              {t('settings.languageDesc')}
+            </AppText>
+          </View>
+          <LanguageToggle />
+        </View>
       </View>
 
       {/* 3. Native Feedback & Sathi Mascot */}
       <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <AppText variant="captionMedium" tone="muted">
-          NATIVE FEEDBACK & AUDIO
+          {t('settings.nativeFeedback').toUpperCase()}
         </AppText>
         <FormSwitch
-          label="Sound Feedback"
-          description="Audible chimes for task assignment, approval and closure"
+          label={t('settings.sound')}
+          description={t('settings.soundDesc')}
           value={soundEnabled}
           onValueChange={setSoundEnabled}
         />
         <FormSwitch
-          label="Interaction Sounds"
-          description="Soft native ticks when tapping tabs and filters"
+          label={t('settings.interactionSounds')}
+          description={t('settings.interactionSoundsDesc')}
           value={interactionSoundsEnabled}
           onValueChange={setInteractionSoundsEnabled}
         />
         <FormSwitch
-          label="Haptic Feedback"
-          description="Tactile vibration pulses on supported devices"
+          label={t('settings.haptics')}
+          description={t('settings.hapticsDesc')}
           value={hapticEnabled}
           onValueChange={setHapticEnabled}
         />
         <FormSwitch
-          label="Sathi Mascot"
-          description="Show Sathi mascot badge on confirmation toasts"
+          label={t('settings.mascot')}
+          description={t('settings.mascotDesc')}
           value={mascotEnabled}
           onValueChange={setMascotEnabled}
         />
         <AppButton
-          label="🔊 Test Sound & Haptics"
+          label={`🔊 ${t('settings.testAudio')}`}
           variant="secondary"
           size="sm"
           onPress={handleTestAudio}
@@ -148,7 +150,7 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
       {/* 4. Home Screen Customization */}
       <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <AppText variant="captionMedium" tone="muted">
-          HOME SCREEN CUSTOMIZATION
+          {t('settings.homeSections').toUpperCase()}
         </AppText>
         <AppText variant="caption" tone="secondary" style={{ marginBottom: 8 }}>
           Reorder secondary sections to suit your daily executive workflow:
@@ -179,7 +181,7 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
           </View>
         ))}
         <AppButton
-          label="Reset to Default Order"
+          label={t('settings.resetSections')}
           variant="ghost"
           size="sm"
           onPress={resetDefaultSections}
@@ -190,16 +192,16 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
       {/* 5. Security & App Lock */}
       <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <AppText variant="captionMedium" tone="muted">
-          SECURITY & PRIVACY
+          {t('settings.security').toUpperCase()}
         </AppText>
         <AppButton
-          label="🔒 Lock App Now"
+          label={`🔒 ${t('settings.lockApp')}`}
           variant="secondary"
           onPress={lockApp}
           style={styles.lockBtn}
         />
         <AppButton
-          label="Sign Out"
+          label={t('settings.signOut')}
           variant="danger"
           onPress={() => signOut()}
         />
@@ -209,10 +211,10 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
       {canAccessAdmin && onOpenAdmin && (
         <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <AppText variant="captionMedium" tone="muted">
-            ADMINISTRATION & GOVERNANCE
+            {t('admin.title').toUpperCase()}
           </AppText>
           <AppButton
-            label="🛡️ Administration & Governance"
+            label={`🛡️ ${t('settings.adminConsole')}`}
             variant="secondary"
             onPress={onOpenAdmin}
             style={{ marginTop: 8 }}
@@ -274,5 +276,12 @@ const styles = StyleSheet.create({
   arrowBtn: {
     paddingHorizontal: 8,
     paddingVertical: 4,
+  },
+  langRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 6,
   },
 });

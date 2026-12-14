@@ -7,6 +7,7 @@ import { AuthNavigator } from './AuthNavigator';
 import { MainTabNavigator } from './MainTabNavigator';
 import { AppLockScreen } from '@/features/auth/screens/AppLockScreen';
 import { useSessionStore } from '@/engines/session/session.service';
+import { useLanguageStore } from '@/i18n';
 import { realtimeService } from '@/engines/realtime/realtime.service';
 import { appLockService } from '@/engines/app-lock/appLock.service';
 import { useAppState } from '@/shared/hooks/useAppState';
@@ -18,6 +19,7 @@ export const RootNavigator: React.FC = () => {
   const appState = useAppState();
 
   useEffect(() => {
+    void useLanguageStore.getState().hydrateLanguage();
     appLockService.initialize();
     restoreSession();
   }, [restoreSession]);

@@ -7,7 +7,9 @@ import {
   ViewStyle,
 } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
+import { fontFamilies } from '../tokens/typography';
 import { AppText } from '../primitives/AppText';
+import { useTranslation } from '@/i18n';
 
 export interface SearchBarProps {
   value: string;
@@ -23,7 +25,7 @@ export interface SearchBarProps {
 export const SearchBar: React.FC<SearchBarProps> = ({
   value,
   onChangeText,
-  placeholder = 'Search tasks, employees, teams...',
+  placeholder,
   onMicPress,
   isRecording = false,
   variant = 'default',
@@ -31,6 +33,8 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   style,
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t, language } = useTranslation();
+  const resolvedPlaceholder = placeholder ?? t('tasks.searchPlaceholder');
   const isHero = variant === 'hero';
 
   return (
@@ -50,11 +54,12 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           styles.input,
           {
             color: theme.text,
+            fontFamily: language === 'mr' ? fontFamilies.marathiFallback : fontFamilies.sans,
           },
         ]}
         value={value}
         onChangeText={onChangeText}
-        placeholder={placeholder}
+        placeholder={resolvedPlaceholder}
         placeholderTextColor={theme.textMuted}
         returnKeyType="search"
         autoCapitalize="none"
@@ -66,7 +71,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           onPress={onClear ? onClear : () => onChangeText('')}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel="Clear search"
+          accessibilityLabel={t('common.clearSearch')}
         >
           <AppText variant="label" tone="muted">
             ✕

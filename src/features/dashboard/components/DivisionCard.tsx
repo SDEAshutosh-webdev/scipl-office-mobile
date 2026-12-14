@@ -5,6 +5,7 @@ import { claudePalette } from '@/design-system/tokens/colors';
 import { AppText } from '@/design-system/primitives/AppText';
 import { ProgressBar } from '@/design-system/primitives/ProgressBar';
 import { DivisionItem } from '@/contracts/models';
+import { useTranslation } from '@/i18n';
 
 export interface DivisionCardProps {
   division: DivisionItem;
@@ -27,12 +28,13 @@ export const DivisionCard: React.FC<DivisionCardProps> = ({
   tintIndex = 0,
 }) => {
   const { theme, isDark, radius, elevation } = useAppTheme();
+  const { t, plural } = useTranslation();
 
   const completion = division.taskKpis.completionPercentage;
   const attentionCount = division.taskKpis.hold + division.taskKpis.reopened;
   const statusTone =
     attentionCount > 0
-      ? { label: `${attentionCount} attention`, bg: theme.warningLight, fg: theme.warning }
+      ? { label: t('home.attentionCount', { count: attentionCount }), bg: theme.warningLight, fg: theme.warning }
       : { label: `${completion}%`, bg: theme.accentLight, fg: theme.accentDark };
   const bannerBg = isDark
     ? theme.surfaceElevated
@@ -75,7 +77,7 @@ export const DivisionCard: React.FC<DivisionCardProps> = ({
         </AppText>
 
         <AppText variant="caption" tone="muted" numberOfLines={1}>
-          {division.leader.name} · {division.peopleCount} staff
+          {division.leader.name} · {plural('org.staffCount', division.peopleCount)}
         </AppText>
 
         <View style={styles.bottomSection}>
@@ -89,7 +91,7 @@ export const DivisionCard: React.FC<DivisionCardProps> = ({
               {completion}%
             </AppText>
             <AppText variant="captionMedium" tone="muted" style={styles.tabular}>
-              {division.taskKpis.open} open
+              {t('org.openCount', { count: division.taskKpis.open })}
             </AppText>
           </View>
           <ProgressBar

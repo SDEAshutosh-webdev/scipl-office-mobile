@@ -13,7 +13,7 @@ import { CompareScreen } from '@/features/analytics/screens/CompareScreen';
 import { TrendsScreen } from '@/features/analytics/screens/TrendsScreen';
 import { AppIcon } from '@/design-system/primitives/AppIcon';
 import { useNotificationStore } from '@/engines/notifications/notification.service';
-import { i18n } from '@/i18n';
+import { useTranslation } from '@/i18n';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
@@ -30,6 +30,7 @@ const TrendsRoute: React.FC = () => (
 );
 
 export const MainTabNavigator: React.FC = () => {
+  const { t } = useTranslation();
   const unreadCount = useNotificationStore((s) => s.unreadCount);
 
   return (
@@ -43,7 +44,7 @@ export const MainTabNavigator: React.FC = () => {
         name="HomeTab"
         component={HomeNavigator}
         options={{
-          tabBarLabel: i18n.t('nav.home'),
+          tabBarLabel: t('nav.home'),
           tabBarIcon: ({ color, size }) => <AppIcon name="Home" color={color} size={size} />,
         }}
       />
@@ -52,7 +53,7 @@ export const MainTabNavigator: React.FC = () => {
         name="CompareTab"
         component={CompareRoute}
         options={{
-          tabBarLabel: i18n.t('nav.compare'),
+          tabBarLabel: t('nav.compare'),
           tabBarIcon: ({ color, size }) => (
             <AppIcon name="BarChart2" color={color} size={size} />
           ),
@@ -63,7 +64,7 @@ export const MainTabNavigator: React.FC = () => {
         name="TrendsTab"
         component={TrendsRoute}
         options={{
-          tabBarLabel: i18n.t('nav.trends'),
+          tabBarLabel: t('nav.trends'),
           tabBarIcon: ({ color, size }) => (
             <AppIcon name="TrendingUp" color={color} size={size} />
           ),
@@ -73,7 +74,7 @@ export const MainTabNavigator: React.FC = () => {
       <Tab.Screen
         name="AlertsTab"
         options={{
-          tabBarLabel: i18n.t('nav.alerts'),
+          tabBarLabel: t('nav.alerts'),
           tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
           tabBarIcon: ({ color, size }) => <AppIcon name="Bell" color={color} size={size} />,
         }}
@@ -99,7 +100,7 @@ export const MainTabNavigator: React.FC = () => {
       <Tab.Screen
         name="TasksTab"
         options={{
-          tabBarLabel: i18n.t('nav.tasks'),
+          tabBarLabel: t('nav.tasks'),
           tabBarIcon: ({ color, size }) => (
             <AppIcon name="CheckSquare" color={color} size={size} />
           ),
@@ -118,7 +119,7 @@ export const MainTabNavigator: React.FC = () => {
       <Tab.Screen
         name="PeopleTab"
         options={{
-          tabBarLabel: i18n.t('nav.people'),
+          tabBarLabel: t('nav.people'),
           tabBarIcon: ({ color, size }) => <AppIcon name="Users" color={color} size={size} />,
         }}
       >
@@ -135,7 +136,7 @@ export const MainTabNavigator: React.FC = () => {
       <Tab.Screen
         name="AttendanceTab"
         options={{
-          tabBarLabel: i18n.t('nav.attendance'),
+          tabBarLabel: t('nav.attendance'),
           tabBarIcon: ({ color, size }) => <AppIcon name="Calendar" color={color} size={size} />,
         }}
       >
@@ -157,7 +158,7 @@ export const MainTabNavigator: React.FC = () => {
         name="ProfileTab"
         component={ProfileNavigator}
         options={{
-          tabBarLabel: i18n.t('nav.profile'),
+          tabBarLabel: t('nav.profile'),
           tabBarIcon: ({ color, size }) => <AppIcon name="User" color={color} size={size} />,
         }}
       />

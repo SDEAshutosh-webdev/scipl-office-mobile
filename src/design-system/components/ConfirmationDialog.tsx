@@ -3,6 +3,7 @@ import { View, StyleSheet, Modal } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
 import { AppText } from '../primitives/AppText';
 import { AppButton } from '../primitives/AppButton';
+import { useTranslation } from '@/i18n';
 
 export interface ConfirmationDialogProps {
   visible: boolean;
@@ -20,14 +21,17 @@ export const ConfirmationDialog: React.FC<ConfirmationDialogProps> = ({
   visible,
   title,
   message,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   isDestructive = false,
   onConfirm,
   onCancel,
   loading = false,
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
+  const resolvedConfirm = confirmLabel ?? t('common.confirm');
+  const resolvedCancel = cancelLabel ?? t('common.cancel');
 
   if (!visible) return null;
 
@@ -52,14 +56,14 @@ export const ConfirmationDialog: React.FC<ConfirmationDialogProps> = ({
           </AppText>
           <View style={styles.actions}>
             <AppButton
-              label={cancelLabel}
+              label={resolvedCancel}
               variant="secondary"
               onPress={onCancel}
               disabled={loading}
               style={styles.btn}
             />
             <AppButton
-              label={confirmLabel}
+              label={resolvedConfirm}
               variant={isDestructive ? 'danger' : 'primary'}
               onPress={onConfirm}
               loading={loading}

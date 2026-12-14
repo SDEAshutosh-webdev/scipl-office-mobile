@@ -7,10 +7,12 @@ import { FormError } from '@/design-system/forms/FormError';
 import { AuthenticationLayout } from '@/design-system/layouts/AuthenticationLayout';
 import { useSessionStore } from '@/engines/session/session.service';
 import { appLockService } from '@/engines/app-lock/appLock.service';
+import { useTranslation } from '@/i18n';
 
 export const AppLockScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
-  const { user, signOut } = useSessionStore();
+  const { t } = useTranslation();
+  const { signOut } = useSessionStore();
   const [error, setError] = useState<string | null>(null);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
 
@@ -49,16 +51,16 @@ export const AppLockScreen: React.FC = () => {
           <AppText variant="h1">🔒</AppText>
         </View>
         <AppText variant="h2" weight="700" align="center">
-          SCIPL Office Locked
+          {t('appLock.title')}
         </AppText>
         <AppText variant="body" tone="secondary" align="center" style={styles.sub}>
-          Signed in as {user?.name || 'Authorized User'}. Verify with device biometrics to continue.
+          {t('appLock.subtitle')}
         </AppText>
 
         <FormError error={error} />
 
         <AppButton
-          label={isAuthenticating ? 'Verifying Biometrics...' : 'Unlock with Biometrics'}
+          label={isAuthenticating ? t('appLock.unlocking') : t('appLock.unlockButton')}
           onPress={handleBiometricUnlock}
           disabled={isAuthenticating}
           fullWidth
@@ -66,7 +68,7 @@ export const AppLockScreen: React.FC = () => {
         />
 
         <AppButton
-          label="Sign Out"
+          label={t('appLock.signOutInstead')}
           variant="ghost"
           onPress={() => signOut()}
           fullWidth

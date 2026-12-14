@@ -21,9 +21,12 @@ import {
   useSetEmployeeActivationMutation,
 } from '../hooks/useAdmin';
 import { AdminEmployeeRecord } from '../types/admin.types';
+import { getLocalizedErrorMessage } from '@/core/errors/AppError';
+import { useTranslation } from '@/i18n';
 
 export const EmployeeManagementScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const { t, language } = useTranslation();
   const canSee = useSessionStore((s) => s.canSee);
   const canManageEmployees = canSee('employees.manage');
 
@@ -38,12 +41,13 @@ export const EmployeeManagementScreen: React.FC = () => {
   const [divisionId, setDivisionId] = useState('');
   const [teamId, setTeamId] = useState('');
   const [reportingManager, setReportingManager] = useState<EmployeeItem | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorValue, setErrorValue] = useState<unknown>(null);
+  const errorMsg = errorValue ? getLocalizedErrorMessage(errorValue, language) : null;
 
   const { data: divisions = [] } = useDivisionsQuery();
   const activeDivId = divisionId || divisions[0]?.id || '';
   const { data: teams = [] } = useTeamsQuery(activeDivId ? { divisionId: activeDivId } : undefined);
-  const { data: employees = [], isLoading, isError, refetch } = useAdminEmployeesQuery(canManageEmployees);
+  const { data: employees = [], isLoading, isError, error, refetch } = useAdminEmployeesQuery(canManageEmployees);
   const onboardMutation = useOnboardEmployeeMutation();
   const activationMutation = useSetEmployeeActivationMutation();
 
@@ -63,15 +67,15 @@ export const EmployeeManagementScreen: React.FC = () => {
     return (
       <View style={[styles.container, { backgroundColor: theme.background }]}>
         <ErrorState
-          title="Access Restricted"
-          message="Employee onboarding and lifecycle management requires employees.manage permission."
+          title={t('admin.accessRestricted')}
+          message={t('errors.accessDenied')}
         />
       </View>
     );
   }
 
   const handleOnboard = async () => {
-    setErrorMsg(null);
+    setErrorValue(null);
     try {
       await onboardMutation.mutateAsync({
         employeeCode: employeeCode.trim(),
@@ -90,8 +94,8 @@ export const EmployeeManagementScreen: React.FC = () => {
       setPhone('');
       setTeamId('');
       setReportingManager(null);
-    } catch (err: any) {
-      setErrorMsg(err?.detail || err?.message || 'Onboarding failed.');
+    } catch (err: unknown) {
+      setErrorValue(err);
     }
   };
 
@@ -99,16 +103,16 @@ export const EmployeeManagementScreen: React.FC = () => {
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.header}>
         <AppText variant="h3" weight="700">
-          Employee Onboarding & Staff
+          {t('admin.employeeManagement')}
         </AppText>
-        <AppButton label="+ Onboard" size="sm" onPress={() => setShowOnboard(true)} />
+        <AppButton label={`+ ${t('admin.onboardBtn')}`} size="sm" onPress={() => setShowOnboard(true)} />
       </View>
 
       <View style={styles.searchWrap}>
         <SearchBar
           value={search}
           onChangeText={setSearch}
-          placeholder="Search employee name, code, division..."
+          placeholder={t('admin.searchEmployeesPlaceholder')}
         />
       </View>
 
@@ -126,8 +130,8 @@ export const EmployeeManagementScreen: React.FC = () => {
         </View>
       ) : isError ? (
         <ErrorState
-          title="Failed to load employees"
-          message="Unable to load employee administration records."
+          title={t('admin.unableToLoadEmployees')}
+          error={error}
           onRetry={refetch}
         />
       ) : (
@@ -137,7 +141,7 @@ export const EmployeeManagementScreen: React.FC = () => {
           contentContainerStyle={styles.listContent}
           initialNumToRender={15}
           ListEmptyComponent={
-            <EmptyState title="No employees" description="Onboard employees or adjust your search." />
+            <EmptyState title={t('admin.noEmployees')} description={t('admin.noEmployeesDesc')} />
           }
           renderItem={({ item }) => (
             <View
@@ -313,22 +317,22 @@ export const EmployeeManagementScreen: React.FC = () => {
         }
         message={
           confirmActivationTarget?.isActive
-            ? `Deactivating "${confirmActivationTarget.name}" immediately denies login and protected API access.`
-            : `Restore active access for "${confirmActivationTarget?.name ?? ''}"?`
+            ? t('admin.deactivateEmployeeMsg', { name: confirmActivationTarget.name })
+            : t('admin.activateEmployeeMsg', { name: confirmActivationTarget?.name ?? '' })
         }
-        confirmLabel={confirmActivationTarget?.isActive ? 'Deactivate' : 'Activate'}
+        confirmLabel={confirmActivationTarget?.isActive ? t('admin.deactivate') : t('admin.activate')}
         isDestructive={Boolean(confirmActivationTarget?.isActive)}
         onCancel={() => setConfirmActivationTarget(null)}
         onConfirm={async () => {
           if (!confirmActivationTarget) return;
-          setErrorMsg(null);
+          setErrorValue(null);
           try {
             await activationMutation.mutateAsync({
               employeeId: confirmActivationTarget.id,
               isActive: !confirmActivationTarget.isActive,
             });
-          } catch (err: any) {
-            setErrorMsg(err?.detail || err?.message || 'Unable to update employee status.');
+          } catch (err: unknown) {
+            setErrorValue(err);
           } finally {
             setConfirmActivationTarget(null);
           }

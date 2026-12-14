@@ -325,6 +325,7 @@ export interface DivisionItem {
   id: string;
   organisationId?: string;
   name: string;
+  nameLocal?: string | null;
   code: string;
   peopleCount: number;
   teamsCount: number;
@@ -490,6 +491,7 @@ export interface DepartmentSummaryDto {
   id: string;
   code: string;
   name: string;
+  nameLocal?: string | null;
   divisionId?: string | null;
   leadName?: string | null;
   activeProjects: number | null;

@@ -3,6 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { TimelineEvent } from '@/contracts/models';
+import { useTranslation } from '@/i18n';
 
 export interface TaskTimelineProps {
   events: TimelineEvent[];
@@ -10,12 +11,13 @@ export interface TaskTimelineProps {
 
 export const TaskTimeline: React.FC<TaskTimelineProps> = ({ events }) => {
   const { theme } = useAppTheme();
+  const { t, locale } = useTranslation();
 
   if (events.length === 0) {
     return (
       <View style={styles.empty}>
         <AppText variant="caption" tone="muted">
-          No timeline events recorded yet.
+          {t('tasks.noTimelineEvents')}
         </AppText>
       </View>
     );
@@ -23,7 +25,7 @@ export const TaskTimeline: React.FC<TaskTimelineProps> = ({ events }) => {
 
   const formatTime = (isoString: string) => {
     const d = new Date(isoString);
-    return d.toLocaleDateString('en-IN', {
+    return d.toLocaleDateString(locale, {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',

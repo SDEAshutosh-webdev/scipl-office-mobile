@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { View, StyleSheet, TextInput, Pressable } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
+import { fontFamilies } from '@/design-system/tokens/typography';
 import { AppText } from '@/design-system/primitives/AppText';
 import { Avatar } from '@/design-system/components/Avatar';
 import { TaskComment } from '@/contracts/models';
+import { useTranslation } from '@/i18n';
 
 export interface TaskCommentsProps {
   comments: TaskComment[];
@@ -15,6 +17,7 @@ export const TaskComments: React.FC<TaskCommentsProps> = ({
   onAddComment,
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t, locale, language } = useTranslation();
   const [newText, setNewText] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -31,7 +34,7 @@ export const TaskComments: React.FC<TaskCommentsProps> = ({
 
   const formatTime = (isoString: string) => {
     const d = new Date(isoString);
-    return d.toLocaleDateString('en-IN', {
+    return d.toLocaleDateString(locale, {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
@@ -66,7 +69,7 @@ export const TaskComments: React.FC<TaskCommentsProps> = ({
         {comments.length === 0 && (
           <View style={styles.empty}>
             <AppText variant="caption" tone="muted">
-              No comments posted yet.
+              {t('tasks.noCommentsYet')}
             </AppText>
           </View>
         )}
@@ -83,8 +86,14 @@ export const TaskComments: React.FC<TaskCommentsProps> = ({
         ]}
       >
         <TextInput
-          style={[styles.input, { color: theme.text }]}
-          placeholder="Add an operational comment..."
+          style={[
+            styles.input,
+            {
+              color: theme.text,
+              fontFamily: language === 'mr' ? fontFamilies.marathiFallback : fontFamilies.sans,
+            },
+          ]}
+          placeholder={t('tasks.addCommentInputPlaceholder')}
           placeholderTextColor={theme.textMuted}
           value={newText}
           onChangeText={setNewText}
@@ -103,7 +112,7 @@ export const TaskComments: React.FC<TaskCommentsProps> = ({
           disabled={!newText.trim() || submitting}
         >
           <AppText variant="label" color="#FFFFFF" weight="700">
-            Post
+            {t('tasks.postComment')}
           </AppText>
         </Pressable>
       </View>

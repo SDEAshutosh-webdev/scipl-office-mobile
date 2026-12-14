@@ -3,6 +3,7 @@ import { View, StyleSheet, Pressable } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
 import { AppText } from '../primitives/AppText';
 import { Badge } from '../primitives/Badge';
+import { useTranslation } from '@/i18n';
 
 export interface AttachmentItem {
   id: string;
@@ -25,12 +26,13 @@ export const AttachmentList: React.FC<AttachmentListProps> = ({
   onRemove,
 }) => {
   const { theme } = useAppTheme();
+  const { t } = useTranslation();
 
   if (attachments.length === 0) {
     return (
       <View style={styles.emptyContainer}>
         <AppText variant="caption" tone="muted">
-          No attachments attached to this task.
+          {t('tasks.noAttachments')}
         </AppText>
       </View>
     );

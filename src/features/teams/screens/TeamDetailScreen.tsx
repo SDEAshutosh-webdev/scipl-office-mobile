@@ -14,9 +14,11 @@ import { KpiStrip, KpiItem } from '@/design-system/components/KpiStrip';
 import { TaskSummaryCard } from '@/features/tasks/components/TaskSummaryCard';
 import { EmptyState } from '@/design-system/components/EmptyState';
 import { TaskItem } from '@/contracts/models';
+import { useTranslation } from '@/i18n';
 
 export const TeamDetailScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
   const canSee = useSessionStore((s) => s.canSee);
@@ -40,14 +42,14 @@ export const TeamDetailScreen: React.FC = () => {
 
   const summaryAvailable = Boolean(teamSummary) && !isSummaryError;
   const teamKpiItems: KpiItem[] = [
-    { key: 'total', label: 'Total', value: summaryAvailable ? teamSummary!.total : '--' },
-    { key: 'open', label: 'Open', value: summaryAvailable ? teamSummary!.open : '--', tone: 'info' },
-    { key: 'closed', label: 'Closed', value: summaryAvailable ? teamSummary!.closed : '--', tone: 'success' },
-    { key: 'hold', label: 'Hold', value: summaryAvailable ? teamSummary!.hold : '--', tone: 'danger' },
-    { key: 'reopen', label: 'Reopen', value: summaryAvailable ? teamSummary!.reopened : '--', tone: 'warning' },
+    { key: 'total', label: t('kpi.total'), value: summaryAvailable ? teamSummary!.total : '--' },
+    { key: 'open', label: t('kpi.open'), value: summaryAvailable ? teamSummary!.open : '--', tone: 'info' },
+    { key: 'closed', label: t('kpi.closed'), value: summaryAvailable ? teamSummary!.closed : '--', tone: 'success' },
+    { key: 'hold', label: t('kpi.hold'), value: summaryAvailable ? teamSummary!.hold : '--', tone: 'danger' },
+    { key: 'reopen', label: t('kpi.reopen'), value: summaryAvailable ? teamSummary!.reopened : '--', tone: 'warning' },
     {
       key: 'done',
-      label: 'Done %',
+      label: t('kpi.donePct'),
       value: summaryAvailable ? `${teamSummary!.completionPercentage}%` : '--',
       tone: 'success',
     },
@@ -62,7 +64,7 @@ export const TeamDetailScreen: React.FC = () => {
   }
 
   if (!team) {
-    return <EmptyState title="Team not found" description="The requested team does not exist" />;
+    return <EmptyState title={t('org.teamNotFound')} description={t('org.teamNotFoundDesc')} />;
   }
 
   return (

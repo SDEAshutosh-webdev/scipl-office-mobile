@@ -15,6 +15,7 @@ import {
   RecurrenceSchedule,
   RecurringTaskCreateRequest,
 } from '@/contracts/models';
+import { TranslationKey, useTranslation } from '@/i18n';
 
 export interface RecurringAssignScreenProps {
   onBack: () => void;
@@ -27,6 +28,7 @@ export const RecurringAssignScreen: React.FC<RecurringAssignScreenProps> = ({
   onSuccess,
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const { data: employees = [] } = useEmployeesQuery();
   const createRecurringMutation = useCreateRecurringTasksMutation();
 
@@ -86,27 +88,27 @@ export const RecurringAssignScreen: React.FC<RecurringAssignScreenProps> = ({
         <View style={styles.header}>
           <Pressable onPress={onBack} hitSlop={8}>
             <AppText variant="body" tone="primary" weight="600">
-              ← Back
+              ← {t('common.back')}
             </AppText>
           </Pressable>
           <AppText variant="h2" weight="700">
-            Set Recurring Schedule
+            {t('tasks.recurringTitle')}
           </AppText>
           <AppText variant="caption" tone="muted">
-            Automate recurring task generation for field teams
+            {t('tasks.recurringSubtitle')}
           </AppText>
         </View>
       }
       footer={
         <View style={styles.footerRow}>
           <AppButton
-            label="Cancel"
+            label={t('common.cancel')}
             variant="ghost"
             onPress={onBack}
             style={styles.btn}
           />
           <AppButton
-            label="Review & Schedule"
+            label={t('tasks.reviewAndSchedule')}
             variant="primary"
             onPress={handleSubmitPress}
             disabled={!title.trim() || mutation.isPending}
@@ -117,27 +119,35 @@ export const RecurringAssignScreen: React.FC<RecurringAssignScreenProps> = ({
     >
       <ScrollView contentContainerStyle={styles.formContent}>
         <FormTextInput
-          label="Recurring Task Title"
+          label={t('tasks.recurringTaskTitle')}
           value={title}
           onChangeText={setTitle}
-          placeholder="e.g. Weekly Water Reservoir Chlorination Check"
+          placeholder={t('tasks.recurringTitlePlaceholder')}
         />
 
         <FormTextArea
-          label="Detailed Instructions"
+          label={t('tasks.detailedInstructions')}
           value={description}
           onChangeText={setDescription}
-          placeholder="Specify SOP checklist, inspection points, and required attachments..."
+          placeholder={t('tasks.detailedInstructionsPlaceholder')}
         />
 
         {/* Priority Selector */}
         <View style={styles.section}>
           <AppText variant="captionMedium" tone="muted">
-            PRIORITY LEVEL
+            {t('tasks.priorityLabel')}
           </AppText>
           <View style={styles.priorityRow}>
             {(['Low', 'Normal', 'High', 'Urgent'] as TaskPriority[]).map((p) => {
               const isSelected = priority === p;
+              const priorityKey: TranslationKey =
+                p === 'Low'
+                  ? 'tasks.priorityLow'
+                  : p === 'High'
+                    ? 'tasks.priorityHigh'
+                    : p === 'Urgent'
+                      ? 'tasks.priorityUrgent'
+                      : 'tasks.priorityNormal';
               return (
                 <Pressable
                   key={p}
@@ -156,7 +166,7 @@ export const RecurringAssignScreen: React.FC<RecurringAssignScreenProps> = ({
                     weight={isSelected ? '600' : '400'}
                     tone={isSelected ? 'primary' : 'default'}
                   >
-                    {p}
+                    {t(priorityKey)}
                   </AppText>
                 </Pressable>
               );
@@ -172,7 +182,7 @@ export const RecurringAssignScreen: React.FC<RecurringAssignScreenProps> = ({
         {/* Target Assignees Summary */}
         <View style={styles.section}>
           <AppText variant="captionMedium" tone="muted">
-            TARGET ASSIGNEES ({recipients.length})
+            {t('tasks.targetAssignees', { count: recipients.length })}
           </AppText>
           <View
             style={[
@@ -185,9 +195,6 @@ export const RecurringAssignScreen: React.FC<RecurringAssignScreenProps> = ({
                 <AppText variant="bodyMedium" weight="600">
                   {r.employeeName}
                 </AppText>
-                <AppText variant="caption" tone="muted">
-                  Ward Operations
-                </AppText>
               </View>
             ))}
           </View>
@@ -197,9 +204,14 @@ export const RecurringAssignScreen: React.FC<RecurringAssignScreenProps> = ({
       {/* Explicit Schedule Review Dialog before dispatching */}
       <ConfirmationDialog
         visible={showReview}
-        title="Confirm Recurring Schedule"
-        message={`Are you sure you want to schedule '${title}' with a ${schedule.frequency} cadence for ${recipients.length} assignees? The server worker will automatically dispatch occurrences at ${schedule.startTime} IST.`}
-        confirmLabel={mutation.isPending ? 'Scheduling...' : 'Confirm & Schedule'}
+        title={t('tasks.confirmRecurringTitle')}
+        message={t('tasks.confirmRecurringMsg', {
+          title,
+          frequency: schedule.frequency,
+          count: recipients.length,
+          time: schedule.startTime,
+        })}
+        confirmLabel={mutation.isPending ? t('tasks.scheduling') : t('tasks.confirmAndSchedule')}
         onConfirm={handleConfirmSchedule}
         onCancel={() => setShowReview(false)}
       />

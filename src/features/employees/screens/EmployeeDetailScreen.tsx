@@ -17,9 +17,11 @@ import { KpiStrip, KpiItem } from '@/design-system/components/KpiStrip';
 import { TaskSummaryCard } from '@/features/tasks/components/TaskSummaryCard';
 import { EmptyState } from '@/design-system/components/EmptyState';
 import { TaskItem } from '@/contracts/models';
+import { useTranslation } from '@/i18n';
 
 export const EmployeeDetailScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
   const canSee = useSessionStore((s) => s.canSee);
@@ -45,7 +47,7 @@ export const EmployeeDetailScreen: React.FC = () => {
   }
 
   if (!employee) {
-    return <EmptyState title="Employee not found" description="The requested profile does not exist" />;
+    return <EmptyState title={t('org.employeeNotFound')} description={t('org.employeeNotFoundDesc')} />;
   }
 
   const total = taskSummary?.total ?? employee.openTasksCount + employee.closedTasksCount;
@@ -55,12 +57,12 @@ export const EmployeeDetailScreen: React.FC = () => {
   const reopened = taskSummary?.reopened ?? 0;
   const donePercent = taskSummary?.completionPercentage ?? (total > 0 ? Math.round((closed / total) * 100) : 0);
   const employeeKpiItems: KpiItem[] = [
-    { key: 'total', label: 'Total', value: total },
-    { key: 'open', label: 'Open', value: open, tone: 'info' },
-    { key: 'closed', label: 'Closed', value: closed, tone: 'success' },
-    { key: 'hold', label: 'Hold', value: hold, tone: 'danger' },
-    { key: 'reopen', label: 'Reopen', value: reopened, tone: 'warning' },
-    { key: 'done', label: 'Done %', value: `${donePercent}%`, tone: 'success' },
+    { key: 'total', label: t('kpi.total'), value: total },
+    { key: 'open', label: t('kpi.open'), value: open, tone: 'info' },
+    { key: 'closed', label: t('kpi.closed'), value: closed, tone: 'success' },
+    { key: 'hold', label: t('kpi.hold'), value: hold, tone: 'danger' },
+    { key: 'reopen', label: t('kpi.reopen'), value: reopened, tone: 'warning' },
+    { key: 'done', label: t('kpi.donePct'), value: `${donePercent}%`, tone: 'success' },
   ];
 
   return (

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Badge } from '../primitives/Badge';
+import { useTranslation } from '@/i18n';
 
 export type TaskStatus =
   | 'Assigned'
@@ -17,25 +18,27 @@ export interface StatusBadgeProps {
 }
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, size = 'sm' }) => {
+  const { t } = useTranslation();
+
   const getStatusConfig = () => {
     switch (status) {
       case 'Closed':
-        return { label: 'Closed', tone: 'success' as const };
+        return { label: t('tasks.statusClosed'), tone: 'success' as const };
       case 'InProgress':
-        return { label: 'In Progress', tone: 'info' as const };
+        return { label: t('tasks.statusInProgress'), tone: 'info' as const };
       case 'Hold':
-        return { label: 'On Hold', tone: 'danger' as const };
+        return { label: t('tasks.statusHold'), tone: 'danger' as const };
       case 'Reopened':
-        return { label: 'Reopened', tone: 'warning' as const };
+        return { label: t('tasks.statusReopened'), tone: 'warning' as const };
       case 'InReview':
-        return { label: 'In Review', tone: 'warning' as const };
+        return { label: t('tasks.statusInReview'), tone: 'warning' as const };
       case 'QA':
-        return { label: 'In QA', tone: 'info' as const };
+        return { label: t('tasks.statusQa'), tone: 'info' as const };
       case 'QAPassed':
-        return { label: 'QA Passed', tone: 'success' as const };
+        return { label: t('tasks.statusQaPassed'), tone: 'success' as const };
       case 'Assigned':
       default:
-        return { label: 'Assigned', tone: 'default' as const };
+        return { label: t('tasks.statusAssigned'), tone: 'default' as const };
     }
   };
 

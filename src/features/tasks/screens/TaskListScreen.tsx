@@ -18,6 +18,7 @@ import {
 import { useDashboardHomeQuery } from '@/features/dashboard/hooks/useDashboard';
 import { useSessionStore } from '@/engines/session/session.service';
 import { TaskItem, TaskPriority, TaskStatus } from '@/contracts/models';
+import { TranslationKey, useTranslation } from '@/i18n';
 
 export interface TaskListScreenProps {
   initialTab?: 'all' | 'assignedByMe' | 'assignedToMe' | 'reviewQueue';
@@ -134,16 +135,29 @@ export function groupTasksToRows(
   return rows;
 }
 
-const STATUS_FILTERS: { key: string; label: string }[] = [
-  { key: 'all', label: 'All Status' },
-  { key: 'open', label: 'Open' },
-  { key: 'InProgress', label: 'In Progress' },
-  { key: 'InReview', label: 'In Review' },
-  { key: 'QA', label: 'QA' },
-  { key: 'Closed', label: 'Closed' },
-  { key: 'Hold', label: 'Hold' },
-  { key: 'Reopened', label: 'Reopened' },
+const STATUS_FILTERS: { key: string; labelKey: TranslationKey }[] = [
+  { key: 'all', labelKey: 'tasks.statusAll' },
+  { key: 'open', labelKey: 'tasks.statusOpen' },
+  { key: 'InProgress', labelKey: 'tasks.statusInProgress' },
+  { key: 'InReview', labelKey: 'tasks.statusInReview' },
+  { key: 'QA', labelKey: 'tasks.statusQa' },
+  { key: 'Closed', labelKey: 'tasks.statusClosed' },
+  { key: 'Hold', labelKey: 'tasks.statusHold' },
+  { key: 'Reopened', labelKey: 'tasks.statusReopened' },
 ];
+
+const SORT_LABEL_KEYS: Record<TaskSortOption, TranslationKey> = {
+  due: 'tasks.sortDue',
+  priority: 'tasks.sortPriority',
+  newest: 'tasks.sortNewest',
+};
+
+const GROUP_LABEL_KEYS: Record<TaskGroupOption, TranslationKey> = {
+  none: 'tasks.groupNone',
+  date: 'tasks.groupDate',
+  division: 'tasks.groupDivision',
+  employee: 'tasks.groupEmployee',
+};
 
 export const TaskListScreen: React.FC<TaskListScreenProps> = ({
   initialTab = 'all',
@@ -154,6 +168,7 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
   onNavigateAssign,
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const userId = useSessionStore((s) => s.user?.userId);
   const canSee = useSessionStore((s) => s.canSee);
   const canReviewQueue =
@@ -254,11 +269,11 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
         <View style={styles.header}>
           <View style={styles.headerTop}>
             <AppText variant="h1" weight="700">
-              Tasks
+              {t('tasks.title')}
             </AppText>
             {onNavigateAssign && (
               <AppButton
-                label="+ Assign Task"
+                label={`+ ${t('tasks.assignTask')}`}
                 size="sm"
                 onPress={onNavigateAssign}
               />
@@ -278,17 +293,23 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
           >
             {isSummaryLoading && !summaryData ? (
               <AppText variant="caption" tone="muted">
-                Loading task summary...
+                {t('tasks.loadingSummary')}
               </AppText>
             ) : isSummaryError || !summaryData ? (
               <AppText variant="caption" color={theme.warning} weight="600">
-                Task summary unavailable — pull to refresh.
+                {t('tasks.summaryUnavailable')}
               </AppText>
             ) : (
               <>
                 <View style={styles.overviewTop}>
                   <AppText variant="captionMedium" weight="700">
-                    Total {summaryData.total} · Open {summaryData.open} · Closed {summaryData.closed} · Hold {summaryData.hold} · Reopen {summaryData.reopened}
+                    {t('tasks.summaryMetrics', {
+                      total: summaryData.total,
+                      open: summaryData.open,
+                      closed: summaryData.closed,
+                      hold: summaryData.hold,
+                      reopened: summaryData.reopened,
+                    })}
                   </AppText>
                   <AppText variant="captionMedium" color={theme.accent} weight="800">
                     {summaryData.completionPercentage}%
@@ -297,10 +318,10 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
                 <ProgressBar progress={summaryData.completionPercentage} height={4} color={theme.accent} />
                 <View style={styles.dueBadgeRow}>
                   <AppText variant="caption" color={summaryData.dueToday > 0 ? theme.warning : theme.textMuted} weight="600">
-                    Due today: {summaryData.dueToday}
+                    {t('tasks.dueTodayCount', { count: summaryData.dueToday })}
                   </AppText>
                   <AppText variant="caption" color={summaryData.overdue > 0 ? theme.danger : theme.textMuted} weight="700">
-                    Overdue: {summaryData.overdue}
+                    {t('tasks.overdueCount', { count: summaryData.overdue })}
                   </AppText>
                 </View>
               </>
@@ -310,7 +331,7 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
           <SearchBar
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search by title, division, team, person..."
+            placeholder={t('tasks.searchPlaceholder')}
           />
         </View>
       }
@@ -318,10 +339,10 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
         <View style={styles.filterBarContainer}>
           <SegmentedTabs
             tabs={[
-              { key: 'all', label: 'All Divisions', count: tasks.length },
-              { key: 'assignedByMe', label: 'Assigned by me' },
-              { key: 'assignedToMe', label: 'Assigned to me' },
-              ...(canReviewQueue ? [{ key: 'reviewQueue', label: 'Review Queue' }] : []),
+              { key: 'all', label: t('home.allDivisions'), count: tasks.length },
+              { key: 'assignedByMe', label: t('tasks.assignedByMe') },
+              { key: 'assignedToMe', label: t('tasks.assignedToMe') },
+              ...(canReviewQueue ? [{ key: 'reviewQueue', label: t('tasks.reviewQueue') }] : []),
             ]}
             activeKey={activeTab}
             onChange={(k) =>
@@ -351,7 +372,7 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
                   weight={!divisionId ? '700' : '500'}
                   style={{ color: !divisionId ? '#FFFFFF' : theme.textSecondary }}
                 >
-                  All Authorised
+                  {t('tasks.allAuthorised')}
                 </AppText>
               </Pressable>
               {authorisedDivisions.map((div) => {
@@ -407,7 +428,7 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
                     weight={isSelected ? '700' : '500'}
                     style={{ color: isSelected ? '#FFFFFF' : theme.textSecondary }}
                   >
-                    {f.label}
+                    {t(f.labelKey)}
                   </AppText>
                 </Pressable>
               );
@@ -435,7 +456,7 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
                   ]}
                 >
                   <AppText variant="caption" color={active ? theme.accentDark : theme.textSecondary} weight="600">
-                    Sort: {opt}
+                    {t('tasks.sortLabel', { value: t(SORT_LABEL_KEYS[opt]) })}
                   </AppText>
                 </Pressable>
               );
@@ -456,7 +477,7 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
                   ]}
                 >
                   <AppText variant="caption" color={active ? theme.accentDark : theme.textSecondary} weight="600">
-                    Group: {grp}
+                    {t('tasks.groupLabel', { value: t(GROUP_LABEL_KEYS[grp]) })}
                   </AppText>
                 </Pressable>
               );
@@ -496,15 +517,15 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
         ListEmptyComponent={
           isError ? (
             <ErrorState
-              title="Unable to load tasks"
-              message={error instanceof Error ? error.message : 'Backend connection failed.'}
+              title={t('tasks.unableToLoad')}
+              error={error}
               onRetry={refetch}
             />
           ) : !isLoading ? (
             <EmptyState
-              title="No tasks found"
-              description="No tasks match the selected filter criteria."
-              actionLabel={onNavigateAssign ? 'Assign New Task' : undefined}
+              title={t('tasks.noTasksTitle')}
+              description={t('tasks.noTasksDesc')}
+              actionLabel={onNavigateAssign ? t('tasks.assignTask') : undefined}
               onAction={onNavigateAssign}
             />
           ) : undefined

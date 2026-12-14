@@ -10,6 +10,8 @@ This repository is the mobile client. ASP.NET Core and SQL Server are owned by t
 
 SCIPL Office uses an API-driven frontend. Runtime mock business data, fake API responses, development presentation datasets and hardcoded operational metrics are prohibited. Development-only login and isolated automated test fixtures are the only approved exceptions.
 
+SCIPL Office supports English and Marathi as first-class languages. All new user-facing functionality must include both translations. Localization must preserve approved UI/UX, accessibility, real API integration and stable business identifiers.
+
 ## Instruction and Context Management
 
 - Read AGENTS.md and all applicable workspace rules before starting work.

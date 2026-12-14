@@ -15,6 +15,7 @@ import {
 } from '../hooks/useNotifications';
 import { useFeedbackStore } from '@/engines/feedback/feedback.service';
 import { NotificationItem, TaskActionCode } from '@/contracts/models';
+import { useTranslation } from '@/i18n';
 
 export interface NotificationInboxScreenProps {
   onBack: () => void;
@@ -26,6 +27,7 @@ export const NotificationInboxScreen: React.FC<NotificationInboxScreenProps> = (
   onSelectTask,
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const { emit } = useFeedbackStore();
 
   const [filterTab, setFilterTab] = useState<'all' | 'unread' | 'actionable'>('all');
@@ -46,7 +48,7 @@ export const NotificationInboxScreen: React.FC<NotificationInboxScreenProps> = (
     mutate: () =>
       markAllRead.mutate(undefined, {
         onSuccess: () => {
-          emit('comment.posted', { message: 'All notifications marked as read' });
+          emit('comment.posted', { message: t('notifications.markedAllRead') });
         },
       }),
   };
@@ -59,7 +61,7 @@ export const NotificationInboxScreen: React.FC<NotificationInboxScreenProps> = (
         onSuccess: () => {
           setConfirmAction(null);
           emit('task.closed', {
-            message: `Action '${variables.actionCode}' processed successfully.`,
+            message: t('notifications.actionProcessed', { action: variables.actionCode }),
           });
         },
       }),
@@ -161,26 +163,26 @@ export const NotificationInboxScreen: React.FC<NotificationInboxScreenProps> = (
         <View style={styles.headerTop}>
           <Pressable onPress={onBack} hitSlop={8}>
             <AppText variant="body" tone="primary" weight="600">
-              ← Back
+              ← {t('common.back')}
             </AppText>
           </Pressable>
           <Pressable onPress={() => markAllMutation.mutate()} hitSlop={8}>
             <AppText variant="captionMedium" tone="primary">
-              Mark all read
+              {t('notifications.markAllRead')}
             </AppText>
           </Pressable>
         </View>
         <AppText variant="h1" weight="700">
-          Notifications
+          {t('notifications.title')}
         </AppText>
       </View>
 
       {/* Segmented Filter Tabs */}
       <SegmentedTabs
         tabs={[
-          { key: 'all', label: 'All' },
-          { key: 'unread', label: 'Unread' },
-          { key: 'actionable', label: 'Actionable' },
+          { key: 'all', label: t('common.all') },
+          { key: 'unread', label: t('notifications.unread') },
+          { key: 'actionable', label: t('notifications.actionable') },
         ]}
         activeKey={filterTab}
         onChange={(tab) => setFilterTab(tab as any)}
@@ -203,13 +205,13 @@ export const NotificationInboxScreen: React.FC<NotificationInboxScreenProps> = (
           onRefresh={refetch}
           ListEmptyComponent={
             <EmptyState
-              title="No notifications"
+              title={t('notifications.emptyTitle')}
               description={
                 filterTab === 'unread'
-                  ? 'You are all caught up! No unread notifications.'
+                  ? t('notifications.emptyUnreadDesc')
                   : filterTab === 'actionable'
-                  ? 'No actionable approvals pending.'
-                  : 'Your notification inbox is empty.'
+                  ? t('notifications.emptyActionableDesc')
+                  : t('notifications.emptyInboxDesc')
               }
             />
           }
@@ -219,9 +221,9 @@ export const NotificationInboxScreen: React.FC<NotificationInboxScreenProps> = (
       {/* Confirmation Dialog before high-risk action execution */}
       <ConfirmationDialog
         visible={!!confirmAction}
-        title={`Confirm ${confirmAction?.title || 'Action'}`}
-        message={`Are you sure you want to execute '${confirmAction?.title}' on this task? This action will be recorded in the audit trail.`}
-        confirmLabel={actionMutation.isPending ? 'Processing...' : 'Confirm'}
+        title={t('notifications.confirmActionTitle', { action: confirmAction?.title || t('common.actions') })}
+        message={t('notifications.confirmActionMsg', { action: confirmAction?.title || '' })}
+        confirmLabel={actionMutation.isPending ? t('notifications.processing') : t('common.confirm')}
         onConfirm={() => {
           if (confirmAction) {
             actionMutation.mutate({

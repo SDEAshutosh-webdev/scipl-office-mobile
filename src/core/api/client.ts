@@ -2,6 +2,7 @@ import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 import { appConfig } from '../config';
 import { AppError } from '../errors/AppError';
 import { isSyntheticMockToken } from '../storage/secureStorage';
+import { i18n } from '@/i18n';
 import { ProblemDetails } from '@/contracts/models';
 
 class ApiClient {
@@ -129,6 +130,7 @@ class ApiClient {
         }
       }
       config.headers['x-correlation-id'] = `cor_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      config.headers['Accept-Language'] = i18n.getLocale();
       return config;
     });
 

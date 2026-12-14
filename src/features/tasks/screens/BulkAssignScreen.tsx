@@ -13,6 +13,8 @@ import { ConfirmationDialog } from '@/design-system/components/ConfirmationDialo
 import { useEmployeesQuery } from '@/features/employees/hooks/useEmployees';
 import { useBulkCreateTasksMutation } from '../hooks/useTasks';
 import { TaskPriority } from '@/contracts/models';
+import { getLocalizedErrorMessage } from '@/core/errors/AppError';
+import { useTranslation } from '@/i18n';
 
 export interface BulkAssignScreenProps {
   onBack: () => void;
@@ -25,6 +27,7 @@ export const BulkAssignScreen: React.FC<BulkAssignScreenProps> = ({
   onSuccess,
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t, language } = useTranslation();
   const { data: employees = [] } = useEmployeesQuery();
   const bulkCreateMutation = useBulkCreateTasksMutation();
 
@@ -35,8 +38,22 @@ export const BulkAssignScreen: React.FC<BulkAssignScreenProps> = ({
   const [dueDate, setDueDate] = useState(
     new Date(Date.now() + 24 * 3600 * 1000).toISOString().split('T')[0]
   );
-  const [error, setError] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<
+    | { kind: 'titleRequired' }
+    | { kind: 'recipientRequired' }
+    | { kind: 'api'; err: unknown }
+    | null
+  >(null);
   const [showReviewModal, setShowReviewModal] = useState(false);
+
+  const error =
+    errorState === null
+      ? null
+      : errorState.kind === 'titleRequired'
+        ? t('tasks.titleRequired')
+        : errorState.kind === 'recipientRequired'
+          ? t('tasks.recipientRequired')
+          : getLocalizedErrorMessage(errorState.err, language);
 
   const bulkMutation = {
     isPending: bulkCreateMutation.isPending,
@@ -55,9 +72,9 @@ export const BulkAssignScreen: React.FC<BulkAssignScreenProps> = ({
             setShowReviewModal(false);
             onSuccess(createdTasks.length);
           },
-          onError: (err: any) => {
+          onError: (err: unknown) => {
             setShowReviewModal(false);
-            setError(err.message || 'Bulk assignment failed');
+            setErrorState({ kind: 'api', err });
           },
         }
       );
@@ -72,14 +89,14 @@ export const BulkAssignScreen: React.FC<BulkAssignScreenProps> = ({
 
   const handleReview = () => {
     if (!title.trim()) {
-      setError('Task title is required');
+      setErrorState({ kind: 'titleRequired' });
       return;
     }
     if (selectedEmployees.length === 0) {
-      setError('Please select at least one recipient');
+      setErrorState({ kind: 'recipientRequired' });
       return;
     }
-    setError(null);
+    setErrorState(null);
     setShowReviewModal(true);
   };
 
@@ -89,20 +106,20 @@ export const BulkAssignScreen: React.FC<BulkAssignScreenProps> = ({
         <View style={styles.header}>
           <Pressable onPress={onBack} hitSlop={10}>
             <AppText variant="label" color={theme.primary} weight="600">
-              Cancel
+              {t('common.cancel')}
             </AppText>
           </Pressable>
           <AppText variant="h3" weight="700">
-            Bulk Task Assignment
+            {t('tasks.bulkTitle')}
           </AppText>
         </View>
       }
       footer={
         <FormFooter
-          submitLabel={`Review Assignment (${selectedEmployees.length})`}
+          submitLabel={t('tasks.reviewAssignment', { count: selectedEmployees.length })}
           onSubmit={handleReview}
           disabled={selectedEmployees.length === 0}
-          cancelLabel="Cancel"
+          cancelLabel={t('common.cancel')}
           onCancel={onBack}
         />
       }
@@ -111,7 +128,7 @@ export const BulkAssignScreen: React.FC<BulkAssignScreenProps> = ({
 
       <View style={styles.recipientsBox}>
         <AppText variant="label" weight="600" style={styles.sectionLabel}>
-          Select Recipients ({selectedEmployees.length} selected)
+          {t('tasks.selectRecipients', { count: selectedEmployees.length })}
         </AppText>
         {employees.map((emp) => {
           const isSelected = selectedEmployees.includes(emp.id);
@@ -140,36 +157,36 @@ export const BulkAssignScreen: React.FC<BulkAssignScreenProps> = ({
       </View>
 
       <FormTextInput
-        label="Batch Task Title"
+        label={t('tasks.batchTaskTitle')}
         value={title}
         onChangeText={setTitle}
-        placeholder="e.g. Mandatory Ward Sanitation Audit"
+        placeholder={t('tasks.batchTitlePlaceholder')}
         required
       />
 
       <FormTextArea
-        label="Shared Instructions"
+        label={t('tasks.sharedInstructions')}
         value={description}
         onChangeText={setDescription}
-        placeholder="Shared operational task instructions for all recipients..."
+        placeholder={t('tasks.sharedInstructionsPlaceholder')}
         rows={3}
       />
 
       <FormSelect
-        label="Priority"
+        label={t('tasks.priorityLabel')}
         value={priority}
         options={[
-          { label: 'Low', value: 'Low' },
-          { label: 'Normal', value: 'Normal' },
-          { label: 'High', value: 'High' },
-          { label: 'Urgent', value: 'Urgent' },
+          { label: t('tasks.priorityLow'), value: 'Low' },
+          { label: t('tasks.priorityNormal'), value: 'Normal' },
+          { label: t('tasks.priorityHigh'), value: 'High' },
+          { label: t('tasks.priorityUrgent'), value: 'Urgent' },
         ]}
         onSelect={(val) => setPriority(val as TaskPriority)}
         required
       />
 
       <FormDatePicker
-        label="Deadline"
+        label={t('tasks.deadlineLabel')}
         value={dueDate}
         onChange={setDueDate}
         required
@@ -177,9 +194,9 @@ export const BulkAssignScreen: React.FC<BulkAssignScreenProps> = ({
 
       <ConfirmationDialog
         visible={showReviewModal}
-        title="Confirm Bulk Assignment"
-        message={`This will atomically generate ${selectedEmployees.length} individual tasks for the selected staff members. Each person will receive their own independent workflow.`}
-        confirmLabel={`Create ${selectedEmployees.length} Tasks`}
+        title={t('tasks.confirmBulkTitle')}
+        message={t('tasks.confirmBulkMsg', { count: selectedEmployees.length })}
+        confirmLabel={t('tasks.createTasksCount', { count: selectedEmployees.length })}
         onConfirm={() => bulkMutation.mutate()}
         onCancel={() => setShowReviewModal(false)}
         loading={bulkMutation.isPending}

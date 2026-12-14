@@ -24,9 +24,12 @@ import {
   useToggleCustomRoleStatusMutation,
 } from '../hooks/useAdmin';
 import { AdminScopeType, CustomRoleDefinition } from '../types/admin.types';
+import { getLocalizedErrorMessage } from '@/core/errors/AppError';
+import { useTranslation } from '@/i18n';
 
 export const RoleManagementScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const { t, language } = useTranslation();
   const canSee = useSessionStore((s) => s.canSee);
   const organisationId = useSessionStore((s) => s.organisationId) || 'org-scipl';
   const canReadRoles = canSee('roles.read') || canSee('roles.manage');
@@ -41,9 +44,10 @@ export const RoleManagementScreen: React.FC = () => {
   const [selectedEmployee, setSelectedEmployee] = useState<EmployeeItem | null>(null);
   const [scopeType, setScopeType] = useState<AdminScopeType>('division');
   const [scopeId, setScopeId] = useState('');
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorValue, setErrorValue] = useState<unknown>(null);
+  const errorMsg = errorValue ? getLocalizedErrorMessage(errorValue, language) : null;
 
-  const { data: roles = [], isLoading, isError, refetch } = useCustomRolesQuery(canReadRoles);
+  const { data: roles = [], isLoading, isError, error, refetch } = useCustomRolesQuery(canReadRoles);
   const { data: catalog } = useGrantableCatalogQuery(canManageRoles);
   const { data: divisions = [] } = useDivisionsQuery();
   const { data: teams = [] } = useTeamsQuery();
@@ -82,8 +86,8 @@ export const RoleManagementScreen: React.FC = () => {
     return (
       <View style={[styles.container, { backgroundColor: theme.background }]}>
         <ErrorState
-          title="Access Restricted"
-          message="Role management requires roles.read or roles.manage permission."
+          title={t('admin.accessRestricted')}
+          message={t('errors.accessDenied')}
         />
       </View>
     );
@@ -96,7 +100,7 @@ export const RoleManagementScreen: React.FC = () => {
   };
 
   const handleCreateRole = async () => {
-    setErrorMsg(null);
+    setErrorValue(null);
     try {
       await createRoleMutation.mutateAsync({
         code: code.trim(),
@@ -106,14 +110,14 @@ export const RoleManagementScreen: React.FC = () => {
       setShowCreate(false);
       setCode('');
       setName('');
-    } catch (err: any) {
-      setErrorMsg(err?.detail || err?.message || 'Unable to create custom role.');
+    } catch (err: unknown) {
+      setErrorValue(err);
     }
   };
 
   const handleAssignRole = async () => {
     if (!showAssign || !selectedEmployee) return;
-    setErrorMsg(null);
+    setErrorValue(null);
     const resolvedScopeId = scopeId || scopeOptions[0]?.id || '';
     try {
       await assignRoleMutation.mutateAsync({
@@ -125,8 +129,8 @@ export const RoleManagementScreen: React.FC = () => {
       setShowAssign(null);
       setSelectedEmployee(null);
       setScopeId('');
-    } catch (err: any) {
-      setErrorMsg(err?.detail || err?.message || 'Unable to assign scoped role.');
+    } catch (err: unknown) {
+      setErrorValue(err);
     }
   };
 
@@ -138,10 +142,10 @@ export const RoleManagementScreen: React.FC = () => {
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.header}>
         <AppText variant="h3" weight="700">
-          Custom Roles & Scoped RBAC
+          {t('admin.roleManagement')}
         </AppText>
         {canManageRoles ? (
-          <AppButton label="+ Create Role" size="sm" onPress={() => setShowCreate(true)} />
+          <AppButton label={`+ ${t('admin.createRoleBtn')}`} size="sm" onPress={() => setShowCreate(true)} />
         ) : null}
       </View>
 
@@ -159,8 +163,8 @@ export const RoleManagementScreen: React.FC = () => {
         </View>
       ) : isError ? (
         <ErrorState
-          title="Unable to load roles"
-          message="Failed to fetch role definitions."
+          title={t('admin.unableToLoadRoles')}
+          error={error}
           onRetry={refetch}
         />
       ) : (
@@ -169,7 +173,7 @@ export const RoleManagementScreen: React.FC = () => {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
-            <EmptyState title="No roles" description="Create a custom role to begin." />
+            <EmptyState title={t('admin.noRoles')} description={t('admin.noRolesDesc')} />
           }
           renderItem={({ item }) => (
             <View
@@ -382,25 +386,25 @@ export const RoleManagementScreen: React.FC = () => {
 
       <ConfirmationDialog
         visible={Boolean(confirmToggleRole)}
-        title={confirmToggleRole?.isActive ? 'Deactivate Role?' : 'Reactivate Role?'}
+        title={confirmToggleRole?.isActive ? t('admin.deactivateRoleTitle') : t('admin.reactivateRoleTitle')}
         message={
           confirmToggleRole?.isActive
-            ? `Deactivating "${confirmToggleRole.name}" removes its effective permissions from all assigned employees while preserving audit history.`
-            : `Reactivate "${confirmToggleRole?.name ?? ''}"?`
+            ? t('admin.deactivateRoleMsg', { name: confirmToggleRole.name })
+            : t('admin.reactivateRoleMsg', { name: confirmToggleRole?.name ?? '' })
         }
-        confirmLabel={confirmToggleRole?.isActive ? 'Deactivate' : 'Reactivate'}
+        confirmLabel={confirmToggleRole?.isActive ? t('admin.deactivate') : t('admin.reactivate')}
         isDestructive={Boolean(confirmToggleRole?.isActive)}
         onCancel={() => setConfirmToggleRole(null)}
         onConfirm={async () => {
           if (!confirmToggleRole) return;
-          setErrorMsg(null);
+          setErrorValue(null);
           try {
             await toggleStatusMutation.mutateAsync({
               roleId: confirmToggleRole.id,
               isActive: !confirmToggleRole.isActive,
             });
-          } catch (err: any) {
-            setErrorMsg(err?.detail || err?.message || 'Unable to update role status.');
+          } catch (err: unknown) {
+            setErrorValue(err);
           } finally {
             setConfirmToggleRole(null);
           }

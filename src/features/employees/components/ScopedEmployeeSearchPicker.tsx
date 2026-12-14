@@ -11,6 +11,7 @@ import { Skeleton } from '@/design-system/components/Skeleton';
 import { useInfiniteEmployeesQuery } from '../hooks/useEmployees';
 import { EmployeeItem } from '../types/employee.types';
 import { useSyncStore } from '@/engines/sync/sync.service';
+import { useTranslation } from '@/i18n';
 
 export interface ScopedEmployeeSearchPickerProps {
   selectedRecipients?: EmployeeItem[];
@@ -42,6 +43,7 @@ export const ScopedEmployeeSearchPicker: React.FC<ScopedEmployeeSearchPickerProp
   placeholder = 'Search by name, initials, or ID (e.g. SC-101)...',
 }) => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const isOnline = useSyncStore((s) => s.isOnline);
   const [rawQuery, setRawQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -148,8 +150,8 @@ export const ScopedEmployeeSearchPicker: React.FC<ScopedEmployeeSearchPickerProp
         </View>
       ) : isError && employees.length === 0 ? (
         <ErrorState
-          title="Unable to load employees"
-          message={error instanceof Error ? error.message : 'Directory request failed.'}
+          title={t('org.unableToLoadEmployees')}
+          error={error}
           onRetry={refetch}
         />
       ) : (

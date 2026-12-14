@@ -1,5 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { apiClient } from '@/core/api/client';
 import { queryKeys } from '@/core/query/keys';
 import { DepartmentSummaryCard } from '@/features/dashboard/components/DepartmentSummaryCard';
@@ -20,6 +22,16 @@ jest.mock('@/design-system/themes/ThemeContext', () => ({
       warningLight: '#FCEBDD',
       danger: '#D92D20',
       dangerLight: '#FDE7E7',
+      text: '#0F1B33',
+      textSecondary: '#3A404C',
+      textMuted: '#5B6270',
+      primary: '#5B5BD6',
+    },
+    typography: {
+      body: { fontSize: 14, lineHeight: 20 },
+      bodyMedium: { fontSize: 14, lineHeight: 20 },
+      caption: { fontSize: 11, lineHeight: 15 },
+      metricSmall: { fontSize: 18, lineHeight: 22 },
     },
     isDark: false,
     radius: { xs: 4, sm: 8, md: 12, lg: 16, card: 18, hero: 20, full: 999 },
@@ -122,43 +134,46 @@ describe('API-Driven Executive Home, Filters & Unavailable States', () => {
   });
 
   it('distinguishes missing (null) metrics from valid zero (0) in DepartmentSummaryCard without inventing status labels', () => {
-    const missingEl = DepartmentSummaryCard({
-      department: {
-        id: 'dept-gis',
-        code: 'GIS',
-        name: 'GIS Department',
-        leadName: null,
-        activeProjects: null,
-        staffCount: null,
-        openTasks: null,
-        overdueTasks: null,
-        completionPercentage: null,
-        statusLabel: null,
-      },
-    });
-    const missingText = JSON.stringify(missingEl);
-    expect(missingText).toContain('—');
-    expect(missingText).not.toContain('Watch');
-    expect(missingText).not.toContain('On track');
-    expect(missingText).not.toContain('Needs attention');
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const missingHtml = renderToStaticMarkup(
+      React.createElement(DepartmentSummaryCard, {
+        department: {
+          id: 'dept-gis',
+          code: 'GIS',
+          name: 'GIS Department',
+          leadName: null,
+          activeProjects: null,
+          staffCount: null,
+          openTasks: null,
+          overdueTasks: null,
+          completionPercentage: null,
+          statusLabel: null,
+        },
+      })
+    );
+    expect(missingHtml).toContain('—');
+    expect(missingHtml).not.toContain('Watch');
+    expect(missingHtml).not.toContain('On track');
+    expect(missingHtml).not.toContain('Needs attention');
 
-    const zeroEl = DepartmentSummaryCard({
-      department: {
-        id: 'dept-site',
-        code: 'SITE',
-        name: 'Site Department',
-        leadName: 'Lead Name',
-        activeProjects: 0,
-        staffCount: 0,
-        openTasks: 0,
-        overdueTasks: 0,
-        completionPercentage: 0,
-        statusLabel: 'On track',
-      },
-    });
-    const zeroText = JSON.stringify(zeroEl);
-    expect(zeroText).toContain('0%');
-    expect(zeroText).toContain('On track');
+    const zeroHtml = renderToStaticMarkup(
+      React.createElement(DepartmentSummaryCard, {
+        department: {
+          id: 'dept-site',
+          code: 'SITE',
+          name: 'Site Department',
+          leadName: 'Lead Name',
+          activeProjects: 0,
+          staffCount: 0,
+          openTasks: 0,
+          overdueTasks: 0,
+          completionPercentage: 0,
+          statusLabel: 'On track',
+        },
+      })
+    );
+    expect(zeroHtml).toContain('0%');
+    expect(zeroHtml).toContain('On track');
   });
 
   it('ensures no runtime preview modules or ENABLE_DEV_UI_PREVIEW remain in src/', () => {

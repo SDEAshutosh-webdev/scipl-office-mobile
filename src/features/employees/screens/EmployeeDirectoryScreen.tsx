@@ -7,9 +7,11 @@ import { AppButton } from '@/design-system/primitives/AppButton';
 import { useDashboardHomeQuery } from '@/features/dashboard/hooks/useDashboard';
 import { useSessionStore } from '@/engines/session/session.service';
 import { ScopedEmployeeSearchPicker } from '../components/ScopedEmployeeSearchPicker';
+import { TranslationKey, useTranslation } from '@/i18n';
 
 export const EmployeeDirectoryScreen: React.FC = () => {
   const { theme, radius } = useAppTheme();
+  const { t } = useTranslation();
   const navigation = useNavigation<any>();
   const canAssign = useSessionStore((s) => s.canSee)('tasks.assign');
   const [selectedStatus, setSelectedStatus] = useState<string | undefined>();
@@ -17,18 +19,23 @@ export const EmployeeDirectoryScreen: React.FC = () => {
   const { data: homeData } = useDashboardHomeQuery('today', null);
   const authorisedDivisions = homeData?.divisions ?? [];
 
-  const statusFilters = ['All', 'Present', 'Late', 'Absent'];
+  const statusFilters: Array<{ key: string; labelKey: TranslationKey }> = [
+    { key: 'All', labelKey: 'common.all' },
+    { key: 'Present', labelKey: 'attendance.present' },
+    { key: 'Late', labelKey: 'attendance.late' },
+    { key: 'Absent', labelKey: 'attendance.absent' },
+  ];
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.header}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <AppText variant="h1" weight="700">
-            Employees
+            {t('org.employeesTitle')}
           </AppText>
           {canAssign ? (
             <AppButton
-              label="+ Assign"
+              label={`+ ${t('tasks.assignTask')}`}
               size="sm"
               onPress={() => navigation.navigate('AssignTask', {})}
             />
@@ -37,11 +44,11 @@ export const EmployeeDirectoryScreen: React.FC = () => {
         <View style={styles.filterRow}>
           {statusFilters.map((st) => {
             const active =
-              (st === 'All' && !selectedStatus) || selectedStatus === st;
+              (st.key === 'All' && !selectedStatus) || selectedStatus === st.key;
             return (
               <Pressable
-                key={st}
-                onPress={() => setSelectedStatus(st === 'All' ? undefined : st)}
+                key={st.key}
+                onPress={() => setSelectedStatus(st.key === 'All' ? undefined : st.key)}
                 style={[
                   styles.filterChip,
                   {
@@ -58,7 +65,7 @@ export const EmployeeDirectoryScreen: React.FC = () => {
                   color={active ? '#FFFFFF' : theme.textMuted}
                   weight={active ? '700' : '500'}
                 >
-                  {st}
+                  {t(st.labelKey)}
                 </AppText>
               </Pressable>
             );
@@ -82,7 +89,7 @@ export const EmployeeDirectoryScreen: React.FC = () => {
                 color={!selectedDivisionId ? '#FFFFFF' : theme.textMuted}
                 weight={!selectedDivisionId ? '700' : '500'}
               >
-                All Divisions
+                {t('home.allDivisions')}
               </AppText>
             </Pressable>
             {authorisedDivisions.map((div) => {

@@ -17,10 +17,29 @@ export const fontFamilies = {
   }),
   marathiFallback: Platform.select({
     ios: 'Kohinoor Devanagari',
-    android: 'NotoSansDevanagari-Regular',
+    android: 'sans-serif',
+    web: "'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Kohinoor Devanagari', system-ui, sans-serif",
     default: 'System',
   }),
 };
+
+export function resolveTypographyStyle(
+  variantStyle: TextStyle,
+  isMarathi: boolean
+): TextStyle {
+  if (!isMarathi) {
+    return variantStyle;
+  }
+  const baseLineHeight = variantStyle.lineHeight ?? (variantStyle.fontSize ? variantStyle.fontSize * 1.4 : 20);
+  return {
+    ...variantStyle,
+    fontFamily: fontFamilies.marathiFallback,
+    // Disable Latin letter-spacing and uppercase transforms so Devanagari matras and conjuncts shape cleanly
+    letterSpacing: 0,
+    ...(variantStyle.textTransform === 'uppercase' ? { textTransform: 'none' } : {}),
+    lineHeight: Math.ceil(baseLineHeight * 1.12),
+  };
+}
 
 const fontFamily = fontFamilies.sans;
 const displayFontFamily = fontFamilies.display;
