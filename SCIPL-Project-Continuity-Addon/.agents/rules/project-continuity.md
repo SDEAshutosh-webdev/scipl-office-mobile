@@ -1,14 +1,22 @@
 ---
 trigger: always_on
-description: SCIPL durable project context, review gates and evidence handover
+description: SCIPL full-stack continuity, M0-M7 roadmap, review gates and evidence handover
 ---
-# Project continuity and review gates
+# Project continuity and full-stack delivery
 
-- At the start of each new task or resumed session, read `AGENTS.md`, `docs/agent-workflow/TECHNICAL-LEAD-HANDOVER.md`, `docs/agent-workflow/STATUS.md`, `docs/agent-workflow/REMEDIATION-QUEUE.md` and relevant workspace rules. Inspect actual code, Git state and task evidence before edits. Do not rely on chat memory or assume an old finding still exists.
-- Treat the handover as the decision ledger, STATUS as execution/evidence state and the queue as roadmap. The latest explicit technical lead/product owner decision controls phase approval. If files disagree, flag the discrepancy; never self-approve, silently broaden scope, or remove unresolved findings. Existing security and architecture rules remain binding.
-- Execute only the explicitly authorized bounded task. Reports or documentation alone do not grant permission to start a new phase. Pause at the review gate. If current instructions request analysis or packaging only, do not edit application code.
-- After each bounded task update STATUS and append a concise handover progress entry: date, task/finding IDs, changed paths, revision/dirty state, commands and exit codes, PASS/FAIL/BLOCKED/NOT TESTED, actual evidence paths, outstanding risks and next proposed action. Keep decision history and stable IDs; preserve technical lead approval status until explicit approval arrives. Do not copy full logs into the handover.
-- Do not conflate mocked tests, builds, physical native runs or real server integration. Mark missing evidence honestly. Use synthetic test credentials; never include secrets, tokens or employee-sensitive data. Do not claim a successful runtime check from compilation alone.
-- For each requested phase review ZIP, include current handover, STATUS, queue, relevant changed code/tests and actual evidence. Use portable repository-relative paths. Preserve unrelated work; do not commit, push, deploy or overwrite existing rules without authorization.
-- On context reset, compaction or agent change, reread the above files, reconcile the current task against source, then resume only the authorized task. Before ending a bounded task ensure the next agent can identify exactly what remains and what must not be started.
-- Current project sequencing is maintained in the handover: design and user flows before final joint API contracts, then real integration and production validation. Do not treat deferred contracts as approved or use them to weaken release security.
+- **Permanent Agent Startup Workflow:** Every new agent session must:
+  1. Read root `AGENTS.md`.
+  2. Read applicable active `.agents/rules/*.md` files.
+  3. Read current `docs/agent-workflow/STATUS.md`.
+  4. Read current `docs/agent-workflow/TECHNICAL-LEAD-HANDOVER.md`.
+  5. Read the authorized milestone in `docs/agent-workflow/REMEDIATION-QUEUE.md`.
+  6. Inspect actual source and Git status across `proapp`, `DirectorDashboard-BackEnd`, and `DirectorDashboard-Database`.
+  7. Understand backend and database contracts for the current task.
+  8. Resume only unfinished authorized work.
+  9. Run relevant checks.
+  10. Update continuity after completing the task.
+- **Source of Truth:** Current source code and actual `DirectorDashboard-BackEnd` / `DirectorDashboard-Database` contracts supersede historical provisional contracts and obsolete phase roadmaps. Historical archives (`docs/agent-workflow/HANDOVER-ARCHIVE.md`) preserve history without forcing every new session to re-read old phase logs.
+- **Execution Discipline:** Never automatically restart project discovery, never self-approve a milestone, and stop when a genuine security, data integrity, or contract blocker prevents safe continuation. Do not repeatedly ask the Product Owner questions already answered in approved documentation.
+- **Combined Milestones:** For an explicitly authorised combined cycle (e.g., M0/M1), automatically continue between internal acceptance gates after checks pass, and stop at the combined Technical Lead review gate.
+- **Git & Repository Hygiene:** Preserve unrelated working-tree changes. Do not reset, force-push, enable CI/CD, or alter repository policies. Do not modify `DirectorDashboard-BackEnd` or `DirectorDashboard-Database` without separate authorization.
+- **Honest Evidence:** Distinguish `PASS`, `FAIL`, `BLOCKED`, and `NOT TESTED`. Never conflate compilation or mocked tests with live backend or physical-device verification. Never include secrets, tokens, or employee-sensitive data in logs or review packages.

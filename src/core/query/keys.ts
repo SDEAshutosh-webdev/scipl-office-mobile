@@ -222,4 +222,44 @@ export const queryKeys = {
       'trends',
       { scopeType, scopeId, period },
     ] as const,
+
+  masters: (
+    organisationId: string,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.all(organisationId),
+      'masters',
+      userId || 'anon',
+      `perm:${permissionGeneration}`,
+    ] as const,
+
+  mastersList: (
+    organisationId: string,
+    userId: string | undefined,
+    permissionGeneration: number,
+    masterType: 'divisions' | 'departments' | 'municipalCorporations',
+    params?: Record<string, unknown>
+  ) =>
+    [
+      ...queryKeys.masters(organisationId, userId, permissionGeneration),
+      masterType,
+      'list',
+      params || {},
+    ] as const,
+
+  mastersLookup: (
+    organisationId: string,
+    userId: string | undefined,
+    permissionGeneration: number,
+    masterType: 'divisions' | 'departments' | 'municipalCorporations',
+    params?: Record<string, unknown>
+  ) =>
+    [
+      ...queryKeys.masters(organisationId, userId, permissionGeneration),
+      masterType,
+      'lookup',
+      params || {},
+    ] as const,
 };

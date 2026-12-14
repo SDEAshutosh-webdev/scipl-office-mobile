@@ -1,15 +1,15 @@
-# SQL Server database handoff
+# Database Authority (`DirectorDashboard-Database`, rev `fabd638`)
 
-The 53-table reference DDL is a proposed standalone development schema, not an approved migration against existing SCIPL/NTIS/Payroll databases. The data dictionary is generated from the same table definitions. Neither script has been executed on a real SQL Server instance in this environment.
+- **Model:** Strictly **Database-First** SQL Server (`TaskAppDb`), versioned in `DirectorDashboard-Database/src/sql/`. Zero EF Core code-first migrations (`dotnet ef migrations add` is prohibited).
+- **Key Conventions:** Standard `[dbo]` schema, `INT IDENTITY(1,1) NOT FOR REPLICATION` primary keys (zero `UNIQUEIDENTIFIER`), `IsActive BIT`, `MarkedForDeletion BIT`, `RowVersion ROWVERSION` where applicable.
+- **External Federation:** Read-only integration with SCPL (`payroll_db`) and SSPL (`sspl_16102026`).
 
-## Files and order
-1. `001-reference-schema.sql` creates nine schemas and tables, FK/check/unique constraints, rowversions and starter indexes. Guarded to database `SCIPL_Office_Dev`; run only against an empty, disposable database after human review. Non-idempotent initial DDL, no destructive statements.
-2. `002-reference-catalog-seed.sql` inserts status, priority and permission codes only; idempotent catalog seed, no users, credentials, actual employee data or default superadmin.
-3. `003-query-patterns.sql` illustrates scoped KPI and outbox claim patterns; examples only, not deployed procedures.
-4. `data-dictionary.md` lists exact proposed columns/types and constraints. `relationships.md` describes module ownership and aggregate invariants.
+## M1 Tables (`01_DirectorDashBoard/01_base_schema.sql`)
 
-## Migration and integrity
-Use SQL Server version supported by hosting and .NET EF provider. Choose one migration authority (EF migration or SQL migration project) and ensure CLR property type/nullable/default/rowversion matches SQL. Run on isolated real SQL Server and validate forward migration, upgrade from previous schema, transaction rollback, representative query plans, foreign keys and constraints. Use `bigint` identities and decimal-string JSON IDs. Never accept an OrganisationID or actor from an untrusted client. All scoped records include org and composite FKs where possible. Do not infer team/project relationship from names. Domain service enforces cross-row invariants not captured by DDL: role grants and session/account ownership, team/project division coherence, membership validity and non-overlapping time ranges, reviewer relation, admin delegation envelope, legal workflow transitions, attachment readiness/ownership, task batch/recurrence consistency, valid historical reassignment, notification device/recipient ownership. Enforce checks inside transactions as appropriate. Add further database constraints and indexes after integration review. Keep original assignment provenance and immutable audit. No automatic cascade delete of business history.
+| Table | Key Columns & Constraints |
+|---|---|
+| `[dbo].[Divisions]` | `Id` (PK), `Name` (`NVARCHAR(100)`, `UQ_Divisions_Name`), `Code` (`NVARCHAR(10)`, `UQ_Divisions_Code`), `HeadquartersCity` (`NVARCHAR(100)`), `DisplayOrder` (`INT`), `IsActive`, `MarkedForDeletion` |
+| `[dbo].[Departments]` | `Id` (PK), `Code` (`NVARCHAR(30)`, `UQ_Departments_Code`), `Name` (`NVARCHAR(100)`), `Description` (`NVARCHAR(300)`), `StandardStaffRatio` (`DECIMAL(5,2)` default `0.20`), `DisplayOrder` (`INT`), `IsActive`, `MarkedForDeletion` (independent; no Division FK) |
+| `[dbo].[MunicipalCorporations]` | `Id` (PK), `DivisionId` (FK -> `[dbo].[Divisions]([Id])`), `CorporationName` (`NVARCHAR(150)`), `ShortCode` (`NVARCHAR(20)`, `UQ_MunicipalCorporations_ShortCode`), `District` (`NVARCHAR(100)`), `HeadOfficeAddress` (`NVARCHAR(300)`), `GstNumber` (`NVARCHAR(20)`), `PanNumber` (`NVARCHAR(15)`), `IsActive`, `MarkedForDeletion` |
 
-## Source-of-truth approval
-Map authoritative employee IDs, attendance and HR integration before creating parallel masters. Do not import real data or run this script against existing organisation databases. Establish a vetted admin bootstrap flow using existing identity infrastructure, audit and human approval. Never seed demo OTP or passwords into prod. Proposed security retention and physical backup/restore must be approved.
+> **Archive Warning:** Historical November 2026 SQL drafts have been moved to `../archive/database-draft/`. Never execute archived scripts against any live or development database.

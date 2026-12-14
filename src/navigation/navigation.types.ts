@@ -64,6 +64,10 @@ export type ProfileStackParamList = {
   EmployeeManagement: undefined;
   RoleManagement: undefined;
   DelegationManagement: undefined;
+  MastersHub: undefined;
+  DivisionMaster: undefined;
+  DepartmentMaster: undefined;
+  MunicipalCorporationMaster: undefined;
 };
 
 export type MainTabParamList = {

@@ -87,15 +87,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
       }
 
       const data = await verifyOtpMutation.mutateAsync({
-        phone,
+        mobileNo: phone,
         otp,
       });
 
-      const profile = await authRepository.fetchProfileWithToken(data.accessToken);
+      const profile = await authRepository.fetchProfileWithToken(data.token);
 
       await activateSession(
         {
-          accessToken: data.accessToken,
+          accessToken: data.token,
           refreshToken: data.refreshToken,
         },
         profile

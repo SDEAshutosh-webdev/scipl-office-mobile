@@ -20,6 +20,8 @@ export interface DockDestinationDefinition {
 export interface DockAuthSnapshot {
   isAuthenticated: boolean;
   organisationId: string | null;
+  sessionSource?: 'real' | 'dev_mock' | null;
+  isSuperAdmin?: boolean;
   canSee: (capability: string) => boolean;
   canAccess: (
     capability: string,
@@ -209,7 +211,18 @@ export const ROUTE_CAPABILITY_MATRIX: Record<string, string[] | null> = {
   EmployeeManagement: ['employees.manage'],
   RoleManagement: ['roles.read', 'roles.manage'],
   DelegationManagement: ['delegations.read', 'delegations.manage', 'admins.manage_delegations'],
+  MastersHub: ['masters.super_admin'],
+  DivisionMaster: ['masters.super_admin'],
+  DepartmentMaster: ['masters.super_admin'],
+  MunicipalCorporationMaster: ['masters.super_admin'],
 };
+
+const SUPER_ADMIN_ONLY_ROUTES = new Set<string>([
+  'MastersHub',
+  'DivisionMaster',
+  'DepartmentMaster',
+  'MunicipalCorporationMaster',
+]);
 
 const UNAVAILABLE_ROUTES = new Set<string>();
 const BASELINE_AUTHENTICATED_ROUTES = new Set<string>([
@@ -233,6 +246,11 @@ export function canAccessRoute(routeName: string, auth: DockAuthSnapshot): boole
   }
   if (BASELINE_AUTHENTICATED_ROUTES.has(routeName)) {
     return true;
+  }
+  if (SUPER_ADMIN_ONLY_ROUTES.has(routeName)) {
+    if (auth.sessionSource !== 'real' || !auth.isSuperAdmin) {
+      return false;
+    }
   }
   const required = ROUTE_CAPABILITY_MATRIX[routeName];
   if (!required || required.length === 0) {

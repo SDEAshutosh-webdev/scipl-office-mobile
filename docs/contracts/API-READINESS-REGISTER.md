@@ -1,18 +1,21 @@
-# SCIPL Office — API Readiness Register
+# SCIPL Office — API Readiness & Integration Inventory
 
 **Updated:** 2026-12-14  
-**Base URL:** `API_BASE_URL` (currently `https://api.office.scipl.internal/api/v1` — **no live backend running**)
+**Authority:** `DirectorDashboard-BackEnd` (`de0121a`) & `DirectorDashboard-Database` (`fabd638`)
 
-| Domain | Endpoints | Frontend Consumer | Expected Contract | Backend Available | Integration Status | Validation Status | Known Issues |
-|---|---|---|---|---|---|---|---|
-| **Auth & Profile** | `POST /auth/otp/request`, `POST /auth/otp/verify`, `POST /auth/refresh`, `GET /me` | `auth.repository.ts`, `session.service.ts` | `TokenResponse`, `UnifiedUserProfile` | No | `CONFIGURED` | `/me` Zod-validated (`unifiedProfile.ts`) | Backend unimplemented; dev login isolated in `devMockLogin.dev.ts` |
-| **Dashboard** | `GET /dashboard/home`, `GET /dashboard/insights` | `dashboard.repository.ts`, `aiInsights.provider.ts` | `DashboardResponse`, `AIInsightsResult` | No | `CONFIGURED` | TypeScript only | `/dashboard/insights` degrades to `Unavailable` |
-| **Divisions / Teams / Projects** | `GET /divisions`, `/divisions/:id/overview`, `/teams`, `/teams/:id`, `/projects`, `/projects/:id` | `division.repository.ts`, `team.repository.ts`, `project.repository.ts` | `DivisionOverviewResponse`, `CursorPage<TeamItem/ProjectItem>` | No | `CONFIGURED` | TypeScript only | Department detail screen & survey/QC fields pending |
-| **Employees** | `GET /employees`, `GET /employees/:id` | `employee.repository.ts` | `CursorPage<EmployeeItem>` | No | `CONFIGURED` | TypeScript only | None |
-| **Tasks & Workflow** | `GET/POST /tasks`, `/tasks/bulk`, `/tasks/recurring`, `/tasks/summary`, `/tasks/review-queue`, `/tasks/review-queue/summary`, `/tasks/eligible-reviewers`, `/tasks/:id`, `/tasks/:id/actions`, `/tasks/:id/comments`, `/tasks/:id/timeline`, `/tasks/:id/attachments` | `task.repository.ts` | `TaskItem`, `CursorPage<TaskItem>`, `TaskSummaryResponse`, `If-Match` + `Idempotency-Key` | No | `CONFIGURED` | TypeScript + client `If-Match` 428 guard | Department-specific workflow registry pending |
-| **Attachments** | `POST /attachments/upload` | `attachmentUpload.provider.ts`, `task.repository.ts` | `FormData` multipart -> `TaskAttachment` | No | `CONFIGURED` | Magic-byte/MIME/size checks client-side | Duplicate JSON method in `task.repository.ts:125` |
-| **Attendance** | `GET /attendance/summary`, `GET /attendance/records` | `attendance.repository.ts` | `AttendanceKpis`, `CursorPage<AttendanceRecord>` | No | `CONFIGURED` | TypeScript only | Selfie-attendance endpoint not yet defined |
-| **Analytics** | `GET /analytics/compare`, `GET /analytics/trends` | `analytics.repository.ts` | `CompareAnalyticsResponse`, `TrendSeriesResponse` | No | `CONFIGURED` | TypeScript only | `PDR-06` formulas pending backend |
-| **Finance (`PDR-10`)** | `GET /finance/summary`, `GET /finance/compare`, `GET /finance/trends` | `finance.repository.ts` | `FinancialSummaryDto`, `FinancialCompareDto`, `FinancialTrendsDto` | No | `CONFIGURED` | TypeScript only | ERP boundary & formulas pending |
-| **Notifications** | `GET /notifications`, `PATCH /notifications/:id/read`, `POST /notifications/read-all`, `POST /notifications/:id/action` | `notification.repository.ts`, `notification.service.ts` | `NotificationItem[]` | No | `CONFIGURED` | Safe deep-link parser | `notification.service.ts` duplicates `apiClient` calls |
-| **Administration & RBAC** | `GET/POST/PATCH/DELETE /admin/*` (audit-logs, delegations, departments, org-units, employees, roles, role-assignments, config, grantable-catalog) | `admin.repository.ts` | `admin.types.ts`, `ScopedRoleAssignment[]` | No | `CONFIGURED` | TypeScript only | Server-authoritative SoD & grant checks pending |
+## M0 & M1 Integrated Contracts (Active)
+
+| Domain | Backend Endpoints | Frontend Consumer | DTOs / Envelope | Integration Status | Notes |
+|---|---|---|---|---|---|
+| **Auth & Session (M0)** | `POST /api/Auth/send-otp`, `POST /api/Auth/verify-otp`, `POST /api/Auth/refresh-token`, `POST /api/Auth/revoke-token`, `GET /api/Auth/me`, `GET /api/Auth/permissions` | `auth.repository.ts`, `useAuth.ts`, `LoginScreen.tsx`, `session.service.ts` | `ApiResponse<T>`, `SendOtpRequestDto`, `VerifyOtpRequestDto`, `LoginResponseDto`, `UserSummaryDto`, `ScreenPermissionDto[]` | `ALIGNED (Live Backend BLOCKED)` | Dev mock login isolated in `devMockLogin.dev.ts`; never grants real Super Admin writes |
+| **Division Master (M1)** | `GET /api/Divisions`, `GET /api/Divisions/{id}`, `POST /api/Divisions`, `PUT /api/Divisions/{id}`, `DELETE /api/Divisions/{id}` | `masters.repository.ts`, `useMasters.ts`, `DivisionMasterScreen.tsx` | `ApiResponse<PagedResult<DivisionDto>>`, `CreateDivisionDto`, `UpdateDivisionDto` | `ALIGNED (Live Backend BLOCKED)` | Backend `[Authorize(Roles = "SUPER_ADMIN")]` hardening pending |
+| **Department Master (M1)** | `GET /api/Departments`, `GET /api/Departments/{id}`, `POST /api/Departments`, `PUT /api/Departments/{id}`, `DELETE /api/Departments/{id}` | `masters.repository.ts`, `useMasters.ts`, `DepartmentMasterScreen.tsx` | `ApiResponse<PagedResult<DepartmentDto>>`, `CreateDepartmentDto`, `UpdateDepartmentDto` | `ALIGNED (Live Backend BLOCKED)` | Independent master; no division dependency |
+| **Municipal Corporation Master (M1)** | `GET /api/MunicipalCorporations`, `GET /api/MunicipalCorporations/{id}`, `POST /api/MunicipalCorporations`, `PUT /api/MunicipalCorporations/{id}`, `DELETE /api/MunicipalCorporations/{id}` | `masters.repository.ts`, `useMasters.ts`, `MunicipalCorporationMasterScreen.tsx` | `ApiResponse<PagedResult<MunicipalCorporationDto>>`, `MunicipalCorporationQueryParams`, `CreateMunicipalCorporationDto`, `UpdateMunicipalCorporationDto` | `ALIGNED (Live Backend BLOCKED)` | Uses real `GET /api/Divisions` for parent selection & filtering |
+
+## Other Existing Frontend Domains (Pending Milestone Alignment)
+
+| Domain | Frontend Consumer | Status |
+|---|---|---|
+| **Dashboard / Finance / Analytics** | `dashboard.repository.ts`, `finance.repository.ts`, `analytics.repository.ts` | Pending backend alignment |
+| **Tasks / Teams / Projects / Attendance** | `task.repository.ts`, `team.repository.ts`, `project.repository.ts`, `attendance.repository.ts` | Pending M3–M6 backend alignment |
+| **RBAC / Users / Roles / Screens** | `admin.repository.ts` | Planned in M2 & M4 |

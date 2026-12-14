@@ -4,6 +4,7 @@ import { AppError } from '../errors/AppError';
 import { isSyntheticMockToken } from '../storage/secureStorage';
 import { i18n } from '@/i18n';
 import { ProblemDetails } from '@/contracts/models';
+import { buildAppErrorFromApiResponse, isApiResponseEnvelope } from './backendEnvelope';
 
 class ApiClient {
   private instance: AxiosInstance;
@@ -118,6 +119,13 @@ class ApiClient {
           })
         );
       }
+      if (
+        config.url &&
+        config.url.startsWith('/api/') &&
+        config.baseURL.replace(/\/+$/, '').toLowerCase().endsWith('/api')
+      ) {
+        config.url = config.url.slice(4);
+      }
       const hasExplicitAuth = Boolean(config.headers?.Authorization || config.headers?.authorization);
       if (hasExplicitAuth) {
         (config as AxiosRequestConfig & { _skipRefresh?: boolean })._skipRefresh = true;
@@ -142,7 +150,7 @@ class ApiClient {
         }
         const originalRequest = error.config as (AxiosRequestConfig & { _retry?: boolean; _skipRefresh?: boolean }) | undefined;
         const status = error.response?.status;
-        const url = originalRequest?.url || '';
+        const url = (originalRequest?.url || '').toLowerCase();
 
         if (
           status === 401 &&
@@ -151,6 +159,9 @@ class ApiClient {
           !originalRequest._skipRefresh &&
           !url.includes('/auth/refresh') &&
           !url.includes('/auth/otp') &&
+          !url.includes('/auth/send-otp') &&
+          !url.includes('/auth/verify-otp') &&
+          !url.includes('/auth/revoke-token') &&
           this.unauthorizedHandler
         ) {
           originalRequest._retry = true;
@@ -169,6 +180,9 @@ class ApiClient {
         }
 
         if (error.response?.data) {
+          if (isApiResponseEnvelope(error.response.data)) {
+            return Promise.reject(buildAppErrorFromApiResponse(error.response.data, status ?? 500));
+          }
           const problem: ProblemDetails = error.response.data;
           return Promise.reject(new AppError({ ...problem, status: problem.status ?? status ?? 500 }));
         }

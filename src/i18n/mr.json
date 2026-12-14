@@ -497,5 +497,184 @@
       "pending": "प्रलंबित",
       "blocked": "थांबलेले किंवा अडकलेले"
     }
+  },
+  "masters": {
+    "hub": {
+      "title": "मास्टर्स निर्देशिका",
+      "subtitle": "सुपर ॲडमिन संदर्भ डेटा व्यवस्थापन",
+      "openDirectory": "मास्टर्स निर्देशिका उघडा",
+      "searchPlaceholder": "मास्टर्स शोधा...",
+      "noMatchesTitle": "जुळणारे मास्टर्स सापडले नाहीत",
+      "noMatchesDescription": "कृपया वेगळा शोध शब्द वापरून पहा.",
+      "upcomingBadge": "आगामी",
+      "groups": {
+        "organisation": "संघटना मास्टर्स",
+        "usersAndAccess": "वापरकर्ते आणि प्रवेश",
+        "taskConfiguration": "कार्य संरचना",
+        "systemAdministration": "प्रणाली प्रशासन"
+      },
+      "upcoming": {
+        "rolesPermissions": "भूमिका, स्क्रीन आणि परवानग्या",
+        "usersAccess": "वापरकर्ता आणि प्रवेश व्यवस्थापन",
+        "taskCatalogues": "कार्य सूची",
+        "systemConfig": "प्रणाली संरचना",
+        "milestoneM2": "M2 मध्ये नियोजित",
+        "milestoneM3": "M3 मध्ये नियोजित",
+        "milestoneM4": "M4 मध्ये नियोजित",
+        "milestoneM7": "M7 मध्ये नियोजित"
+      }
+    },
+    "filters": {
+      "active": "सक्रिय",
+      "inactive": "निष्क्रिय",
+      "all": "सर्व"
+    },
+    "status": {
+      "active": "सक्रिय",
+      "inactive": "निष्क्रिय"
+    },
+    "common": {
+      "recordCount": "{{count}} नोंदी",
+      "previous": "मागील",
+      "next": "पुढील",
+      "pageOf": "पृष्ठ {{page}} / {{total}}",
+      "create": "तयार करा",
+      "activate": "सक्रिय करा",
+      "deactivate": "निष्क्रिय करा",
+      "displayOrder": "प्रदर्शन क्रम",
+      "status": "स्थिती",
+      "actions": "कृती",
+      "discardChangesTitle": "जतन न केलेले बदल रद्द करायचे?",
+      "discardChangesMessage": "हा फॉर्म बंद केल्यास जतन न केलेले बदल गमावले जातील.",
+      "discard": "रद्द करा",
+      "validation": {
+        "orderInvalid": "प्रदर्शन क्रम शून्य किंवा धन पूर्णांक असावा."
+      }
+    },
+    "division": {
+      "title": "विभाग मास्टर",
+      "subtitle": "प्रादेशिक विभाग आणि मुख्यालय",
+      "createAction": "+ विभाग",
+      "searchPlaceholder": "नाव, कोड किंवा शहरानुसार शोधा...",
+      "emptyTitle": "कोणताही विभाग सापडला नाही",
+      "emptyDescription": "फिल्टर बदला किंवा नवीन विभाग तयार करा.",
+      "createTitle": "नवीन विभाग तयार करा",
+      "editTitle": "विभाग संपादित करा",
+      "createdSuccess": "विभाग यशस्वीरित्या तयार केला.",
+      "updatedSuccess": "विभाग यशस्वीरित्या अद्यतनित केला.",
+      "deletedSuccess": "विभाग यशस्वीरित्या हटवला.",
+      "confirmDeactivateTitle": "विभाग निष्क्रिय करायचा?",
+      "confirmDeactivateMessage": "\"{{name}}\" निष्क्रिय केल्यास नवीन निवडीतून लपवले जाईल आणि जुने संदर्भ जतन राहतील.",
+      "confirmActivateTitle": "विभाग सक्रिय करायचा?",
+      "confirmActivateMessage": "\"{{name}}\" प्रशासकीय वापरासाठी पुन्हा सक्रिय करायचा का?",
+      "confirmDeleteTitle": "विभाग हटवायचा?",
+      "confirmDeleteMessage": "\"{{name}}\" कायमचे हटवायचे? महापालिका किंवा वापरकर्ते अवलंबून असल्यास ही कृती अयशस्वी होईल.",
+      "fields": {
+        "name": "विभागाचे नाव",
+        "code": "विभाग कोड",
+        "headquartersCity": "मुख्यालय शहर"
+      },
+      "placeholders": {
+        "name": "उदा. कोकण",
+        "code": "उदा. KON",
+        "headquartersCity": "उदा. ठाणे"
+      },
+      "validation": {
+        "nameRequired": "विभागाचे नाव आवश्यक आहे.",
+        "nameMax": "विभागाचे नाव १०० अक्षरांपेक्षा जास्त नसावे.",
+        "codeRequired": "विभाग कोड आवश्यक आहे.",
+        "codeMax": "विभाग कोड १० अक्षरांपेक्षा जास्त नसावा.",
+        "cityMax": "मुख्यालय शहर १०० अक्षरांपेक्षा जास्त नसावे."
+      }
+    },
+    "department": {
+      "title": "खाते मास्टर",
+      "subtitle": "कार्यात्मक सेवा विभाग",
+      "createAction": "+ खाते",
+      "searchPlaceholder": "नाव किंवा कोडनुसार शोधा...",
+      "emptyTitle": "कोणतेही खाते सापडले नाही",
+      "emptyDescription": "फिल्टर बदला किंवा नवीन खाते तयार करा.",
+      "createTitle": "नवीन खाते तयार करा",
+      "editTitle": "खाते संपादित करा",
+      "createdSuccess": "खाते यशस्वीरित्या तयार केले.",
+      "updatedSuccess": "खाते यशस्वीरित्या अद्यतनित केले.",
+      "deletedSuccess": "खाते यशस्वीरित्या हटवले.",
+      "confirmDeactivateTitle": "खाते निष्क्रिय करायचे?",
+      "confirmDeactivateMessage": "\"{{name}}\" निष्क्रिय केल्यास नवीन निवडीतून लपवले जाईल आणि मागील नोंदी जतन राहतील.",
+      "confirmActivateTitle": "खाते सक्रिय करायचे?",
+      "confirmActivateMessage": "\"{{name}}\" कार्यात्मक वापरासाठी पुन्हा सक्रिय करायचे का?",
+      "confirmDeleteTitle": "खाते हटवायचे?",
+      "confirmDeleteMessage": "\"{{name}}\" कायमचे हटवायचे? सक्रिय नोंदी अवलंबून असल्यास ही कृती अयशस्वी होईल.",
+      "fields": {
+        "name": "खात्याचे नाव",
+        "code": "खाते कोड",
+        "description": "वर्णन",
+        "staffRatio": "मानक कर्मचारी प्रमाण",
+        "staffRatioShort": "प्रमाण"
+      },
+      "placeholders": {
+        "name": "उदा. मालमत्ता सर्वेक्षण",
+        "code": "उदा. SURVEY",
+        "description": "पर्यायी खाते कार्यक्षेत्र किंवा टीप"
+      },
+      "validation": {
+        "codeRequired": "खाते कोड आवश्यक आहे.",
+        "codeMax": "खाते कोड ३० अक्षरांपेक्षा जास्त नसावा.",
+        "nameRequired": "खात्याचे नाव आवश्यक आहे.",
+        "nameMax": "खात्याचे नाव १०० अक्षरांपेक्षा जास्त नसावे.",
+        "descriptionMax": "वर्णन ३०० अक्षरांपेक्षा जास्त नसावे.",
+        "ratioInvalid": "मानक कर्मचारी प्रमाण ० ते ९९९.९९ दरम्यान असावे."
+      }
+    },
+    "municipalCorporation": {
+      "title": "महानगरपालिका",
+      "subtitle": "विभागांशी जोडलेल्या नागरी स्थानिक संस्था",
+      "createAction": "+ महानगरपालिका",
+      "searchPlaceholder": "नाव, संक्षिप्त कोड किंवा जिल्ह्यानुसार शोधा...",
+      "allDivisions": "सर्व विभाग",
+      "inactiveParentDivision": "निष्क्रिय मूळ विभाग (जतन केलेला)",
+      "emptyTitle": "कोणतीही महानगरपालिका सापडली नाही",
+      "emptyDescription": "फिल्टर बदला किंवा नवीन महानगरपालिका तयार करा.",
+      "createTitle": "नवीन महानगरपालिका तयार करा",
+      "editTitle": "महानगरपालिका संपादित करा",
+      "createdSuccess": "महानगरपालिका यशस्वीरित्या तयार केली.",
+      "updatedSuccess": "महानगरपालिका यशस्वीरित्या अद्यतनित केली.",
+      "deletedSuccess": "महानगरपालिका यशस्वीरित्या हटवली.",
+      "confirmDeactivateTitle": "महानगरपालिका निष्क्रिय करायची?",
+      "confirmDeactivateMessage": "\"{{name}}\" निष्क्रिय केल्यास नवीन निवडीतून लपवली जाईल आणि विद्यमान नोंदी जतन राहतील.",
+      "confirmActivateTitle": "महानगरपालिका सक्रिय करायची?",
+      "confirmActivateMessage": "\"{{name}}\" सक्रिय कामकाजासाठी पुन्हा सुरू करायची का?",
+      "confirmDeleteTitle": "महानगरपालिका हटवायची?",
+      "confirmDeleteMessage": "\"{{name}}\" कायमचे हटवायची? प्रकल्प किंवा नोंदी अवलंबून असल्यास ही कृती अयशस्वी होईल.",
+      "fields": {
+        "division": "विभाग",
+        "name": "महानगरपालिकेचे नाव",
+        "shortCode": "संक्षिप्त कोड",
+        "district": "जिल्हा",
+        "headOfficeAddress": "मुख्य कार्यालय पत्ता",
+        "gstNumber": "GST क्रमांक",
+        "panNumber": "PAN क्रमांक"
+      },
+      "placeholders": {
+        "division": "विभाग निवडा...",
+        "name": "उदा. ठाणे महानगरपालिका",
+        "shortCode": "उदा. TMC",
+        "district": "उदा. ठाणे",
+        "headOfficeAddress": "पर्यायी मुख्य कार्यालय पत्ता",
+        "gstNumber": "पर्यायी GSTIN",
+        "panNumber": "पर्यायी PAN"
+      },
+      "validation": {
+        "divisionRequired": "विभाग निवडणे आवश्यक आहे.",
+        "nameRequired": "महानगरपालिकेचे नाव आवश्यक आहे.",
+        "nameMax": "महानगरपालिकेचे नाव १५० अक्षरांपेक्षा जास्त नसावे.",
+        "shortCodeRequired": "संक्षिप्त कोड आवश्यक आहे.",
+        "shortCodeMax": "संक्षिप्त कोड २० अक्षरांपेक्षा जास्त नसावा.",
+        "districtMax": "जिल्हा १०० अक्षरांपेक्षा जास्त नसावा.",
+        "addressMax": "मुख्य कार्यालय पत्ता ३०० अक्षरांपेक्षा जास्त नसावा.",
+        "gstMax": "GST क्रमांक २० अक्षरांपेक्षा जास्त नसावा.",
+        "panMax": "PAN क्रमांक १५ अक्षरांपेक्षा जास्त नसावा."
+      }
+    }
   }
 }

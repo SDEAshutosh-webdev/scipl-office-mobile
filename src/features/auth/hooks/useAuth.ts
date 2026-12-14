@@ -3,13 +3,20 @@ import { authRepository } from '../repositories/auth.repository';
 
 export const useRequestOtpMutation = () => {
   return useMutation({
-    mutationFn: (phone: string) => authRepository.requestOtp(phone),
+    mutationFn: (mobileNo: string) => authRepository.requestOtp(mobileNo),
   });
 };
 
 export const useVerifyOtpMutation = () => {
   return useMutation({
-    mutationFn: ({ phone, otp }: { phone: string; otp: string }) =>
-      authRepository.verifyOtp(phone, otp),
+    mutationFn: ({
+      mobileNo,
+      otp,
+      deviceUuid,
+    }: {
+      mobileNo: string;
+      otp: string;
+      deviceUuid?: string;
+    }) => authRepository.verifyOtp(mobileNo, otp, deviceUuid),
   });
 };

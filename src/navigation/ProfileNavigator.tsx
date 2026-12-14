@@ -9,6 +9,12 @@ import { OrgManagementScreen } from '@/features/administration/screens/OrgManage
 import { EmployeeManagementScreen } from '@/features/administration/screens/EmployeeManagementScreen';
 import { RoleManagementScreen } from '@/features/administration/screens/RoleManagementScreen';
 import { DelegationManagementScreen } from '@/features/administration/screens/DelegationManagementScreen';
+import {
+  DepartmentMasterScreen,
+  DivisionMasterScreen,
+  MastersHubScreen,
+  MunicipalCorporationMasterScreen,
+} from '@/features/masters';
 import { RouteGuard } from './RouteGuard';
 
 const Stack = createNativeStackNavigator<ProfileStackParamList>();
@@ -26,6 +32,7 @@ export const ProfileNavigator: React.FC = () => {
           <ProfileSettingsScreen
             onOpenPlayground={() => props.navigation.navigate('ComponentPlayground')}
             onOpenAdmin={() => props.navigation.navigate('AdminMatrix')}
+            onOpenMasters={() => props.navigation.navigate('MastersHub')}
           />
         )}
       </Stack.Screen>
@@ -88,6 +95,49 @@ export const ProfileNavigator: React.FC = () => {
             onGoHome={() => props.navigation.goBack()}
           >
             <DelegationManagementScreen />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="MastersHub">
+        {(props) => (
+          <RouteGuard
+            routeName="MastersHub"
+            onGoHome={() => props.navigation.goBack()}
+          >
+            <MastersHubScreen
+              onBack={() => props.navigation.goBack()}
+              onNavigateMaster={(route) => props.navigation.navigate(route)}
+            />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="DivisionMaster">
+        {(props) => (
+          <RouteGuard
+            routeName="DivisionMaster"
+            onGoHome={() => props.navigation.goBack()}
+          >
+            <DivisionMasterScreen onBack={() => props.navigation.goBack()} />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="DepartmentMaster">
+        {(props) => (
+          <RouteGuard
+            routeName="DepartmentMaster"
+            onGoHome={() => props.navigation.goBack()}
+          >
+            <DepartmentMasterScreen onBack={() => props.navigation.goBack()} />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="MunicipalCorporationMaster">
+        {(props) => (
+          <RouteGuard
+            routeName="MunicipalCorporationMaster"
+            onGoHome={() => props.navigation.goBack()}
+          >
+            <MunicipalCorporationMasterScreen onBack={() => props.navigation.goBack()} />
           </RouteGuard>
         )}
       </Stack.Screen>

@@ -23,6 +23,7 @@ import { useFeedbackStore } from '../feedback/feedback.service';
 import { voiceService } from '../voice/voice.service';
 import { offlineService } from '../offline/offline.service';
 import { offlineDbAdapter } from '@/native/adapters/offlineDb.adapter';
+import { authRepository } from '@/features/auth/repositories/auth.repository';
 
 export interface UserSession {
   userId: string;
@@ -372,11 +373,10 @@ export const useSessionStore = create<SessionState>((set, get) => {
             });
 
             try {
-              const rawProfile = await apiClient.get<unknown>('/me');
+              const profile = await authRepository.fetchProfileWithToken();
               if (gen !== sessionGeneration) {
                 return false;
               }
-              const profile = validateUnifiedUserProfile(rawProfile);
 
               // G2.1 — Identity check: server profile must match the stored credentials.
               // A mismatch (e.g. token replayed for a different account) is a security violation.
@@ -477,11 +477,8 @@ export const useSessionStore = create<SessionState>((set, get) => {
             return null;
           }
 
-          const res = await apiClient.post<{ accessToken: string; refreshToken: string }>(
-            '/auth/refresh',
-            { refreshToken }
-          );
-          const newAccessToken = res.accessToken;
+          const res = await authRepository.refreshToken(refreshToken);
+          const newAccessToken = res.token;
           const newRefreshToken = res.refreshToken;
 
           const currentStateAfterPost = get();
@@ -568,8 +565,15 @@ export const useSessionStore = create<SessionState>((set, get) => {
     signOut: async () => {
       const prevAccountId = get().user?.accountId;
       const prevSource = get().sessionSource;
+      const prevRefreshToken = get().user?.refreshToken;
       const gen = ++sessionGeneration;
       refreshPromise = null;
+
+      if (prevSource === 'real' && prevRefreshToken) {
+        void authRepository.revokeToken(prevRefreshToken).catch(() => {
+          // Best-effort server revocation; never block local credential & session cleanup.
+        });
+      }
 
       // 1. Immediately invalidate in-memory auth, API credentials, and active requests/caches
       //    before any async storage I/O so stale operations cannot observe or restore auth.

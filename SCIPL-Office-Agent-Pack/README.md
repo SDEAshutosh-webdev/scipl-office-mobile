@@ -1,24 +1,31 @@
-# SCIPL Office | Engineering handoff
-**Edition 1.0 — 27 November 2026 | Architecture and implementation blueprint**
+# SCIPL Office | Engineering Reference Pack
 
-This is the handoff for an AI coding agent and the human development team. The goal is a production native iOS/Android executive and employee workspace, reproducing the V51 prototype experience without porting its browser implementation. It is a plan, reference schema and contract starter, not a built mobile application or deployed API.
+- **Package Version:** `2.0.0`
+- **Updated:** `2026-12-14`
+- **Canonical Source Paths:** Root `AGENTS.md`, `.agents/rules/*.md`, `docs/agent-workflow/`, `DirectorDashboard-BackEnd/`, `DirectorDashboard-Database/`
+- **Source Revisions:** Frontend `b17cc7e` (+ M0/M1), Backend `de0121a`, Database `fabd638`
+- **Applicable Milestone:** `M0 + M1` (Super Admin Organisation Masters — submitted for Technical Lead review)
+- **Known Limitations:** Live backend E2E, backend `[Authorize(Roles = "SUPER_ADMIN")]` hardening (`M1-F03`), physical Android runtime, and iOS Xcode verification (`M1-F04`) remain `BLOCKED`.
 
-## Start here
-1. Read `AGENTS.md` and `START-HERE-PROMPT.md`.
-2. Read `docs/01-product-and-ux.md`, `docs/02-architecture.md`, `mobile/01-mobile-architecture.md`, `mobile/02-design-system.md`.
-3. Review `backend/01-backend-architecture.md`, `database/README.md`, `contracts/README.md`, `docs/03-access-control.md` and `backend/02-workflow.md` before writing any code.
-4. Resolve the open decisions in `docs/06-decisions.md`. Implement the gates in `delivery/implementation-plan.md`; test against `qa/acceptance-tests.md`.
+## Full-Stack Stack
 
-## Final stack
-Bare React Native Community CLI, TypeScript strict, New Architecture (Fabric/TurboModules/Codegen), Hermes, Metro, React Navigation Native Stack and Bottom Tabs; TanStack Query for server state; Zustand for small local stores; React Hook Form + Zod; shared design system and native adapters. ASP.NET Core .NET 10 LTS modular monolith, SQL Server, EF Core for writes, Dapper for measured reporting needs, SignalR, private object storage, durable SQL outbox and .NET Worker. No Expo/Expo Router, TanStack Router, WebView UI, Kafka, microservices or Kubernetes as a starting requirement.
+- **Frontend (`proapp`):** Bare React Native Community CLI `0.88.1`, React `19.3.0`, strict TypeScript, New Architecture, Hermes, Metro, React Navigation, TanStack Query, Zustand, React Hook Form + Zod, `react-native-web` (`web/`), English & Marathi (`en-IN`, `mr-IN`).
+- **Backend (`DirectorDashboard-BackEnd`):** ASP.NET Core .NET 10 Clean Architecture (`TaskApp.Api`, `TaskApp.Application`, `TaskApp.Core`, `TaskApp.Infrastructure`, `TaskApp.Worker`), JWT Bearer + OTP authentication, `ApiResponse<T>`, `PagedResult<T>`, `BaseQueryParameters`.
+- **Database (`DirectorDashboard-Database`):** SQL Server **Database-First** schema (`TaskAppDb`, `INT IDENTITY(1,1)` PKs) federated with read-only external SCPL (`payroll_db`) and SSPL (`sspl_16102026`) databases.
 
-## What is included
-- Product requirements, exact layout priorities, role and scope rules, component inventory, screen/interaction specifications, design tokens and native engine interfaces.
-- Backend modules, API endpoint inventory and typed OpenAPI **draft**, task state machine, worker algorithms, SQL Server **reference DDL**, relationship/data dictionary and KPI semantics.
-- Development gates, acceptance tests, threat model, observability, operational runbook, agent rules and decision log.
-- Screenshots uploaded in this conversation (historical visual references, not necessarily V51). The original V51 HTML and PWA ZIP were located in the Library but original bytes could not be materialized in this environment. Add `md-dashboard-v51.html` and `md-office-v51-pwa.zip` from the Library to `ux-reference/` before pixel-level parity work. Source text from the beginning of the exact V51 HTML was inspected; base palette was confirmed. Never claim this pack contains the original V51 binary.
+## Contents
 
-## Status / safety
-All schema, API and workflow choices are proposed until reviewed against existing systems and approved. SQL is designed for an empty development database; it has not been executed against SQL Server. OpenAPI is a design contract, not a live service; generated clients and compatibility builds remain engineering tasks. No production credentials, employee records or secrets are supplied. Screenshots show sample/illustrative data. Do not run migrations against existing NTIS/Payroll databases without an approved integration and migration plan. No payroll, salary or finance features.
+- `AGENTS.md`, `START-HERE-PROMPT.md`: Synchronized from canonical root.
+- `backend/`: Source-backed `.NET 10` backend architecture, workflows, and worker notes.
+- `contracts/`: Source-backed API endpoint inventory and `ApiResponse<T>` / `PagedResult<T>` contract authority.
+- `database/`: Source-backed SQL Server schema overview (`archive/database-draft/` holds Nov 2026 reference drafts — never execute).
+- `mobile/`: React Native + Web architecture, design system, and native engine boundaries.
+- `delivery/`: Current M0–M7 feature-based roadmap and package validation checklist.
+- `qa/`: M0/M1 acceptance criteria and verification gates.
+- `docs/`, `ux-reference/`: Product, access-control, security, metrics, and visual references.
+- `archive/`: Preserved November 2026 provisional OpenAPI and SQL drafts (historical reference only).
 
-Priority in a conflict: explicit latest user requirements > approved ADR/business decisions > this blueprint > historic screenshots. Never infer a security rule from a prototype. Use `docs/06-decisions.md` to document changes and obtain approval before irreversible work.
+## Change History
+
+- `2.0.0` (2026-12-14): Synchronized with `proapp` (`b17cc7e` + M0/M1), `DirectorDashboard-BackEnd` (`de0121a`), and `DirectorDashboard-Database` (`fabd638`); archived obsolete Nov 2026 OpenAPI/SQL drafts; updated roadmap to M0–M7.
+- `1.0.0` (2026-11-27): Initial pre-backend engineering blueprint.

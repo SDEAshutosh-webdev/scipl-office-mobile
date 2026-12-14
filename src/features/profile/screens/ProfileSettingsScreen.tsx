@@ -8,6 +8,7 @@ import { AppButton } from '@/design-system/primitives/AppButton';
 import { FormSwitch } from '@/design-system/forms/FormSwitch';
 import { SettingsLayout } from '@/design-system/layouts/SettingsLayout';
 import { useSessionStore } from '@/engines/session/session.service';
+import { isAuthorizedSuperAdmin } from '@/contracts/backendAuth';
 import { useFeedbackStore } from '@/engines/feedback/feedback.service';
 import { usePreferencesStore } from '@/engines/preferences/preferences.service';
 import { SECTION_LABELS } from '@/engines/preferences/preferences.types';
@@ -15,15 +16,32 @@ import { SECTION_LABELS } from '@/engines/preferences/preferences.types';
 export interface ProfileSettingsScreenProps {
   onOpenPlayground?: () => void;
   onOpenAdmin?: () => void;
+  onOpenMasters?: () => void;
 }
 
 export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
   onOpenPlayground,
   onOpenAdmin,
+  onOpenMasters,
 }) => {
   const { theme, isDark, setMode } = useAppTheme();
   const { t } = useTranslation();
-  const { user, signOut, lockApp, canSee } = useSessionStore();
+  const {
+    user,
+    signOut,
+    lockApp,
+    canSee,
+    isAuthenticated,
+    sessionSource,
+    roleAssignments,
+    capabilities,
+  } = useSessionStore();
+  const canAccessMasters = isAuthorizedSuperAdmin({
+    isAuthenticated,
+    sessionSource,
+    roleAssignments,
+    capabilities,
+  });
   const canAccessAdmin =
     canSee('roles.read') ||
     canSee('roles.manage') ||
@@ -207,7 +225,23 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
         />
       </View>
 
-      {/* 6. Administration & Governance */}
+      {/* 6. Super Admin Masters */}
+      {canAccessMasters && onOpenMasters && (
+        <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <AppText variant="captionMedium" tone="muted">
+            {t('masters.hub.title').toUpperCase()}
+          </AppText>
+          <AppButton
+            testID="settings-open-masters"
+            label={t('masters.hub.openDirectory')}
+            variant="primary"
+            onPress={onOpenMasters}
+            style={{ marginTop: 8 }}
+          />
+        </View>
+      )}
+
+      {/* 7. Administration & Governance */}
       {canAccessAdmin && onOpenAdmin && (
         <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <AppText variant="captionMedium" tone="muted">

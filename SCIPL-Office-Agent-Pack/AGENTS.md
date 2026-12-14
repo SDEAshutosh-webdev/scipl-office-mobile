@@ -1,23 +1,116 @@
-# Mandatory engineering instructions for AI agents
+# SCIPL Office | Full-Stack Frontend Engineering Instructions
 
-## Workflow
-- First inspect repository structure, README, package versions, existing auth, employee/attendance integrations, DB migrations and CI. If no repos exist, report greenfield assumptions. Do not invent existing services or credentials.
-- Produce an inventory of implemented/missing/conflicting items, a dependency and risk table, and an incremental plan. Ask human approval for unresolved security, integration, KPI, workflow and deployment decisions. Do not implement in the initial planning pass.
-- After approval, implement one vertical slice at a time. Keep changes local; update tests, docs, OpenAPI, migration and changelog in the same PR. Never rewrite unrelated modules or replace working behavior for convenience.
-- Never copy the prototype's global JavaScript, demo login, fake permissions, session-only attachment handling or PWA audio workaround into native production code.
+## Mission
 
-## Non-negotiables
-1. Bare RN Community CLI, strict TypeScript, New Architecture, Hermes, Metro, React Navigation. No Expo or Expo Router. TanStack Query for server state, not routing. Use a tested version matrix and lockfile. Do not install libraries blindly.
-2. One dashboard and navigation registry, capability-based composition. No role-specific screen forks; no hardcoded employee or role names for authorization.
-3. Reuse semantic tokens, primitives, shared forms and layouts; check the component catalogue before adding UI. Screens compose views and hooks. No direct Axios, native sound, SQL or permission implementation in screen components.
-4. Import boundaries enforced by lint and architecture tests. Features expose a public index. Shared and core cannot import features. Native adapters are behind interfaces. Keep business logic in its owning module, no generic mega-services.
-5. API server is authoritative for scoped access, workflow, validation, recurrence, attendance and KPIs. Never trust actor ID, role, tenant, status, progress or recipient scope from the client. Frontend capability hiding is UX only.
-6. Immutable audit/assignment history, optimistic concurrency, idempotent writes, transactional outbox, private attachments; no public storage buckets. No success feedback until durable commit. No raw secrets, OTP, token or sensitive data in logs.
-7. Preserve V51 requirements: compact native UI, one-row task KPI order, task-first division details, inline search/mic and two buttons, visible assigner, full files/timeline/comments, Sathi toasts, native sounds/haptics, low-click flow. Do not reintroduce payroll/finance.
-8. All strings via i18n. Support reduced motion, accessible labels and touch targets, light/dark/theme variants. Use server pagination and virtualized lists. No loading all employees/tasks on launch.
-9. Every permission change, bulk operation, recurring schedule and sensitive transition must have validation and appropriate review. Never bypass confirmations or fake success. Direct single assignment returns to previous screen with toast.
-10. No destructive migration or production deployment without human approval. Tests must be real: report failures and unverified physical devices. Never claim builds/tests that were not run.
+Maintain a production-grade React Native Android, iOS, and Web employee and executive workspace for 1,000+ employees, aligned with the active `DirectorDashboard-BackEnd` (.NET 10) and `DirectorDashboard-Database` (SQL Server) repositories.
 
-## Before marking a story complete
-- Acceptance scenarios pass; typecheck/lint/tests/builds as applicable; changed API contracts regenerate clients; migration tested on isolated SQL Server; negative permission and concurrency cases included; visual and native tests on representative devices; docs/ADR updated; report residual risks.
-- PR response: summary, changed files, evidence, risks, rollback, tests run and not run, APPROVE/NOT APPROVE recommendation for review.
+Preserve existing working features, approved architecture, and compact user experience.
+
+SCIPL Office uses a real API-driven frontend. Runtime mock business data, fake API responses, development presentation datasets, and hardcoded master records or operational metrics are prohibited. Existing development-only mock login (behind its explicit environment flag) and isolated automated test fixtures are the only approved exceptions, and development login must never grant real backend privileges.
+
+SCIPL Office supports English and Marathi as first-class languages. Every new user-facing feature must include both translations using the reactive localization architecture.
+
+## Ownership
+
+- **Frontend developer** owns the React Native (`src/`, `web/`, `android/`, `ios/`, `tests/`) frontend source.
+- **Backend developer** owns `DirectorDashboard-BackEnd`.
+- **Database developer / authorized backend developer** owns `DirectorDashboard-Database` (strictly **Database-First** SQL Server schema ownership; zero EF Core code-first migrations).
+- The frontend agent may inspect backend and SQL source to understand contracts, DTOs, constraints, and permissions.
+- Do not independently modify `DirectorDashboard-BackEnd` or `DirectorDashboard-Database` during frontend work. Coordinate contract changes with the responsible developer.
+
+## Instruction and Context Management
+
+- Every new agent session must:
+  1. Read root `AGENTS.md`.
+  2. Read all active `.agents/rules/*.md` files (with `trigger: always_on` metadata).
+  3. Read `docs/agent-workflow/STATUS.md`.
+  4. Read `docs/agent-workflow/TECHNICAL-LEAD-HANDOVER.md`.
+  5. Read the authorized milestone in `docs/agent-workflow/REMEDIATION-QUEUE.md`.
+  6. Inspect actual source and Git status across `proapp`, `DirectorDashboard-BackEnd`, and `DirectorDashboard-Database`.
+  7. Understand backend and database contracts for the current task.
+  8. Resume only unfinished authorized work.
+  9. Run relevant checks.
+  10. Update continuity after completing the task.
+- Root `AGENTS.md`, `.agents/rules/`, and `docs/agent-workflow/` are the canonical source of engineering instructions; `SCIPL-Antigravity-Workspace-Rules`, `SCIPL-Office-Agent-Pack`, and `SCIPL-Project-Continuity-Addon` are maintained as synchronized distributions from this canonical root.
+- Current full-stack source code and actual backend/database contracts supersede historical provisional contracts and obsolete phase roadmaps.
+- Preserve historical reports (`docs/agent-workflow/HANDOVER-ARCHIVE.md`) as history, not current implementation authority.
+- Never depend exclusively on previous conversation history or repeatedly ask questions already answered in approved documentation.
+
+## Execution and Approval Gates
+
+- Execute only the explicitly authorised milestone or bounded development cycle.
+- For an explicitly authorised combined cycle (such as M0/M1), automatically continue between internal checkpoints after their mandatory acceptance criteria pass; stop at the combined review gate.
+- Never advance beyond the authorised scope or self-approve a milestone.
+- If a genuine security, data integrity, or contract blocker prevents safe continuation, stop and report the blocker.
+- Preserve unrelated developer changes. Never reset, discard, or overwrite unrelated work.
+- Create recoverable Git checkpoints for significant implementation tasks.
+- Obtain approval for major refactors, dependency upgrades, destructive operations, or releases unless already authorised within scope.
+
+## Architecture
+
+- React Native (Bare Community CLI) remains the primary frontend framework.
+- Preserve native Android, iOS, and current React Native Web (`web/`) support.
+- Preserve TypeScript strict mode, React Native New Architecture, Hermes, and Metro.
+- Preserve React Navigation, TanStack Query, Zustand, and existing React Hook Form + Zod validation infrastructure.
+- Maintain feature-first modular architecture (`src/app`, `navigation`, `core`, `design-system`, `engines`, `native`, `features`, `shared`, `contracts`, `i18n`).
+- Use typed repositories and centralized Axios transport (`src/core/api/client.ts`).
+- Reuse existing native engines and platform adapters (`src/engines/`, `src/native/adapters/`).
+- Do not introduce Expo, Expo Router, TanStack Router, WebView-based application screens, or another competing application architecture.
+- Prefer SOLID, KISS, and DRY; avoid unnecessary abstractions and duplicated feature infrastructure.
+
+## Real API Policy
+
+- The backend is authoritative for identity, permissions, business rules, and business data.
+- Integrate actual backend endpoints and DTOs (`ApiResponse<T>`, `PagedResult<T>`, `BaseQueryParameters`, Auth, Masters, RBAC).
+- Do not invent provisional endpoints when an actual backend contract exists.
+- No runtime mock business data, no fake API success, no simulated production authorization, and no hardcoded master records or operational statistics.
+- Existing development-only mock login remains permitted behind its explicit environment flag (`ENABLE_DEV_MOCK_LOGIN` in `__DEV__`), and must never grant real backend privileges or call real authenticated endpoints with synthetic tokens.
+- Missing or unimplemented APIs must produce honest unavailable states.
+
+## Localization
+
+- English and Marathi are mandatory for every new feature.
+- Use the existing reactive localization architecture (`useTranslation`, `useLanguageStore`, `src/i18n/en.json`, `src/i18n/mr.json`).
+- Translate labels, validation messages, errors, menus, accessibility descriptions, and status indicators.
+- Preserve stable business identifiers and original user-generated or backend-authored master names.
+- No raw translation keys or raw server exceptions in production UI.
+
+## UI/UX
+
+- Use the existing approved product design system (`src/design-system/`).
+- Preserve established compact visual hierarchy, typography, themes, navigation, and interaction patterns.
+- Design for actual employee and administrator workflows; avoid generic AI-generated dashboards, oversized cards, and database-record-style layouts.
+- Support accessibility, responsive mobile layouts, and web adaptation.
+- Every visible action must work or have an explicit unavailable/disabled state.
+- Do not create a separate Super Admin application.
+
+## Security
+
+- Backend authorization is authoritative.
+- Frontend navigation and action permissions must reflect actual server authorization (`SUPER_ADMIN` role and `/api/Auth/permissions`).
+- Do not fabricate administrative permissions or trust synthetic identities.
+- Preserve protected credential storage (`secureStorage`) and session/query-cache isolation.
+- Clear sensitive queries and screen state on logout, account/org switch, or revoked access.
+- Never expose confidential information in logs, test screenshots, or review packages.
+
+## Native Engine and Lifecycle Rules
+
+All native engines must consistently implement explicit operation ownership, session/workspace generation protection, safe cancellation and resource release, controlled concurrent operations, native callback ownership validation, rejection of stale asynchronous results, lifecycle handling (app lock, logout, account/org switching, background transitions), accurate native success/failure reporting, and graceful handling of unavailable hardware/permissions.
+
+## Verification and Evidence
+
+Before completing each bounded task or milestone:
+
+- Run TypeScript (`npm run typecheck`), ESLint (`npm run lint`), relevant unit/component tests and full Jest regression (`npm test -- --no-coverage`), web build (`npm run web:build`), Metro release bundle, and applicable Android Debug/Release builds.
+- Verify live flows against a secured development backend when available; if unavailable or backend security gate is pending, mark live integration BLOCKED honestly.
+- Capture actual commands, exit codes, and results; distinguish PASS, FAIL, BLOCKED, and NOT TESTED.
+- Never claim verification without supporting evidence.
+
+## Context Continuity and Handover
+
+After every completed bounded task or milestone:
+
+- Update `docs/agent-workflow/STATUS.md` with implementation progress, revisions, and evidence.
+- Update `docs/agent-workflow/REMEDIATION-QUEUE.md` with remaining milestones and dependencies.
+- Update `docs/agent-workflow/TECHNICAL-LEAD-HANDOVER.md` with current decisions, contracts, blockers, verification results, and the next authorised action.
+- Stop at the approved review gate. Never self-approve a milestone or production release.

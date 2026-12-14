@@ -497,5 +497,184 @@
       "pending": "Pending",
       "blocked": "Paused or blocked"
     }
+  },
+  "masters": {
+    "hub": {
+      "title": "Masters Directory",
+      "subtitle": "Super Admin reference data management",
+      "openDirectory": "Open Masters Directory",
+      "searchPlaceholder": "Search masters...",
+      "noMatchesTitle": "No matching masters",
+      "noMatchesDescription": "Try another search term.",
+      "upcomingBadge": "Upcoming",
+      "groups": {
+        "organisation": "Organisation Masters",
+        "usersAndAccess": "Users & Access",
+        "taskConfiguration": "Task Configuration",
+        "systemAdministration": "System Administration"
+      },
+      "upcoming": {
+        "rolesPermissions": "Roles, Screens & Permissions",
+        "usersAccess": "Users & Access Management",
+        "taskCatalogues": "Task Catalogues",
+        "systemConfig": "System Configuration",
+        "milestoneM2": "Planned in M2",
+        "milestoneM3": "Planned in M3",
+        "milestoneM4": "Planned in M4",
+        "milestoneM7": "Planned in M7"
+      }
+    },
+    "filters": {
+      "active": "Active",
+      "inactive": "Inactive",
+      "all": "All"
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "common": {
+      "recordCount": "{{count}} records",
+      "previous": "Previous",
+      "next": "Next",
+      "pageOf": "Page {{page}} of {{total}}",
+      "create": "Create",
+      "activate": "Activate",
+      "deactivate": "Deactivate",
+      "displayOrder": "Display Order",
+      "status": "Status",
+      "actions": "Actions",
+      "discardChangesTitle": "Discard unsaved changes?",
+      "discardChangesMessage": "Your unsaved edits will be lost if you close this form.",
+      "discard": "Discard",
+      "validation": {
+        "orderInvalid": "Display order must be a non-negative whole number."
+      }
+    },
+    "division": {
+      "title": "Division Master",
+      "subtitle": "Regional divisions and headquarters",
+      "createAction": "+ Division",
+      "searchPlaceholder": "Search by name, code, or city...",
+      "emptyTitle": "No divisions found",
+      "emptyDescription": "Adjust filters or create a new division.",
+      "createTitle": "Create Division",
+      "editTitle": "Edit Division",
+      "createdSuccess": "Division created successfully.",
+      "updatedSuccess": "Division updated successfully.",
+      "deletedSuccess": "Division deleted successfully.",
+      "confirmDeactivateTitle": "Deactivate Division?",
+      "confirmDeactivateMessage": "Deactivating \"{{name}}\" hides it from new selections while preserving existing references.",
+      "confirmActivateTitle": "Activate Division?",
+      "confirmActivateMessage": "Reactivate \"{{name}}\" for active administrative use?",
+      "confirmDeleteTitle": "Delete Division?",
+      "confirmDeleteMessage": "Permanently remove \"{{name}}\"? This will fail if municipal corporations or users depend on it.",
+      "fields": {
+        "name": "Division Name",
+        "code": "Division Code",
+        "headquartersCity": "Headquarters City"
+      },
+      "placeholders": {
+        "name": "e.g. Konkan",
+        "code": "e.g. KON",
+        "headquartersCity": "e.g. Thane"
+      },
+      "validation": {
+        "nameRequired": "Division name is required.",
+        "nameMax": "Division name cannot exceed 100 characters.",
+        "codeRequired": "Division code is required.",
+        "codeMax": "Division code cannot exceed 10 characters.",
+        "cityMax": "Headquarters city cannot exceed 100 characters."
+      }
+    },
+    "department": {
+      "title": "Department Master",
+      "subtitle": "Operational service departments",
+      "createAction": "+ Department",
+      "searchPlaceholder": "Search by name or code...",
+      "emptyTitle": "No departments found",
+      "emptyDescription": "Adjust filters or create a new department.",
+      "createTitle": "Create Department",
+      "editTitle": "Edit Department",
+      "createdSuccess": "Department created successfully.",
+      "updatedSuccess": "Department updated successfully.",
+      "deletedSuccess": "Department deleted successfully.",
+      "confirmDeactivateTitle": "Deactivate Department?",
+      "confirmDeactivateMessage": "Deactivating \"{{name}}\" hides it from new selections while preserving historical records.",
+      "confirmActivateTitle": "Activate Department?",
+      "confirmActivateMessage": "Reactivate \"{{name}}\" for operational use?",
+      "confirmDeleteTitle": "Delete Department?",
+      "confirmDeleteMessage": "Permanently remove \"{{name}}\"? This will fail if active records depend on it.",
+      "fields": {
+        "name": "Department Name",
+        "code": "Department Code",
+        "description": "Description",
+        "staffRatio": "Standard Staff Ratio",
+        "staffRatioShort": "Ratio"
+      },
+      "placeholders": {
+        "name": "e.g. Property Survey",
+        "code": "e.g. SURVEY",
+        "description": "Optional department scope or notes"
+      },
+      "validation": {
+        "codeRequired": "Department code is required.",
+        "codeMax": "Department code cannot exceed 30 characters.",
+        "nameRequired": "Department name is required.",
+        "nameMax": "Department name cannot exceed 100 characters.",
+        "descriptionMax": "Description cannot exceed 300 characters.",
+        "ratioInvalid": "Standard staff ratio must be between 0 and 999.99."
+      }
+    },
+    "municipalCorporation": {
+      "title": "Municipal Corporations",
+      "subtitle": "Urban local bodies linked to divisions",
+      "createAction": "+ Corporation",
+      "searchPlaceholder": "Search by name, short code, or district...",
+      "allDivisions": "All Divisions",
+      "inactiveParentDivision": "Inactive parent division (preserved)",
+      "emptyTitle": "No municipal corporations found",
+      "emptyDescription": "Adjust filters or create a new municipal corporation.",
+      "createTitle": "Create Municipal Corporation",
+      "editTitle": "Edit Municipal Corporation",
+      "createdSuccess": "Municipal corporation created successfully.",
+      "updatedSuccess": "Municipal corporation updated successfully.",
+      "deletedSuccess": "Municipal corporation deleted successfully.",
+      "confirmDeactivateTitle": "Deactivate Municipal Corporation?",
+      "confirmDeactivateMessage": "Deactivating \"{{name}}\" hides it from new selections while preserving existing records.",
+      "confirmActivateTitle": "Activate Municipal Corporation?",
+      "confirmActivateMessage": "Reactivate \"{{name}}\" for active operations?",
+      "confirmDeleteTitle": "Delete Municipal Corporation?",
+      "confirmDeleteMessage": "Permanently remove \"{{name}}\"? This will fail if projects or records depend on it.",
+      "fields": {
+        "division": "Division",
+        "name": "Corporation Name",
+        "shortCode": "Short Code",
+        "district": "District",
+        "headOfficeAddress": "Head Office Address",
+        "gstNumber": "GST Number",
+        "panNumber": "PAN Number"
+      },
+      "placeholders": {
+        "division": "Select division...",
+        "name": "e.g. Thane Municipal Corporation",
+        "shortCode": "e.g. TMC",
+        "district": "e.g. Thane",
+        "headOfficeAddress": "Optional head office address",
+        "gstNumber": "Optional GSTIN",
+        "panNumber": "Optional PAN"
+      },
+      "validation": {
+        "divisionRequired": "Division is required.",
+        "nameRequired": "Corporation name is required.",
+        "nameMax": "Corporation name cannot exceed 150 characters.",
+        "shortCodeRequired": "Short code is required.",
+        "shortCodeMax": "Short code cannot exceed 20 characters.",
+        "districtMax": "District cannot exceed 100 characters.",
+        "addressMax": "Head office address cannot exceed 300 characters.",
+        "gstMax": "GST number cannot exceed 20 characters.",
+        "panMax": "PAN number cannot exceed 15 characters."
+      }
+    }
   }
 }
