@@ -1,8 +1,9 @@
 import { LinkingOptions } from '@react-navigation/native';
+import { appConfig } from '@/core/config';
 import { RootStackParamList } from './navigation.types';
 
 export const linkingConfig: LinkingOptions<RootStackParamList> = {
-  prefixes: ['sciploffice://', 'https://office.scipl.com'],
+  prefixes: [appConfig.deepLinkScheme, appConfig.webOrigin].filter(Boolean),
   config: {
     screens: {
       Auth: {

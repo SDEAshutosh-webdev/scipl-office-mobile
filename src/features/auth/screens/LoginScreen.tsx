@@ -6,6 +6,7 @@ import { AppButton } from '@/design-system/primitives/AppButton';
 import { FormTextInput } from '@/design-system/forms/FormTextInput';
 import { FormError } from '@/design-system/forms/FormError';
 import { AuthenticationLayout } from '@/design-system/layouts/AuthenticationLayout';
+import { appConfig } from '@/core/config';
 import { useRequestOtpMutation, useVerifyOtpMutation } from '../hooks/useAuth';
 import { authRepository } from '../repositories/auth.repository';
 import { useSessionStore } from '@/engines/session/session.service';
@@ -31,7 +32,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
       setError('Please enter a valid 10-digit mobile number');
       return;
     }
-    if (__DEV__ && phone.trim() === '9999999999') {
+    if (__DEV__ && appConfig.enableDevMockLogin && phone.trim() === appConfig.devMockLoginPhone) {
       setError(null);
       setStep('otp');
       setOtp('123456');
@@ -57,7 +58,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
     setError(null);
     setLoading(true);
     try {
-      if (__DEV__ && phone.trim() === '9999999999') {
+      if (__DEV__ && appConfig.enableDevMockLogin && phone.trim() === appConfig.devMockLoginPhone) {
         const { createDevMockLoginResult } = await import('../devMockLogin.dev');
         const devLogin = createDevMockLoginResult(phone.trim());
         await activateSession(devLogin.credentials, devLogin.profile);

@@ -87,6 +87,15 @@ class ApiClient {
   private setupInterceptors() {
     this.instance.interceptors.request.use((config) => {
       config.baseURL = appConfig.apiBaseUrl;
+      if (!config.baseURL) {
+        return Promise.reject(
+          new AppError({
+            title: 'Configuration Error',
+            status: 500,
+            detail: 'API_BASE_URL is not configured. Set API_BASE_URL in .env.',
+          })
+        );
+      }
       const hasExplicitAuth = Boolean(config.headers?.Authorization || config.headers?.authorization);
       if (hasExplicitAuth) {
         (config as AxiosRequestConfig & { _skipRefresh?: boolean })._skipRefresh = true;

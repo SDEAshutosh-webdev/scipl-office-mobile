@@ -1,6 +1,18 @@
+const loadEnv = require('./scripts/load-env');
+
+loadEnv(__dirname);
+
 function inlineAllowedEnvVars({ types: t }) {
   const ALLOWED_ENV_KEYS = new Set([
     'API_BASE_URL',
+    'API_TIMEOUT_MS',
+    'APP_NAME',
+    'APP_VERSION',
+    'DEFAULT_TIMEZONE',
+    'APP_DEEP_LINK_SCHEME',
+    'APP_WEB_ORIGIN',
+    'ENABLE_DEV_MOCK_LOGIN',
+    'DEV_MOCK_LOGIN_PHONE',
     'ENABLE_NATIVE_STORAGE_DIAGNOSTIC',
   ]);
   return {

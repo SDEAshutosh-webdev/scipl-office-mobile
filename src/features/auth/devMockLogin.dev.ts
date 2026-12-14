@@ -1,31 +1,31 @@
 import type { UnifiedUserProfile } from '@/contracts/unifiedProfile';
-
-export const DEV_MOCK_LOGIN_PHONE = '9999999999';
+import { appConfig } from '@/core/config';
 
 export function createDevMockLoginResult(phone: string): {
   credentials: { accessToken: string; refreshToken: string; source: 'real' };
   profile: UnifiedUserProfile;
 } {
-  if (!__DEV__) {
-    throw new Error('Development mock login is prohibited in release builds.');
+  if (!__DEV__ || !appConfig.enableDevMockLogin) {
+    throw new Error('Development mock login is disabled.');
   }
-  if (phone.trim() !== DEV_MOCK_LOGIN_PHONE) {
+  const expectedPhone = appConfig.devMockLoginPhone;
+  if (phone.trim() !== expectedPhone) {
     throw new Error('Unsupported development mock phone number.');
   }
 
   return {
     credentials: {
-      accessToken: 'dev_local_access_token_9999999999',
-      refreshToken: 'dev_local_refresh_token_9999999999',
+      accessToken: `dev_local_access_token_${expectedPhone}`,
+      refreshToken: `dev_local_refresh_token_${expectedPhone}`,
       source: 'real',
     },
     profile: {
-      accountId: 'acc-dev-9999999999',
-      employeeId: 'emp-dev-9999999999',
+      accountId: `acc-dev-${expectedPhone}`,
+      employeeId: `emp-dev-${expectedPhone}`,
       organisationId: 'org-dev-01',
       displayName: 'Dev Test User',
       designation: 'Managing Director (Dev)',
-      phone: DEV_MOCK_LOGIN_PHONE,
+      phone: expectedPhone,
       permissionVersion: 'v1-dev',
       roleAssignments: [
         {

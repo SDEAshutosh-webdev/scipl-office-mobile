@@ -1,0 +1,23 @@
+# 10 — Native Capability Status
+
+| Capability | Implementation | Status Classification | Evidence / Notes |
+|---|---|---|---|
+| **Secure Storage** | `react-native-keychain@11.0.0` (`secureStorage.adapter.ts`) + `secureStorage.ts`; in-memory `Map` on web (`secureStorage.adapter.web.ts`) | **Implemented and verified** (Android Keystore `SECURE_SOFTWARE` on `HA2392P0` in Phase 4A; unit tested) / **iOS unverified** | Rejects `mock_` tokens; web sessions do not persist across reload |
+| **Session Restoration** | `session.service.ts` (`restoreSession`) | **Dependent on backend** | Validates stored tokens via `GET /me`; fails closed when backend is unreachable |
+| **OTP** | `auth.repository.ts` (`/auth/otp/request`, `/verify`) + `devMockLogin.dev.ts` (`__DEV__`) | **Dependent on backend** (real) / **Broken** (dev mock capability mismatch) | Real OTP fails without backend; `devMockLogin.dev.ts` grants singular capabilities |
+| **App Lock** | `appLock.service.ts`, `AppLockScreen.tsx`, `MainActivity.kt` (`FLAG_SECURE`), `AppDelegate.mm` (`privacyShieldView`) | **Implemented but unverified** (current build) | Unit tested (`appLock.test.ts`); `AppState` background locking implemented |
+| **Biometrics** | `react-native-keychain@11.0.0` (`BiometricPrompt` / `LocalAuthentication`), `biometric.adapter.web.ts` (fail-closed) | **Implemented but unverified** (hardware-blocked) | Prior test device `HA2392P0` lacked biometric sensor; iOS unverified |
+| **Camera** | `NativeAttachmentModule.kt` (`ACTION_IMAGE_CAPTURE` + `FileProvider`), `NativeAttachment.m` (`UIImagePickerController`) | **Implemented but unverified** | Compiled in Android; interactive physical camera capture not verified |
+| **Selfie Attendance** | None (`AttendanceScreen.tsx` is roster/KPI display only) | **Not implemented** | No selfie-capture workflow or >5-pending-tasks manager restriction exists |
+| **Document Picker** | `NativeAttachmentModule.kt` (`ACTION_OPEN_DOCUMENT` + magic-byte/MIME validation), `NativeAttachment.m` (`UIDocumentPickerViewController`) | **Implemented but unverified** | Unit tested (`attachments.test.ts`); physical picker not verified |
+| **Voice Recording** | `NativeVoiceModule.kt` (`MediaRecorder`/`MediaPlayer`), `NativeVoice.m` (`AVAudioRecorder`/`AVAudioPlayer`), `voice.adapter.web.ts` (fail-closed) | **Implemented but unverified** | `operationId` ownership + private `voice_notes` cache; unit tested (`voice.test.ts`) |
+| **Speech Transcription** | `IVoiceTranscriptionProvider` interface (`voice.types.ts`) | **Not implemented** (interface only) | No STT provider wired; voice notes attach as audio only |
+| **File Upload & Download** | `MultipartAttachmentUploadProvider` (`POST /attachments/upload`) + `attachment.service.ts` | **Dependent on backend** | `AttachmentList.tsx` / `TaskDetailScreen.tsx` disable unavailable download/preview |
+| **SQLite** | `NativeOfflineDbModule.kt` (`SQLiteOpenHelper`), `NativeOfflineDb.m` (`sqlite3`), `offline.migrations.ts` (v5) | **Implemented and verified** (unit) / **unverified** (device) | Transactional migrations v1–v5, `(account_id, organisation_id, is_legacy)` indexes |
+| **Offline Drafts** | `offline.service.ts` (`saveDraft`, `listDraftsByOrganisation`) | **Implemented and verified** (unit) | Scoped by `accountId` + `organisationId`; rejects deleted attachment URIs |
+| **Offline Outbox** | `sync.service.ts` (`enqueueMutation`, `drainOutbox`) | **Dependent on backend** | Replay requires live backend; `4xx` classified `DeadLetter`; unit tested (`offline.test.ts`) |
+| **Push Notifications** | `NativeNotificationModule.kt`, `NativeNotification.m`, `notification.service.ts`, `IPushRegistrationProvider` | **Partially implemented / Dependent on backend** | Permission + safe deep-link parsing implemented; no FCM/APNs registration provider wired; `unreadCount: 2` hardcoded initial state |
+| **SignalR / Realtime** | `realtime.service.ts` (`IRealtimeTransportProvider`) | **Dependent on backend** | Sets `status = 'Unavailable'` when `provider === null` |
+| **Sound** | `NativeFeedbackAudioModule.kt` (`SoundPool`), `NativeFeedbackAudio.m` (`AVAudioPlayer`), 5 `.wav` assets | **Implemented but unverified** (audible) | `playbackGeneration` fencing; unit tested (`feedback.test.ts`) |
+| **Haptics** | `NativeFeedbackHapticModule.kt`, `NativeFeedbackHaptic.m` | **Implemented but unverified** (hardware) | `HA2392P0` lacked vibrator; unit tested |
+| **Sathi Assistant** | `Toast.tsx` (`showMascot` prop) + `feedback.service.ts` (`mascotEnabled`) + `AIInsightsCard.tsx` (`/dashboard/insights`) | **Partially implemented / Dependent on backend** | Toast mascot UI works locally; AI insights depend on unimplemented `/dashboard/insights` |
