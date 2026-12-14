@@ -76,7 +76,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 }) => {
   const { theme, radius, elevation } = useAppTheme();
   const { t, language } = useTranslation();
-  const { user, organisationId, sessionSource, canSee, canAccess } = useSessionStore();
+  const { user, organisationId, canSee, canAccess } = useSessionStore();
   const { unreadCount } = useNotificationStore();
   const { homeSectionOrder } = usePreferencesStore();
   const { isOnline } = useSyncStore();
@@ -111,8 +111,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     canAccess('dashboard.view', 'organisation', organisationId, organisationId);
   const canViewFinance = canSee('finance.view');
 
-  const isDevMockSession = sessionSource === 'dev_mock';
-
   const {
     data: homeData,
     isLoading,
@@ -134,7 +132,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const { data: reviewQueueSummary } = useReviewQueueSummaryQuery(
     { divisionId: divisionId || undefined },
-    canReviewWorkload && !isDevMockSession
+    canReviewWorkload
   );
 
   const todayFormatted = useMemo(() => {
@@ -188,35 +186,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       setVoiceFeedback(null);
     }
   };
-
-  if (isDevMockSession) {
-    return (
-      <DashboardLayout>
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <AppText variant="captionMedium" tone="muted">
-              {todayFormatted} · {user?.name || t('home.greeting')}
-            </AppText>
-            <AppText variant="h1" weight="700" numberOfLines={1}>
-              {isExecutive ? t('home.directorsView') : t('home.myWorkspace')}
-            </AppText>
-          </View>
-          <Pressable
-            onPress={onNavigateProfile}
-            disabled={!onNavigateProfile}
-            accessibilityRole={onNavigateProfile ? 'button' : 'image'}
-            accessibilityLabel={user?.name ? `${user.name} profile` : 'Employee profile'}
-          >
-            <Avatar name={user?.name || 'MD'} size={44} />
-          </Pressable>
-        </View>
-        <EmptyState
-          title={t('home.devSessionTitle')}
-          description={t('home.devSessionDescription')}
-        />
-      </DashboardLayout>
-    );
-  }
 
   if (!homeData && isLoading) {
     return (

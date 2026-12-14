@@ -1,23 +1,17 @@
 # Agent Handover Status
 
-- **Active Milestone:** **M0 + M1 — Super Admin Organisation Masters (COMPLETE — Stopped at Combined M0/M1 Technical Lead Review Gate)**
+- **Active Milestone:** **Single API Configuration Audit & Auth Closure (`SCIPL-OFFICE-AUTH-VERIFIED`) — IMPLEMENTED — TECHNICAL LEAD ACCEPTANCE CHECKPOINT**
+- **Paused:** **M4 (Users and Access Management)** remains **PAUSED** pending Technical Lead acceptance (M3 Task Configuration Masters implemented, functional acceptance pending).
+- **Confirmed Complete:** **M0 + M1** (confirmed by Product Owner 2026-12-14); **M2** accepted as development checkpoint with Gate A corrections completed.
 - **Full-Stack Revisions:**
-  - Frontend (`proapp`): `main` at `b17cc7e` + M0/M1 uncommitted changes (packaged in `SCIPL-OFFICE-SUPERADMIN-M1-ORGANISATION-MASTERS.zip`)
-  - Backend (`DirectorDashboard-BackEnd`): `de0121a` (clean)
-  - Database (`DirectorDashboard-Database`): `fabd638` (clean)
-- **Authorised Scope:**
-  - **M0 (Auth & API Foundation):** **IMPLEMENTED** — Added `src/core/api/backendEnvelope.ts` (`ApiResponse<T>`, `PagedResult<T>`, `BaseQueryParameters`, `unwrapApiResponse`, `unwrapPagedResult`, `buildMasterQueryParams`), aligned `src/core/api/client.ts` (`/api/` prefix normalization, `ApiResponse` error parsing, auth refresh skip rules), aligned `src/contracts/backendAuth.ts`, `auth.repository.ts`, `useAuth.ts`, `LoginScreen.tsx`, and `session.service.ts` with `/api/Auth/send-otp`, `/api/Auth/verify-otp`, `/api/Auth/refresh-token`, `/api/Auth/revoke-token`, `/api/Auth/me`, `/api/Auth/permissions`, and enforced real-session `SUPER_ADMIN` route & action guards (`RouteGuard`, `navigationRegistry.ts`, `ProfileSettingsScreen.tsx`).
-  - **M1 (Organisation Masters):** **IMPLEMENTED** — Built `MastersHubScreen.tsx`, reusable `MasterListShell.tsx` & `MasterFormSheet.tsx`, `DivisionMasterScreen.tsx` (`/api/Divisions`), `DepartmentMasterScreen.tsx` (`/api/Departments`), `MunicipalCorporationMasterScreen.tsx` (`/api/MunicipalCorporations` with real Division parent lookup and inactive parent preservation), query keys (`src/core/query/keys.ts`), and full English + Marathi translations (`src/i18n/en.json`, `src/i18n/mr.json`).
-- **Verification Status (Fresh on M0/M1):**
-  - `npm run typecheck` (`tsc --noEmit`): **PASS** (exit `0`, `diagnostics/m0-m1/typecheck.log`)
-  - `npm run lint`: **PASS** (exit `0`, `diagnostics/m0-m1/lint.log`)
-  - `npm test -- --no-coverage`: **PASS** (**24/24 suites, 135/135 tests**, exit `0`, `diagnostics/m0-m1/jest.log`)
-  - `npm run web:build`: **PASS** (exit `0`, `diagnostics/m0-m1/web-build.log`)
-  - Metro Android release bundle: **PASS** (exit `0`, `diagnostics/m0-m1/metro-bundle.log`)
-  - Android Debug & Release Gradle builds: **PASS** (exit `0`, `BUILD SUCCESSFUL in 1m 13s`, `diagnostics/m0-m1/android-gradle.log`)
-  - Live Backend Integration (M0/M1 E2E against running .NET API): **BLOCKED** (no live development backend server running; backend `[Authorize(Roles = "SUPER_ADMIN")]` hardening pending)
-  - Physical Android Device & iOS Xcode Builds: **BLOCKED** (Windows host for iOS; no physical Android device attached)
-- **Backend Dependencies & Known Blockers:**
-  1. `DivisionsController`, `DepartmentsController`, and `MunicipalCorporationsController` in `DirectorDashboard-BackEnd` currently use `[Authorize]` without `[Authorize(Roles = "SUPER_ADMIN")]` / screen-permission enforcement.
-  2. Live E2E verification against a secured development backend remains **BLOCKED** until the backend server is running with Super Admin authorization hardening.
-- **Next Authorised Action:** Stop at combined M0/M1 Technical Lead review gate. Do NOT start M2 until explicitly authorised.
+  - Frontend (`proapp`): `3936487` + M2 + Gate A0 + Gate A + M3 + **Auth Closure (Gates A–H)** + **Single `API_BASE_URL` Audit & Enforcement**
+  - Backend (`DirectorDashboard-BackEnd`): `feature/v1` at `3b5714e` (unmodified; running locally on `http://localhost:5141` / `https://localhost:7178`)
+  - Database (`DirectorDashboard-Database`): `fabd638` (unmodified)
+- **Gates A–H Implemented:**
+  - **Gate A (Runtime Mock Removal):** Deleted `devMockLogin.dev.ts`; removed `ENABLE_DEV_MOCK_LOGIN`, `DEV_MOCK_LOGIN_PHONE`, `dev_mock` session activation, and mock login shortcuts across `.env`, `.env.example`, `babel.config.js`, `web/vite.config.mjs`, `scripts/run-web.js`, `src/core/config/index.ts`, `LoginScreen.tsx`, `session.*`, `client.ts`, `backendAuth.ts`, `navigationRegistry.ts`, `useDashboard.ts`, `HomeScreen.tsx`, `useFinance.ts`, rules, and tests. Preserved `isSyntheticMockToken` defensive rejection.
+  - **Gates B–D (Auth Lifecycle & Axios Refresh):** Hardened `src/core/api/client.ts` & `src/engines/session/session.refresh.ts` with request-level `_requestSessionGeneration`, `_requestAccountId`, and `_requestAccessToken` tracking; delayed-401 reuse of newer tokens without duplicate rotation; single refresh mutex; cross-account retry prevention; and preservation of eligible credentials + actual `AppError` on network/timeout/5xx refresh failures (signing out only on definitive 401/403).
+  - **Gate E (Optional App Lock):** Removed unreachable `Platform.OS === 'web'` OTP branch in `AppLockScreen.tsx`; added unexpected native adapter error handling in `ProfileSettingsScreen.tsx`.
+  - **Gate F (API Connectivity & Single Source):** Enforced root `.env` as the sole authoritative `API_BASE_URL` source in `scripts/load-env.js`, `scripts/run-web.js` (removed `--api`), `web/vite.config.mjs` (`override: true`), `babel.config.js` (`override: !process.env.JEST_WORKER_ID`), and `metro.config.js` (`cacheVersion` hashed from `.env` `API_BASE_URL`). Hardened URL validation (empty, missing/unsupported protocol, empty explicit port `http://localhost:`, invalid ports, credentials, query/fragment, malformed hostnames, and release `http:`/`localhost`) in `scripts/load-env.js` and `src/core/config/index.ts`. Added `logDevApiBaseUrlOnce()` in `src/app/App.tsx` and `tests/unit/api-config-single-source.test.ts` (10/10 PASS).
+  - **Gate H (Android MASVS):** Added `android/app/src/main/res/xml/data_extraction_rules.xml` and `android:dataExtractionRules` in `AndroidManifest.xml`, complementing `allowBackup="false"`, `fullBackupContent="false"`, `usesCleartextTraffic="false"`, debug-only `network_security_config.xml`, and `MainActivity.kt` `FLAG_SECURE`.
+- **Home Dashboard Separate Finding:** `DashboardController.GetHome` (`DirectorDashboard-BackEnd`) returns `ApiResponse<HomeDashboardDto>` while `src/features/dashboard/repositories/dashboard.repository.ts` calls `apiClient.get<DashboardResponse>('/dashboard/home', { params })` without `unwrapApiResponse` and without `period`; unrelated to port selection.
+- **Next Authorised Action:** Technical Lead / Product Owner acceptance review of `SCIPL-OFFICE-AUTH-VERIFIED.zip`. Do NOT start M4 until explicitly authorised.

@@ -1,61 +1,55 @@
 {
-  "status": "reference base palette plus proposed extensions",
-  "light": {
-    "background": "#FBFAF7",
-    "surface": "#FFFFFF",
-    "text": "#22231F",
-    "textSecondary": "#696B65",
-    "border": "#E8E6DF",
-    "primary": "#24674C",
-    "onPrimary": "#FFFFFF",
-    "success": "#327857",
-    "danger": "#A74432",
-    "warning": "#986422",
-    "info": "#254E73"
+  "source": "src/design-system/tokens/{colors,typography,spacing,radius}.ts",
+  "claudePalette": {
+    "canvasLight": "#F4F6F9",
+    "surfaceLight": "#FFFFFF",
+    "surfaceMutedLight": "#EEF0F4",
+    "surfaceSubtleLight": "#F7F8FA",
+    "navy": "#0F1B33",
+    "inkLight": "#14181F",
+    "textSecondaryLight": "#3A404C",
+    "textMutedLight": "#5B6270",
+    "borderLight": "#ECEEF2",
+    "borderStrongLight": "#DDE2EA",
+    "indigo": "#5B5BD6",
+    "indigoDark": "#3F3FB8",
+    "indigoDeep": "#3730A3",
+    "indigoSoft": "#F5F6FF",
+    "indigoTint": "#EEF0FF",
+    "indigoBorder": "#C7CBFF",
+    "success": "#22A55B",
+    "successInk": "#15703F",
+    "successTint": "#E3F5EA",
+    "warning": "#E8833A",
+    "warningInk": "#9A3412",
+    "warningTint": "#FCEBDD",
+    "danger": "#D92D20",
+    "dangerInk": "#B42318",
+    "dangerTint": "#FDE7E7",
+    "info": "#2350D8",
+    "infoTint": "#E6ECFC",
+    "canvasDark": "#0B1120",
+    "surfaceDark": "#151E32",
+    "surfaceElevatedDark": "#1E293B",
+    "inkDark": "#F8FAFC",
+    "textSecondaryDark": "#CBD5E1",
+    "textMutedDark": "#94A3B8",
+    "borderDark": "#293548",
+    "indigoDarkMode": "#818CF8"
   },
-  "darkProposal": {
-    "background": "#161A17",
-    "surface": "#222722",
-    "text": "#F1F2EF",
-    "textSecondary": "#B6BDB5",
-    "border": "#3B443D",
-    "primary": "#7CC39A",
-    "onPrimary": "#122B1D",
-    "success": "#7CC39A",
-    "danger": "#FF9C92",
-    "warning": "#F1BF75",
-    "info": "#A0C9F5"
+  "fontFamilies": {
+    "sans": { "ios": "Plus Jakarta Sans", "android": "PlusJakartaSans-Regular", "default": "System" },
+    "display": { "ios": "Playfair Display", "android": "PlayfairDisplay-SemiBold", "default": "serif" },
+    "marathiFallback": {
+      "ios": "Kohinoor Devanagari",
+      "android": "sans-serif",
+      "web": "'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Kohinoor Devanagari', system-ui, sans-serif"
+    }
   },
   "spacing": {
-    "xs": 4,
-    "sm": 8,
-    "md": 12,
-    "lg": 16,
-    "xl": 24,
-    "xxl": 32
+    "none": 0, "xxs": 2, "xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 20, "xxl": 24, "xxxl": 32
   },
   "radius": {
-    "sm": 8,
-    "md": 12,
-    "lg": 16,
-    "pill": 999
-  },
-  "fontSize": {
-    "caption": 11,
-    "label": 12,
-    "body": 14,
-    "section": 16,
-    "title": 24,
-    "metric": 20
-  },
-  "motionMs": {
-    "press": 100,
-    "normal": 180,
-    "sheet": 260
-  },
-  "minimumTarget": {
-    "iosPt": 44,
-    "androidDp": 48
-  },
-  "notes": "Validate contrast, Dynamic Type, localization, accessibility and approved brand before locking. Do not set fixed font scaling."
+    "none": 0, "xs": 4, "sm": 8, "md": 11, "lg": 13, "xl": 17, "card": 18, "hero": 22, "sheet": 24, "full": 9999
+  }
 }

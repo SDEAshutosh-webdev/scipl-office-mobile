@@ -3,6 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
 import { AppText } from '../primitives/AppText';
 import { AppButton } from '../primitives/AppButton';
+import { AppIcon } from '../primitives/AppIcon';
 import { useTranslation } from '@/i18n';
 import { getLocalizedErrorMessage } from '@/core/errors/AppError';
 
@@ -29,9 +30,9 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
 
   return (
     <View style={styles.container}>
-      <AppText variant="h2" style={styles.icon}>
-        ⚠️
-      </AppText>
+      <View style={styles.icon}>
+        <AppIcon name="AlertTriangle" size={32} color={theme.warning} />
+      </View>
       <AppText variant="h3" weight="700" align="center">
         {resolvedTitle}
       </AppText>

@@ -166,14 +166,16 @@ export const secureStorage = {
     return (await secureStorageAdapter.getItem(KEYS.LOGOUT_TOMBSTONE)) === '1';
   },
 
-  async setAppLockEnabled(enabled: boolean): Promise<void> {
-    await secureStorageAdapter.setItem(KEYS.APP_LOCK_ENABLED, enabled ? '1' : '0');
+  async setAppLockEnabled(enabled: boolean, accountId?: string): Promise<void> {
+    const key = accountId ? `${KEYS.APP_LOCK_ENABLED}_${accountId}` : KEYS.APP_LOCK_ENABLED;
+    await secureStorageAdapter.setItem(key, enabled ? '1' : '0');
   },
 
-  async isAppLockEnabled(): Promise<boolean> {
-    const raw = await secureStorageAdapter.getItem(KEYS.APP_LOCK_ENABLED);
-    // Default ON unless explicitly disabled
-    return raw !== '0';
+  async isAppLockEnabled(accountId?: string): Promise<boolean> {
+    const key = accountId ? `${KEYS.APP_LOCK_ENABLED}_${accountId}` : KEYS.APP_LOCK_ENABLED;
+    const raw = await secureStorageAdapter.getItem(key);
+    // Default OFF for new accounts/devices unless explicitly enabled after native auth
+    return raw === '1';
   },
 
   async saveFeedbackPreferences(prefs: {

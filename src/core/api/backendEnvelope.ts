@@ -1,4 +1,5 @@
 import { AppError } from '@/core/errors/AppError';
+import type { ProblemDetails } from '@/contracts/models';
 
 /**
  * Standard backend response envelope (DirectorDashboard-BackEnd: TaskApp.Application.Models.ApiResponse<T>).
@@ -186,4 +187,84 @@ export function buildMasterQueryParams(
   }
 
   return query;
+}
+
+export function mapAxiosError(error: any, status?: number): AppError {
+  if (error instanceof AppError) {
+    return error;
+  }
+  if (error?.response?.data) {
+    if (isApiResponseEnvelope(error.response.data)) {
+      return buildAppErrorFromApiResponse(error.response.data, status ?? 500);
+    }
+    const problem: ProblemDetails = error.response.data;
+    return new AppError({ ...problem, status: problem.status ?? status ?? 500 });
+  }
+  const rawMessage = String(error?.message || '');
+  const rawCode = String(error?.code || '');
+  const isTimeout = rawCode === 'ECONNABORTED' || /timeout/i.test(rawMessage);
+  const isTlsFailure =
+    !error?.response &&
+    /cert|ssl|tls|handshake|trust anchor|self.signed|unable to verify/i.test(
+      `${rawCode} ${rawMessage}`
+    );
+  const isNetwork = !error?.response && !isTimeout && !isTlsFailure;
+  return new AppError({
+    title: isTimeout
+      ? 'Request Timeout'
+      : isTlsFailure
+        ? 'TLS Certificate Error'
+        : isNetwork
+          ? 'Backend Unavailable'
+          : 'Network or server error',
+    status: isTimeout ? 408 : isTlsFailure || isNetwork ? 0 : status || 500,
+    kind: isTimeout ? 'timeout' : isTlsFailure ? 'tls' : isNetwork ? 'network' : undefined,
+    detail: rawMessage || 'Unable to reach SCIPL Office API.',
+  });
+}
+
+export function isJwtExpiringSoon(token: string, skewSeconds = 30): boolean {
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    return false;
+  }
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const decodeBase64 =
+      typeof globalThis.atob === 'function'
+        ? globalThis.atob(padded)
+        : typeof Buffer !== 'undefined'
+          ? Buffer.from(padded, 'base64').toString('utf8')
+          : null;
+    if (!decodeBase64) {
+      return false;
+    }
+    const payload = JSON.parse(decodeBase64) as { exp?: unknown };
+    if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
+      return false;
+    }
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    return payload.exp <= nowSeconds + skewSeconds;
+  } catch {
+    return false;
+  }
+}
+
+export function isAuthLifecycleUrl(url: string | undefined): boolean {
+  const lower = (url || '').toLowerCase();
+  return (
+    lower.includes('/auth/refresh') ||
+    lower.includes('/auth/otp') ||
+    lower.includes('/auth/send-otp') ||
+    lower.includes('/auth/verify-otp') ||
+    lower.includes('/auth/revoke-token')
+  );
+}
+
+export function normalizeApiRequestUrl(url: string | undefined, baseUrl: string): string | undefined {
+  if (url && url.startsWith('/api/') && baseUrl.replace(/\/+$/, '').toLowerCase().endsWith('/api')) {
+    return url.slice(4);
+  }
+  return url;
 }

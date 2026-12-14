@@ -1,26 +1,17 @@
-# Architecture decision register and open business decisions
+# Product & Architecture Decision Ledger
 
-| ID | Status | Decision |
-|---|---|---|
-| ADR-001 | User selected | Bare React Native CLI, New Architecture, Hermes, Metro, React Navigation; no Expo Router or Expo requirement. |
-| ADR-002 | Recommended / accepted direction | TanStack Query server state, Zustand preferences, React Hook Form + Zod, feature-first MVVM hooks; no TanStack Router. |
-| ADR-003 | Proposed | .NET 10 modular monolith + worker, SQL Server; no Kafka/microservices initially. |
-| ADR-004 | Proposed | Shared design system + typed widget registry; no role-specific screen forks. |
-| ADR-005 | Proposed | RBAC + resource scopes, explicit active workspace, server policy authority. |
-| ADR-006 | Proposed | One task per recipient, batch association, immutable assignment history, rowversion/idempotency/outbox. |
-| ADR-007 | Proposed | Private files, quarantine and scan, selective offline storage. |
-| ADR-008 | User requirement | Native sounds, haptics, Sathi feedback; compact UI, low clicks, V51 UX parity. |
-| ADR-009 | Proposed | Current assignment-period cohort KPI; explicit Hold state, overdue derived. |
-| ADR-010 | Proposed | Separate account/HR employee identity and attendance adapter; no finance/salary. |
+## Active Decisions & Open Findings
 
-## Blocking decisions before production
-- Existing repositories and authoritative database/employee identifiers; whether standalone new DB or integrate current SCIPL services; approved SQL migration convention and SQL version.
-- Actual organisation hierarchy, project-team links, multi-division memberships, historical reporting requirements, manager authority and delegation rules.
-- OTP provider, existing identity/SSO, employee phone source, device/session policies, admin bootstrap and recovery; iOS distribution, build infrastructure and supported OS versions.
-- Hold semantics vs existing flagged/overdue; reopened current vs historical; My tasks label default; required review/QA workflows and reviewer separation; who can close/reopen; progress/closure requirements; recurrence missed-run policy, occurrence deadline and duration.
-- Attendance source, business day cutoff, holidays/shifts, late rule, missing records, visibility of attendance details, historical scope membership and reconciliation.
-- File provider, max sizes/types, virus scanning, retention, encryption, offline cache policy, notification privacy and SMS/push provider.
-- Exact design variants/assets, Sathi mascot artwork rights, fonts/licensing, EN/MR translations, app icon and brand approval; V51 original reference files unavailable in this archive.
-- Load assumptions, availability/SLOs, RPO/RTO, retention, monitoring and support owner. Candidate libraries must be checked for current New Architecture compatibility; no tested dependency versions supplied.
+| ID | Topic | Status | Notes |
+|---|---|---|---|
+| **M1-F01** | Frontend-derived `SUPER_ADMIN` capabilities | **OPEN** | Confirm server policy for `masters.*` capability derivation in `backendAuth.ts` |
+| **M1-F02** | `organisationId` mapping (`activeCompanies[0]` / `sourceSystem`) | **OPEN** | Confirm canonical account/company/organisation model with backend |
+| **M1-F03** | Backend `[Authorize(Roles = "SUPER_ADMIN")]` on Masters | **BLOCKED** | Required before live privileged M1 operations |
+| **M1-F04** | Physical Android & iOS platform verification | **BLOCKED** | Hardware/OS release gate |
 
-Each ADR records context, alternatives, decision, consequences, owner, date and tests. Human approval for security/business decisions before implementation. Do not silently overwrite earlier decisions.
+## Historical Product Decisions (`docs/product/PRODUCT-DECISION-REGISTER.md`)
+
+> Preserved with their 2026-12-02 Product Owner approval history. Reconfirm against `DirectorDashboard-BackEnd` and `DirectorDashboard-Database` before implementing M3–M7.
+
+- `PDR-02`–`PDR-07`, `PDR-09`, `PDR-10`: **Approved (2026-12-02)** (workflow mapping, priority override, SoD, calendars, hold/extension, batch monitoring, executive financial insights).
+- `PDR-01` (Payroll Processing Scope) & `PDR-08` (Checklist/Subtask Submission Gate): **Pending**.

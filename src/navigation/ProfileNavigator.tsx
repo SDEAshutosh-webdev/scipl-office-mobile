@@ -14,6 +14,15 @@ import {
   DivisionMasterScreen,
   MastersHubScreen,
   MunicipalCorporationMasterScreen,
+  RoleMasterScreen,
+  RoleScreenPermissionsScreen,
+  ScreenMasterScreen,
+  WorkDependencyTypeMasterScreen,
+  WorkHistoryChangeTypeMasterScreen,
+  WorkItemTypeMasterScreen,
+  WorkPriorityMasterScreen,
+  WorkSeverityMasterScreen,
+  WorkStatusMasterScreen,
 } from '@/features/masters';
 import { RouteGuard } from './RouteGuard';
 
@@ -30,14 +39,18 @@ export const ProfileNavigator: React.FC = () => {
       <Stack.Screen name="ProfileSettings">
         {(props: NativeStackScreenProps<ProfileStackParamList, 'ProfileSettings'>) => (
           <ProfileSettingsScreen
-            onOpenPlayground={() => props.navigation.navigate('ComponentPlayground')}
+            onOpenPlayground={
+              __DEV__ ? () => props.navigation.navigate('ComponentPlayground') : undefined
+            }
             onOpenAdmin={() => props.navigation.navigate('AdminMatrix')}
             onOpenMasters={() => props.navigation.navigate('MastersHub')}
           />
         )}
       </Stack.Screen>
 
-      <Stack.Screen name="ComponentPlayground" component={ComponentPlaygroundScreen} />
+      {__DEV__ && (
+        <Stack.Screen name="ComponentPlayground" component={ComponentPlaygroundScreen} />
+      )}
       <Stack.Screen name="AdminMatrix">
         {(props) => (
           <RouteGuard
@@ -138,6 +151,92 @@ export const ProfileNavigator: React.FC = () => {
             onGoHome={() => props.navigation.goBack()}
           >
             <MunicipalCorporationMasterScreen onBack={() => props.navigation.goBack()} />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="RoleMaster">
+        {(props) => (
+          <RouteGuard
+            routeName="RoleMaster"
+            onGoHome={() => props.navigation.goBack()}
+          >
+            <RoleMasterScreen
+              onBack={() => props.navigation.goBack()}
+              onOpenRolePermissions={(roleId) =>
+                props.navigation.navigate('RoleScreenPermissions', { roleId })
+              }
+            />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="ScreenMaster">
+        {(props) => (
+          <RouteGuard
+            routeName="ScreenMaster"
+            onGoHome={() => props.navigation.goBack()}
+          >
+            <ScreenMasterScreen onBack={() => props.navigation.goBack()} />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="RoleScreenPermissions">
+        {(props: NativeStackScreenProps<ProfileStackParamList, 'RoleScreenPermissions'>) => (
+          <RouteGuard
+            routeName="RoleScreenPermissions"
+            onGoHome={() => props.navigation.goBack()}
+          >
+            <RoleScreenPermissionsScreen
+              onBack={() => props.navigation.goBack()}
+              initialRoleId={props.route.params?.roleId}
+            />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="WorkStatusMaster">
+        {(props) => (
+          <RouteGuard routeName="WorkStatusMaster" onGoHome={() => props.navigation.goBack()}>
+            <WorkStatusMasterScreen onBack={() => props.navigation.goBack()} />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="WorkItemTypeMaster">
+        {(props) => (
+          <RouteGuard routeName="WorkItemTypeMaster" onGoHome={() => props.navigation.goBack()}>
+            <WorkItemTypeMasterScreen onBack={() => props.navigation.goBack()} />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="WorkPriorityMaster">
+        {(props) => (
+          <RouteGuard routeName="WorkPriorityMaster" onGoHome={() => props.navigation.goBack()}>
+            <WorkPriorityMasterScreen onBack={() => props.navigation.goBack()} />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="WorkSeverityMaster">
+        {(props) => (
+          <RouteGuard routeName="WorkSeverityMaster" onGoHome={() => props.navigation.goBack()}>
+            <WorkSeverityMasterScreen onBack={() => props.navigation.goBack()} />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="WorkDependencyTypeMaster">
+        {(props) => (
+          <RouteGuard
+            routeName="WorkDependencyTypeMaster"
+            onGoHome={() => props.navigation.goBack()}
+          >
+            <WorkDependencyTypeMasterScreen onBack={() => props.navigation.goBack()} />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="WorkHistoryChangeTypeMaster">
+        {(props) => (
+          <RouteGuard
+            routeName="WorkHistoryChangeTypeMaster"
+            onGoHome={() => props.navigation.goBack()}
+          >
+            <WorkHistoryChangeTypeMasterScreen onBack={() => props.navigation.goBack()} />
           </RouteGuard>
         )}
       </Stack.Screen>

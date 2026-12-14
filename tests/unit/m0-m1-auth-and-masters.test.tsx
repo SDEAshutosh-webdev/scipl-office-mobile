@@ -5,10 +5,12 @@ import {
 } from '@/core/api/backendEnvelope';
 import { AppError } from '@/core/errors/AppError';
 import {
+  isAuthorizedMasterAdmin,
   isAuthorizedSuperAdmin,
   mapBackendUserToUnifiedProfile,
   UserSummaryDto,
 } from '@/contracts/backendAuth';
+import { validateUnifiedUserProfile } from '@/contracts/unifiedProfile';
 import {
   activeFilterToQueryParam,
   createDepartmentFormSchema,
@@ -213,7 +215,25 @@ describe('M0 & M1 — Backend Envelope, Real Auth, Super Admin Guards & Organisa
         headers: { Authorization: 'Bearer jwt-real-token' },
       });
       expect(profile.roleAssignments[0].roleCode).toBe('SUPER_ADMIN');
-      expect(profile.effectiveCapabilities).toContain('masters.super_admin');
+      expect(profile.effectiveCapabilities).toContain('screen.divisions.view');
+      expect(profile.effectiveCapabilities).toContain('screen.divisions.create');
+      expect(profile.effectiveCapabilities).not.toContain('masters.super_admin');
+
+      // M1-F02: Missing organisation identity must fail closed without fabricating 'SCIPL'
+      const missingOrg = mapBackendUserToUnifiedProfile({
+        id: 2,
+        employeeCode: 'SA-002',
+        fullName: 'No Org User',
+        mobileNo: '9822012346',
+        role: 'SUPER_ADMIN',
+        divisionId: 1,
+        sourceSystem: '',
+        activeCompanies: [],
+        permissions: [],
+        teams: [],
+      });
+      expect(missingOrg.organisationId).toBe('');
+      expect(() => validateUnifiedUserProfile(missingOrg)).toThrow();
 
       await authRepository.revokeToken('refresh-real-token');
       expect(postSpy).toHaveBeenNthCalledWith(3, '/api/Auth/revoke-token', {
@@ -221,7 +241,7 @@ describe('M0 & M1 — Backend Envelope, Real Auth, Super Admin Guards & Organisa
       });
     });
 
-    it('allows Masters routes only for real SUPER_ADMIN and rejects EMPLOYEE or dev_mock', () => {
+    it('allows Masters routes only for real SUPER_ADMIN and rejects EMPLOYEE or unauthenticated source', () => {
       expect(
         canAccessRoute('MastersHub', {
           isAuthenticated: true,
@@ -237,7 +257,7 @@ describe('M0 & M1 — Backend Envelope, Real Auth, Super Admin Guards & Organisa
         canAccessRoute('DivisionMaster', {
           isAuthenticated: true,
           organisationId: 'SCPL',
-          sessionSource: 'dev_mock',
+          sessionSource: null,
           isSuperAdmin: false,
           canSee: () => true,
           canAccess: () => true,
@@ -258,6 +278,22 @@ describe('M0 & M1 — Backend Envelope, Real Auth, Super Admin Guards & Organisa
       });
 
       expect(
+        isAuthorizedMasterAdmin({
+          isAuthenticated: true,
+          sessionSource: 'real',
+          roleAssignments: [
+            {
+              roleId: 'ADMIN',
+              roleCode: 'ADMIN',
+              scopeType: 'organisation',
+              scopeId: 'SCPL',
+              capabilities: [],
+            },
+          ],
+        })
+      ).toBe(true);
+
+      expect(
         isAuthorizedSuperAdmin({
           isAuthenticated: true,
           sessionSource: 'real',
@@ -265,6 +301,55 @@ describe('M0 & M1 — Backend Envelope, Real Auth, Super Admin Guards & Organisa
           capabilities: employeeProfile.effectiveCapabilities,
         })
       ).toBe(false);
+
+      // Verify live /api/Auth/me "role": "Super Admin" + seeded ScreenCodes work directly
+      const liveSuperAdminProfile = mapBackendUserToUnifiedProfile({
+        id: 2,
+        employeeCode: 'SCPL26012516',
+        fullName: 'ASHUTOSH SANTOSH CHIKHALKAR',
+        mobileNo: '7385726720',
+        role: 'Super Admin',
+        divisionId: 4,
+        sourceSystem: 'LOCAL',
+        activeCompanies: ['SCPL'],
+        permissions: [
+          {
+            screenCode: 'TASKS_PROJECTS',
+            screenName: 'Tasks & Projects',
+            module: 'OPERATIONS',
+            routePath: '/tasks',
+            displayOrder: 2,
+            canView: true,
+            canCreate: true,
+            canEdit: true,
+            canDelete: true,
+            canExport: true,
+          },
+          {
+            screenCode: 'SECURITY_RBAC',
+            screenName: 'Security & RBAC',
+            module: 'ADMIN',
+            routePath: '/security',
+            displayOrder: 9,
+            canView: true,
+            canCreate: true,
+            canEdit: true,
+            canDelete: true,
+            canExport: true,
+          },
+        ],
+        teams: [],
+      });
+
+      expect(
+        isAuthorizedSuperAdmin({
+          isAuthenticated: true,
+          sessionSource: 'real',
+          roleAssignments: liveSuperAdminProfile.roleAssignments,
+        })
+      ).toBe(true);
+      expect(liveSuperAdminProfile.effectiveCapabilities).toContain('tasks.read');
+      expect(liveSuperAdminProfile.effectiveCapabilities).toContain('roles.manage');
 
       expect(
         canAccessRoute('MunicipalCorporationMaster', {
@@ -286,6 +371,7 @@ describe('M0 & M1 — Backend Envelope, Real Auth, Super Admin Guards & Organisa
         nameMax: 'nameMax',
         codeRequired: 'codeRequired',
         codeMax: 'codeMax',
+        cityRequired: 'cityRequired',
         cityMax: 'cityMax',
         orderInvalid: 'orderInvalid',
       });
@@ -300,6 +386,7 @@ describe('M0 & M1 — Backend Envelope, Real Auth, Super Admin Guards & Organisa
       expect(invalid.errors).toEqual({
         name: { type: 'too_small', message: 'nameRequired' },
         code: { type: 'too_big', message: 'codeMax' },
+        headquartersCity: { type: 'too_small', message: 'cityRequired' },
       });
 
       const valid = await resolver({
@@ -334,6 +421,7 @@ describe('M0 & M1 — Backend Envelope, Real Auth, Super Admin Guards & Organisa
         nameMax: 'nameMax',
         shortCodeRequired: 'shortCodeRequired',
         shortCodeMax: 'shortCodeMax',
+        districtRequired: 'districtRequired',
         districtMax: 'districtMax',
         addressMax: 'addressMax',
         gstMax: 'gstMax',

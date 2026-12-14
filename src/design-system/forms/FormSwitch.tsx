@@ -7,6 +7,8 @@ export interface FormSwitchProps {
   label: string;
   description?: string;
   value: boolean;
+  disabled?: boolean;
+  accessibilityLabel?: string;
   onValueChange: (val: boolean) => void;
 }
 
@@ -14,6 +16,8 @@ export const FormSwitch: React.FC<FormSwitchProps> = ({
   label,
   description,
   value,
+  disabled,
+  accessibilityLabel,
   onValueChange,
 }) => {
   const { theme } = useAppTheme();
@@ -32,6 +36,8 @@ export const FormSwitch: React.FC<FormSwitchProps> = ({
       </View>
       <Switch
         value={value}
+        disabled={disabled}
+        accessibilityLabel={accessibilityLabel || label}
         onValueChange={onValueChange}
         trackColor={{ false: theme.border, true: theme.primaryLight }}
         thumbColor={value ? theme.primary : '#F4F3EF'}

@@ -1,6 +1,14 @@
 const loadEnv = require('./scripts/load-env');
 
-loadEnv(__dirname);
+loadEnv(__dirname, { override: !process.env.JEST_WORKER_ID });
+
+const isReleaseBundle =
+  !process.env.JEST_WORKER_ID &&
+  (process.env.NODE_ENV === 'production' || process.env.BABEL_ENV === 'production');
+
+if (!process.env.JEST_WORKER_ID) {
+  loadEnv.validateApiBaseUrl(process.env.API_BASE_URL, isReleaseBundle);
+}
 
 function inlineAllowedEnvVars({ types: t }) {
   const ALLOWED_ENV_KEYS = new Set([
@@ -11,8 +19,6 @@ function inlineAllowedEnvVars({ types: t }) {
     'DEFAULT_TIMEZONE',
     'APP_DEEP_LINK_SCHEME',
     'APP_WEB_ORIGIN',
-    'ENABLE_DEV_MOCK_LOGIN',
-    'DEV_MOCK_LOGIN_PHONE',
     'ENABLE_NATIVE_STORAGE_DIAGNOSTIC',
   ]);
   return {

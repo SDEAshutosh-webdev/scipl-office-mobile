@@ -103,3 +103,7 @@ export async function getSecurityLevel(): Promise<SECURITY_LEVEL> {
 export async function getSupportedBiometryType(): Promise<BIOMETRY_TYPE | null> {
   return BIOMETRY_TYPE.FINGERPRINT;
 }
+
+export async function isPasscodeAuthAvailable(): Promise<boolean> {
+  return true;
+}

@@ -7,7 +7,6 @@ import { FormTextInput } from '@/design-system/forms/FormTextInput';
 import { FormError } from '@/design-system/forms/FormError';
 import { AuthenticationLayout } from '@/design-system/layouts/AuthenticationLayout';
 import { LanguageToggle } from '@/design-system/components/LanguageToggle';
-import { appConfig } from '@/core/config';
 import { getLocalizedErrorMessage } from '@/core/errors/AppError';
 import { useTranslation } from '@/i18n';
 import { useRequestOtpMutation, useVerifyOtpMutation } from '../hooks/useAuth';
@@ -28,6 +27,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
+  const [pendingAuth, setPendingAuth] = useState<{
+    mobileNo: string;
+    token: string;
+    refreshToken: string;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorState, setErrorState] = useState<
     | { kind: 'invalidPhone' }
@@ -50,13 +54,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
       setErrorState({ kind: 'invalidPhone' });
       return;
     }
-    if (__DEV__ && appConfig.enableDevMockLogin && phone.trim() === appConfig.devMockLoginPhone) {
-      setErrorState(null);
-      setStep('otp');
-      setOtp('123456');
-      return;
-    }
     setErrorState(null);
+    setPendingAuth(null);
     setLoading(true);
     try {
       await requestOtpMutation.mutateAsync(phone);
@@ -76,30 +75,34 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
     setErrorState(null);
     setLoading(true);
     try {
-      if (__DEV__ && appConfig.enableDevMockLogin && phone.trim() === appConfig.devMockLoginPhone) {
-        const { createDevMockLoginResult } = await import('../devMockLogin.dev');
-        const devLogin = createDevMockLoginResult(phone.trim());
-        await activateSession(devLogin.credentials, devLogin.profile);
-        if (onLoginSuccess) {
-          onLoginSuccess();
-        }
-        return;
+      let authTokens =
+        pendingAuth && pendingAuth.mobileNo === phone
+          ? { token: pendingAuth.token, refreshToken: pendingAuth.refreshToken }
+          : null;
+
+      if (!authTokens) {
+        const data = await verifyOtpMutation.mutateAsync({
+          mobileNo: phone,
+          otp,
+        });
+        authTokens = { token: data.token, refreshToken: data.refreshToken };
+        setPendingAuth({
+          mobileNo: phone,
+          token: data.token,
+          refreshToken: data.refreshToken,
+        });
       }
 
-      const data = await verifyOtpMutation.mutateAsync({
-        mobileNo: phone,
-        otp,
-      });
-
-      const profile = await authRepository.fetchProfileWithToken(data.token);
+      const profile = await authRepository.fetchProfileWithToken(authTokens.token);
 
       await activateSession(
         {
-          accessToken: data.token,
-          refreshToken: data.refreshToken,
+          accessToken: authTokens.token,
+          refreshToken: authTokens.refreshToken,
         },
         profile
       );
+      setPendingAuth(null);
 
       if (onLoginSuccess) {
         onLoginSuccess();
@@ -189,7 +192,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
               style={styles.submitBtn}
             />
             <Pressable
-              onPress={() => setStep('phone')}
+              onPress={() => {
+                setPendingAuth(null);
+                setStep('phone');
+              }}
               hitSlop={8}
               style={styles.backBtn}
             >

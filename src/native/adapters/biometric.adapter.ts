@@ -1,4 +1,7 @@
+import { Platform } from 'react-native';
 import * as Keychain from 'react-native-keychain';
+import { i18n } from '@/i18n';
+import { ENROLLMENT_INVALIDATED_ERROR, mapBiometricErrorMessage } from './biometric.errors';
 
 export interface BiometricAuthResult {
   success: boolean;
@@ -6,9 +9,22 @@ export interface BiometricAuthResult {
   enrollmentInvalidated?: boolean;
 }
 
+export type BiometryKind = 'FaceID' | 'TouchID' | 'Biometrics' | 'None';
+
+export interface DeviceSecurityCapabilities {
+  platform: 'android' | 'ios' | 'web';
+  biometryAvailable: boolean;
+  biometryType: BiometryKind;
+  deviceCredentialAvailable: boolean;
+  enrollmentInvalidated: boolean;
+  canEnrollAppLock: boolean;
+  webAuthnBackendSupported: boolean;
+}
+
 export interface IBiometricAdapter {
   isAvailable(): Promise<boolean>;
-  getBiometryType(): Promise<'FaceID' | 'TouchID' | 'Biometrics' | 'None'>;
+  getBiometryType(): Promise<BiometryKind>;
+  getSecurityCapabilities(): Promise<DeviceSecurityCapabilities>;
   enrollBiometricGate(): Promise<BiometricAuthResult>;
   clearEnrollmentInvalidation(): Promise<void>;
   authenticate(promptMessage: string): Promise<BiometricAuthResult>;
@@ -16,47 +32,6 @@ export interface IBiometricAdapter {
 
 const BIOMETRIC_ENROLLMENT_SERVICE = 'com.scipl.office.biometric.gate';
 const BIOMETRIC_INVALIDATED_SERVICE = 'com.scipl.office.biometric.invalidated';
-
-const ENROLLMENT_INVALIDATED_ERROR =
-  'Biometric enrollment changed on this device. Fresh sign-in is required before re-enrolling biometrics.';
-
-function mapBiometricErrorMessage(err: unknown): { message: string; invalidated: boolean } {
-  const code =
-    typeof err === 'object' && err !== null && 'code' in err
-      ? String((err as { code?: unknown }).code)
-      : '';
-
-  switch (code) {
-    case Keychain.ERROR_CODE.AUTH_CANCELED:
-      return { message: 'Biometric authentication was cancelled.', invalidated: false };
-    case Keychain.ERROR_CODE.BIOMETRIC_NOT_ENROLLED:
-      return { message: 'No biometrics are enrolled on this device.', invalidated: false };
-    case Keychain.ERROR_CODE.PASSCODE_NOT_SET:
-      return { message: 'Device passcode or PIN is not configured.', invalidated: false };
-    case Keychain.ERROR_CODE.BIOMETRIC_LOCKOUT:
-      return {
-        message: 'Biometric authentication is temporarily locked. Try again shortly.',
-        invalidated: false,
-      };
-    case Keychain.ERROR_CODE.BIOMETRIC_LOCKOUT_PERMANENT:
-      return {
-        message: 'Biometric authentication is locked. Unlock your device with its passcode.',
-        invalidated: false,
-      };
-    case Keychain.ERROR_CODE.BIOMETRIC_UNAVAILABLE:
-    case Keychain.ERROR_CODE.BIOMETRIC_TEMPORARILY_UNAVAILABLE:
-      return { message: 'Biometric hardware is currently unavailable.', invalidated: false };
-    case Keychain.ERROR_CODE.AUTH_INVALIDATED:
-      return {
-        message: ENROLLMENT_INVALIDATED_ERROR,
-        invalidated: true,
-      };
-    default: {
-      const msg = err instanceof Error ? err.message : 'Biometric authentication failed.';
-      return { message: msg || 'Biometric authentication failed.', invalidated: false };
-    }
-  }
-}
 
 export class NativeBiometricAdapter implements IBiometricAdapter {
   private enrollmentInvalidatedInMemory = false;
@@ -88,10 +63,35 @@ export class NativeBiometricAdapter implements IBiometricAdapter {
         return false;
       }
       const biometryType = await Keychain.getSupportedBiometryType();
-      return biometryType !== null;
+      if (biometryType !== null) {
+        return true;
+      }
+      return await Keychain.isPasscodeAuthAvailable();
     } catch {
       return false;
     }
+  }
+
+  public async getSecurityCapabilities(): Promise<DeviceSecurityCapabilities> {
+    const invalidated = await this.isEnrollmentInvalidated();
+    const biometryType = await this.getBiometryType();
+    let deviceCredentialAvailable = false;
+    try {
+      deviceCredentialAvailable = await Keychain.isPasscodeAuthAvailable();
+    } catch {
+      deviceCredentialAvailable = false;
+    }
+    const biometryAvailable = biometryType !== 'None';
+    const platform = Platform.OS === 'ios' ? 'ios' : 'android';
+    return {
+      platform,
+      biometryAvailable,
+      biometryType,
+      deviceCredentialAvailable,
+      enrollmentInvalidated: invalidated,
+      canEnrollAppLock: !invalidated && (biometryAvailable || deviceCredentialAvailable),
+      webAuthnBackendSupported: false,
+    };
   }
 
   public async getBiometryType(): Promise<'FaceID' | 'TouchID' | 'Biometrics' | 'None'> {
@@ -123,12 +123,18 @@ export class NativeBiometricAdapter implements IBiometricAdapter {
   public async enrollBiometricGate(): Promise<BiometricAuthResult> {
     try {
       const biometryType = await Keychain.getSupportedBiometryType();
-      if (!biometryType) {
+      const passcodeAvailable = await Keychain.isPasscodeAuthAvailable().catch(() => false);
+      if (!biometryType && !passcodeAvailable) {
         return {
           success: false,
-          error: 'Biometric authentication is unavailable or not enrolled on this device.',
+          error:
+            'No biometric authentication or device screen lock (PIN, pattern, or password) is configured on this device.',
         };
       }
+
+      const accessControl = biometryType
+        ? Keychain.ACCESS_CONTROL.BIOMETRY_CURRENT_SET_OR_DEVICE_PASSCODE
+        : Keychain.ACCESS_CONTROL.DEVICE_PASSCODE;
 
       // 1. Remove any prior/invalidated gate and verify removal
       await Keychain.resetGenericPassword({ service: BIOMETRIC_ENROLLMENT_SERVICE });
@@ -142,10 +148,10 @@ export class NativeBiometricAdapter implements IBiometricAdapter {
         };
       }
 
-      // 2. Replace with a fresh biometric gate and verify persistence
+      // 2. Replace with a fresh biometric/device-credential gate and verify persistence
       const enrolled = await Keychain.setGenericPassword('scipl_biometric_gate', '1', {
         service: BIOMETRIC_ENROLLMENT_SERVICE,
-        accessControl: Keychain.ACCESS_CONTROL.BIOMETRY_CURRENT_SET,
+        accessControl,
         accessible: Keychain.ACCESSIBLE.WHEN_PASSCODE_SET_THIS_DEVICE_ONLY,
         securityLevel: Keychain.SECURITY_LEVEL.SECURE_SOFTWARE,
       });
@@ -187,10 +193,12 @@ export class NativeBiometricAdapter implements IBiometricAdapter {
       }
 
       const biometryType = await Keychain.getSupportedBiometryType();
-      if (!biometryType) {
+      const passcodeAvailable = await Keychain.isPasscodeAuthAvailable().catch(() => false);
+      if (!biometryType && !passcodeAvailable) {
         return {
           success: false,
-          error: 'Biometric authentication is unavailable or not enrolled on this device.',
+          error:
+            'No biometric authentication or device screen lock (PIN, pattern, or password) is configured on this device.',
         };
       }
 
@@ -199,17 +207,21 @@ export class NativeBiometricAdapter implements IBiometricAdapter {
       if (!hasGate) {
         return {
           success: false,
-          error: 'Biometric unlock is not enrolled for this session. Fresh sign-in is required.',
+          error: 'Device security unlock is not enrolled for this session. Fresh sign-in is required.',
         };
       }
 
+      const accessControl = biometryType
+        ? Keychain.ACCESS_CONTROL.BIOMETRY_CURRENT_SET_OR_DEVICE_PASSCODE
+        : Keychain.ACCESS_CONTROL.DEVICE_PASSCODE;
+
       const credentials = await Keychain.getGenericPassword({
         service: BIOMETRIC_ENROLLMENT_SERVICE,
-        accessControl: Keychain.ACCESS_CONTROL.BIOMETRY_CURRENT_SET,
+        accessControl,
         authenticationPrompt: {
-          title: promptMessage || 'Unlock SCIPL Office',
-          subtitle: 'Verify your identity to continue',
-          cancel: 'Cancel',
+          title: promptMessage || i18n.t('appLock.promptTitle'),
+          subtitle: i18n.t('appLock.promptSubtitle'),
+          cancel: i18n.t('appLock.promptCancel'),
         },
       });
 

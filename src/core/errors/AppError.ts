@@ -3,6 +3,7 @@ import { SupportedLanguage, translateForLanguage } from '@/i18n';
 
 export type AppErrorKind =
   | 'network'
+  | 'tls'
   | 'timeout'
   | 'not_implemented'
   | 'auth'
@@ -66,11 +67,15 @@ export function getLocalizedErrorMessage(
     switch (error.kind) {
       case 'network':
         return translateForLanguage(lang, 'errors.networkUnavailable');
+      case 'tls':
+        return translateForLanguage(lang, 'errors.tlsError');
       case 'timeout':
         return translateForLanguage(lang, 'errors.requestTimeout');
-      case 'not_implemented':
-      case 'server':
       case 'config':
+        return translateForLanguage(lang, 'errors.configError');
+      case 'not_implemented':
+        return translateForLanguage(lang, 'errors.endpointUnavailable');
+      case 'server':
         return translateForLanguage(lang, 'errors.backendUnavailable');
       case 'auth':
         return translateForLanguage(lang, 'errors.sessionExpired');

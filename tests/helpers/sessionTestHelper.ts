@@ -1,4 +1,5 @@
 import { useSessionStore } from '@/engines/session/session.service';
+import { biometricAdapter } from '@/native/adapters/biometric.adapter';
 import type { UnifiedUserProfile } from '@/contracts/unifiedProfile';
 
 const BASE_TEST_PROFILE: UnifiedUserProfile = {
@@ -74,5 +75,7 @@ export async function activateTestSession(
     },
     profile
   );
+  await biometricAdapter.enrollBiometricGate();
+  useSessionStore.setState({ appLockEnabled: true });
   return profile;
 }

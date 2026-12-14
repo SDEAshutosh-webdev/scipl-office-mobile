@@ -1,12 +1,15 @@
-# Package validation
+# Package Validation & Verification Evidence
 
-Static checks performed during packaging (not runtime or implementation tests):
+## Current Package Verification (`v2.1.0`, 2026-12-14)
 
-- All JSON files parsed; 64 JSON Schema shapes checked; all internal OpenAPI schema references resolve.
-- 71 API operations checked for unique operation IDs and path parameter consistency.
-- 8 sample payloads validated against their draft JSON schemas.
-- 37 permission codes and 13 transitions cross-checked against workflow and API enums.
-- 53 proposed SQL tables inventoried; declared inline foreign-key table/column references statically checked; catalog seed includes status and permission codes.
-- 16 supplied screenshots copied without modification.
+- **Package Synchronization (`node scripts/sync-agent-packages.mjs --verify`):** Verified normalized content equality across all canonical-to-package pairs, `trigger: always_on` YAML frontmatter on all 5 workspace rules, and fresh SHA-256 `MANIFEST.sha256` files for all 3 distribution packages.
+- **Latest M0/M1 Build & Test Evidence (`proapp` rev `b17cc7e` + M0/M1, 2026-12-14):**
+  - `npm run typecheck`: **PASS** (exit `0`)
+  - `npm run lint`: **PASS** (exit `0`)
+  - `npm test -- --no-coverage`: **PASS** (**24/24 suites, 135/135 tests**, exit `0`)
+  - `npm run web:build`: **PASS** (exit `0`)
+  - Metro Android release bundle: **PASS** (exit `0`)
+  - Android Debug & Release Gradle: **PASS** (exit `0`, `BUILD SUCCESSFUL in 1m 13s`)
+  - Live Backend E2E (`M1-F03`) & Physical Android/iOS (`M1-F04`): **BLOCKED**
 
-Not verified: SQL Server execution/migrations, full OpenAPI standards validation, generated TS client, native build/device behavior, API runtime, existing SCIPL system compatibility, business/security acceptance. No application source was implemented. Original V51 HTML/PWA not included (raw file access unavailable); see UX reference README.
+> **Historical Note (2026-11-27 Edition 1.0):** Earlier November 2026 validation checklists in this file predated the active full-stack repositories and are superseded by the current M0/M1 evidence above.

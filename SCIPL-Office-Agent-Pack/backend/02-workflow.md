@@ -1,24 +1,11 @@
-# Authoritative task state machine
+# Workflow & Task State (`DirectorDashboard-BackEnd`, rev `de0121a`)
 
-Canonical codes: Assigned, InProgress, Hold, InReview, QA, QAPassed, Closed, Reopened. Display localized labels. Explicit Hold differs from overdue derived by deadline. No hardcoded status IDs in UI. `contracts/task-workflow.json` is proposed specification, not a deployable workflow engine. Default standard review+QA flow; simpler task types may skip stages only via approved versioned workflow definition, not client bypass. Existing tasks keep workflow version. Record actor and workspace grant, transition reason, previous/new state, time UTC, progress, version and correlation ID. Immutable original creator/assigner; current assignee changes only via reassign operation and assignment history. Review and QA actor separation policy to approve.
+## Implemented Backend Schema & Controllers
 
-| Action | From -> To | Additional validation |
-|---|---|---|
-| start | Assigned/Reopened -> InProgress | Current assignee or approved delegated actor |
-| progress | InProgress/Hold -> same | 0–100, no auto-close, audit old/new |
-| block | InProgress -> Hold | Reason required |
-| resume | Hold -> InProgress | Resolve/blocker note per policy |
-| submit | InProgress -> InReview | Required deliverables/progress per workflow |
-| approveReview | InReview -> QA | Scoped reviewer; prevent self-approval where required |
-| rejectReview | InReview -> Reopened | Reason required; retain history |
-| passQA | QA -> QAPassed | Scoped QA verifier; audit review |
-| failQA | QA -> Reopened | Reason required |
-| close | QAPassed -> Closed | Close permission, progress 100, completedAtUtc set |
-| requestChanges | QAPassed -> Reopened | Reason required |
-| reopen | Closed -> Reopened | Reason required, clear current CompletedAtUtc, preserve prior closure history |
-| reassign | nonclosed -> same (or approved reset policy) | Target context/recipient validated; reason; assignment history |
+- **Database Tables (`01_base_schema.sql`):** `WorkStatuses` (`ScopeType IN ('WORK_ITEM', 'PROJECT')`, `Category IN ('TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED')`), `WorkItemTypes` (`TASK`, `SUBTASK`, `BUG`, `FIELD_ACTIVITY`), `WorkPriorities`, `WorkSeverities`, `WorkDependencyTypes`, `WorkHistoryChangeTypes`, `WorkProjects`, `WorkItems`, `WorkItemDependencies`, `WorkItemChecklists`, `WorkItemHistory`.
+- **Controllers (`TaskApp.Api/Controllers/`):** `WorkItemsController`, `WorkItemsController.Features`, `WorkProjectsController`, `WorkStatusesController`, `WorkItemTypesController`, `WorkPrioritiesController`, `WorkSeveritiesController`, `WorkDependencyTypesController`, `WorkHistoryChangeTypesController`, `TaskRbacController`.
+- **Status:** Task configuration catalogues are planned for **M3** and Teams/Projects/WorkItems alignment for **M6** (not yet authorized).
 
-All commands verify permission AND state AND resource/actor relation AND expected rowversion. Repeated requests idempotent, conflicting requests fail. UI renders `allowedActions` with code, label key, reason requirement, confirmation requirement, expected input schema, primary rank. Only known registry actions rendered; unknown actions not executable on old clients. If state changes since fetch, reject and refresh. Never accept caller supplied previous status, actor, closedAt. Task summary, notification approval, overflow/swipe, and task detail use identical endpoint and rule evaluation. Add audit event for progress/comments/attachment/assignment; timeline can read unified audit projection with privacy filter, stable descending timestamp+ID. No duplicate synthetic timeline in production.
+## Proposed / Pending Verification
 
-## Single/bulk and recurring
-One task per recipient with selected context (division/team/project); record batch ID and unique recipient/context key; validate whole batch first. Proposed atomic bulk create, bounded maximum 100 recipients, no partial success without explicit product decision; idempotency key prevents repeated batch. Recurrence is template + target recipients + schedule + occurrences. Worker generates independent task instances, unique occurrence key by recurrence+target+scheduledUtc. Do not clone mutable history. Editing schedule affects future occurrences only; stop/pause does not delete existing tasks. Define missed occurrence/backfill policy, end condition, timezone, daylight saving and deadline offsets. Use server clock. Recurring create review shows next occurrence and preview; actual creation is server only.
+- Frontend `src/shared/workflow/workflowEngine.ts` and `workflowTemplates.ts` contain earlier frontend workflow definitions that remain **pending backend alignment** in M3/M6. Do not treat unverified frontend workflow stages as authoritative backend state transitions.

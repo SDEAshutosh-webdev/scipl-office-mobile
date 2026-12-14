@@ -33,6 +33,8 @@ export interface MasterListShellProps<T> {
   onBack: () => void;
   onCreate: () => void;
   createLabel: string;
+  mutationsDisabled?: boolean;
+  unavailableBanner?: string;
   searchQuery: string;
   onSearchChange: (text: string) => void;
   searchPlaceholder: string;
@@ -65,6 +67,8 @@ export function MasterListShell<T>({
   onBack,
   onCreate,
   createLabel,
+  mutationsDisabled = false,
+  unavailableBanner,
   searchQuery,
   onSearchChange,
   searchPlaceholder,
@@ -126,6 +130,7 @@ export function MasterListShell<T>({
         testID={`${testIDPrefix}-create`}
         label={createLabel}
         size="sm"
+        disabled={mutationsDisabled}
         onPress={onCreate}
       />
     </View>
@@ -133,6 +138,23 @@ export function MasterListShell<T>({
 
   const filterBar = (
     <View style={styles.filterSection}>
+      {unavailableBanner ? (
+        <View
+          testID={`${testIDPrefix}-authz-banner`}
+          style={[
+            styles.banner,
+            {
+              backgroundColor: theme.warningLight,
+              borderColor: theme.warning,
+              borderRadius: radius.sm,
+            },
+          ]}
+        >
+          <AppText variant="caption" color={theme.warning} weight="600">
+            {unavailableBanner}
+          </AppText>
+        </View>
+      ) : null}
       <View testID={`${testIDPrefix}-search`}>
         <SearchBar
           value={searchQuery}
@@ -179,8 +201,8 @@ export function MasterListShell<T>({
           <EmptyState
             title={emptyTitle}
             description={emptyDescription}
-            actionLabel={createLabel}
-            onAction={onCreate}
+            actionLabel={mutationsDisabled ? undefined : createLabel}
+            onAction={mutationsDisabled ? undefined : onCreate}
           />
         </View>
       );
@@ -285,6 +307,11 @@ const styles = StyleSheet.create({
   filterSection: {
     paddingHorizontal: 14,
     gap: 8,
+  },
+  banner: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   skeletonList: {
     padding: 14,

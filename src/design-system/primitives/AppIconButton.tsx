@@ -1,10 +1,12 @@
 import React from 'react';
 import { Pressable, PressableProps, ViewStyle } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
+import { AppIcon, IconName } from './AppIcon';
 
 export interface AppIconButtonProps extends Omit<PressableProps, 'style'> {
-  icon: React.ReactNode;
+  icon: React.ReactNode | IconName;
   size?: number;
+  color?: string;
   onPress?: () => void;
   style?: ViewStyle;
   accessibilityLabel: string;
@@ -13,6 +15,7 @@ export interface AppIconButtonProps extends Omit<PressableProps, 'style'> {
 export const AppIconButton: React.FC<AppIconButtonProps> = ({
   icon,
   size = 44,
+  color,
   onPress,
   disabled,
   style,
@@ -42,7 +45,11 @@ export const AppIconButton: React.FC<AppIconButtonProps> = ({
       accessibilityLabel={accessibilityLabel}
       {...rest}
     >
-      {icon}
+      {typeof icon === 'string' ? (
+        <AppIcon name={icon} size={Math.min(22, size)} color={color} />
+      ) : (
+        icon
+      )}
     </Pressable>
   );
 };

@@ -82,19 +82,32 @@ export interface LoginResponseDto {
 }
 
 export const SUPER_ADMIN_ROLE_CODE = 'SUPER_ADMIN';
+export const MASTER_ADMIN_ROLE_CODES = new Set(['SUPER_ADMIN', 'ADMIN']);
+
+/**
+ * Normalizes backend role names or codes (e.g., "Super Admin" -> "SUPER_ADMIN",
+ * "Admin" -> "ADMIN") because `/api/Auth/me` returns `Roles.RoleName` while JWT
+ * claims carry `Roles.RoleCode`.
+ */
+export function normalizeRoleIdentifier(role: string | undefined | null): string {
+  if (!role) return '';
+  return role.trim().toUpperCase().replace(/[\s-]+/g, '_');
+}
 
 /**
  * Maps backend `ScreenPermissionDto[]` into granular frontend capability keys.
- * Only server-granted flags produce capabilities.
+ * M1-F01: Never manufacture CRUD capability strings from role names on the frontend;
+ * only server-issued ScreenPermissionDto flags produce capability entries.
  */
 export function mapScreenPermissionsToCapabilities(
-  permissions: readonly ScreenPermissionDto[],
-  roleCode?: string
+  permissions: readonly ScreenPermissionDto[]
 ): string[] {
   const caps = new Set<string>();
 
   for (const perm of permissions) {
-    const code = perm.screenCode?.trim().toLowerCase();
+    const rawCode = perm.screenCode?.trim().toUpperCase();
+    const code = rawCode?.toLowerCase();
+    const mod = perm.module?.trim().toUpperCase();
     if (!code) {
       continue;
     }
@@ -104,34 +117,40 @@ export function mapScreenPermissionsToCapabilities(
     if (perm.canDelete) caps.add(`screen.${code}.delete`);
     if (perm.canExport) caps.add(`screen.${code}.export`);
 
-    // Map known backend screen/module codes to existing navigation capabilities when explicitly granted
-    if (perm.module?.toUpperCase() === 'TASKS' && perm.canView) {
-      caps.add('tasks.read');
+    if (perm.canView) {
+      if (mod === 'TASKS' || rawCode === 'TASKS_PROJECTS') {
+        caps.add('tasks.read');
+      }
+      if (mod === 'ATTENDANCE' || rawCode === 'ATTENDANCE_PULSE') {
+        caps.add('attendance.view');
+      }
+      if (rawCode === 'TEAMS_STAFF') {
+        caps.add('employees.read');
+        caps.add('teams.view');
+      }
+      if (rawCode === 'REPORTS_ANALYTICS' || mod === 'ANALYTICS') {
+        caps.add('analytics.compare');
+        caps.add('analytics.trends');
+      }
+      if (rawCode === 'FINANCE_BUDGET' || mod === 'FINANCE') {
+        caps.add('finance.view');
+      }
+      if (rawCode === 'SECURITY_RBAC') {
+        caps.add('roles.read');
+        if (perm.canCreate || perm.canEdit || perm.canDelete) {
+          caps.add('roles.manage');
+        }
+      }
+      if (rawCode === 'USER_MANAGEMENT' && (perm.canCreate || perm.canEdit || perm.canDelete)) {
+        caps.add('employees.manage');
+      }
+      if (rawCode === 'SYSTEM_CONFIG' && (perm.canCreate || perm.canEdit || perm.canDelete)) {
+        caps.add('config.manage');
+      }
+      if (mod === 'MASTERS') {
+        caps.add('masters.view');
+      }
     }
-    if (perm.module?.toUpperCase() === 'ATTENDANCE' && perm.canView) {
-      caps.add('attendance.view');
-    }
-    if (perm.module?.toUpperCase() === 'MASTERS' && perm.canView) {
-      caps.add('masters.view');
-    }
-  }
-
-  // SUPER_ADMIN role from server grants Super Admin Masters access capability
-  if (roleCode?.trim().toUpperCase() === SUPER_ADMIN_ROLE_CODE) {
-    caps.add('masters.super_admin');
-    caps.add('masters.view');
-    caps.add('masters.divisions.view');
-    caps.add('masters.divisions.create');
-    caps.add('masters.divisions.edit');
-    caps.add('masters.divisions.delete');
-    caps.add('masters.departments.view');
-    caps.add('masters.departments.create');
-    caps.add('masters.departments.edit');
-    caps.add('masters.departments.delete');
-    caps.add('masters.municipal_corporations.view');
-    caps.add('masters.municipal_corporations.create');
-    caps.add('masters.municipal_corporations.edit');
-    caps.add('masters.municipal_corporations.delete');
   }
 
   return Array.from(caps);
@@ -139,7 +158,10 @@ export function mapScreenPermissionsToCapabilities(
 
 /**
  * Maps `UserSummaryDto` + `ScreenPermissionDto[]` from `/api/Auth/me` and `/api/Auth/permissions`
- * into the existing `UnifiedUserProfile` contract without inventing fake roles or memberships.
+ * into `UnifiedUserProfile`.
+ * M1-F02: No unsupported fallback organisation identity (such as `'SCIPL'`).
+ * If neither `activeCompanies[0]` nor `sourceSystem` is present, `organisationId` stays `''`
+ * so `validateUnifiedUserProfile` fails closed.
  */
 export function mapBackendUserToUnifiedProfile(
   user: UserSummaryDto,
@@ -150,9 +172,13 @@ export function mapBackendUserToUnifiedProfile(
       ? explicitPermissions
       : user.permissions ?? [];
 
-  const organisationId = user.activeCompanies?.[0] || user.sourceSystem || 'SCIPL';
-  const roleCode = user.role?.trim() || 'EMPLOYEE';
-  const capabilities = mapScreenPermissionsToCapabilities(permissions, roleCode);
+  const organisationId =
+    user.activeCompanies?.find((c) => c.trim().length > 0)?.trim() ||
+    user.sourceSystem?.trim() ||
+    '';
+
+  const roleCode = user.role?.trim() || '';
+  const capabilities = mapScreenPermissionsToCapabilities(permissions);
 
   const primaryAssignment: ScopedRoleAssignment = {
     roleId: roleCode,
@@ -173,8 +199,8 @@ export function mapBackendUserToUnifiedProfile(
     displayName: user.fullName || user.employeeCode || String(user.id),
     email: user.email ?? undefined,
     phone: user.mobileNo,
-    designation: roleCode,
-    roleAssignments: [primaryAssignment],
+    designation: roleCode || undefined,
+    roleAssignments: roleCode ? [primaryAssignment] : [],
     memberships: {
       organisationId,
       divisionIds,
@@ -188,19 +214,34 @@ export function mapBackendUserToUnifiedProfile(
 
 /**
  * Authoritative Super Admin check against the active session's server-issued role & source.
- * Development-only mock sessions (`sessionSource === 'dev_mock'`) never grant real Super Admin privileges.
  */
 export function isAuthorizedSuperAdmin(params: {
   isAuthenticated: boolean;
-  sessionSource: 'real' | 'dev_mock' | null;
+  sessionSource: 'real' | null;
   roleAssignments: readonly ScopedRoleAssignment[];
-  capabilities: readonly string[];
+  capabilities?: readonly string[];
 }): boolean {
   if (!params.isAuthenticated || params.sessionSource !== 'real') {
     return false;
   }
-  const hasSuperAdminRole = params.roleAssignments.some(
-    (r) => r.roleCode.trim().toUpperCase() === SUPER_ADMIN_ROLE_CODE
+  return params.roleAssignments.some(
+    (r) => normalizeRoleIdentifier(r.roleCode) === SUPER_ADMIN_ROLE_CODE
   );
-  return hasSuperAdminRole && params.capabilities.includes('masters.super_admin');
+}
+
+/**
+ * B01: Both ADMIN and SUPER_ADMIN are permitted by DirectorDashboard-BackEnd
+ * (`AuthPolicies.AdminOrSuperAdmin`) to manage Organisation Masters.
+ */
+export function isAuthorizedMasterAdmin(params: {
+  isAuthenticated: boolean;
+  sessionSource: 'real' | null;
+  roleAssignments: readonly ScopedRoleAssignment[];
+}): boolean {
+  if (!params.isAuthenticated || params.sessionSource !== 'real') {
+    return false;
+  }
+  return params.roleAssignments.some((r) =>
+    MASTER_ADMIN_ROLE_CODES.has(normalizeRoleIdentifier(r.roleCode))
+  );
 }

@@ -190,9 +190,11 @@ describe('App Lock Engine & Native Biometric Adapter (Phase 4B Micro Patch)', ()
     await adapter.enrollBiometricGate();
 
     jest.spyOn(Keychain, 'getSupportedBiometryType').mockResolvedValueOnce(null);
+    jest.spyOn(Keychain, 'isPasscodeAuthAvailable').mockResolvedValueOnce(false);
     expect(await adapter.authenticate('Unlock')).toEqual({
       success: false,
-      error: 'Biometric authentication is unavailable or not enrolled on this device.',
+      error:
+        'No biometric authentication or device screen lock (PIN, pattern, or password) is configured on this device.',
     });
 
     const errorCases: Array<{ code: string; expected: string }> = [

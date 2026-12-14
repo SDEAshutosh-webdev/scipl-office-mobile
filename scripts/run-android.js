@@ -3,6 +3,7 @@ const { execSync, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const net = require('net');
+const { getPortsToReverse } = require('./adb-reverse');
 
 const rootDir = path.resolve(__dirname, '..');
 const androidDir = path.join(rootDir, 'android');
@@ -55,11 +56,14 @@ try {
   warn(`ADB device check warning: ${e.message}`);
 }
 
-// 2. Reverse Port Forwarding for Metro
+// 2. Reverse Port Forwarding for Metro & Configured Local Dev API
 if (deviceId) {
   try {
-    execSync('adb reverse tcp:8081 tcp:8081', { stdio: 'ignore' });
-    success('Port Forwarded: adb reverse tcp:8081 tcp:8081 (Metro over USB active)');
+    const ports = getPortsToReverse();
+    for (const port of ports) {
+      execSync(`adb reverse tcp:${port} tcp:${port}`, { stdio: 'ignore' });
+    }
+    success(`Port Forwarded: adb reverse ${ports.map((p) => `tcp:${p}`).join(', ')} (Metro & Dev API over USB active)`);
   } catch (e) {
     warn(`Could not reverse port: ${e.message}`);
   }

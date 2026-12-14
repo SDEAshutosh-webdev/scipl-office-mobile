@@ -6,6 +6,7 @@ import { AppText } from '@/design-system/primitives/AppText';
 import { AppButton } from '@/design-system/primitives/AppButton';
 import { Badge } from '@/design-system/primitives/Badge';
 import { ConfirmationDialog } from '@/design-system/components/ConfirmationDialog';
+import { FilterChips, FilterChipOption } from '@/design-system/components/FilterChips';
 import { FormTextInput } from '@/design-system/forms/FormTextInput';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { getLocalizedErrorMessage } from '@/core/errors/AppError';
@@ -46,6 +47,8 @@ export const DivisionMasterScreen: React.FC<DivisionMasterScreenProps> = ({ onBa
   const [searchInput, setSearchInput] = useState('');
   const debouncedSearch = useDebounce(searchInput, 300);
   const [activeFilter, setActiveFilter] = useState<MasterActiveFilter>('active');
+  const [sortBy, setSortBy] = useState<string>('displayorder');
+  const [sortDescending, setSortDescending] = useState(false);
   const [pageNumber, setPageNumber] = useState(1);
 
   const [sheetVisible, setSheetVisible] = useState(false);
@@ -60,12 +63,14 @@ export const DivisionMasterScreen: React.FC<DivisionMasterScreenProps> = ({ onBa
 
   useEffect(() => {
     setPageNumber(1);
-  }, [debouncedSearch, activeFilter]);
+  }, [debouncedSearch, activeFilter, sortBy, sortDescending]);
 
   const listQuery = useDivisionsListQuery({
     pageNumber,
     pageSize: PAGE_SIZE,
     searchTerm: debouncedSearch || undefined,
+    sortBy,
+    sortDescending,
     isActive: activeFilterToQueryParam(activeFilter),
   });
 
@@ -80,6 +85,7 @@ export const DivisionMasterScreen: React.FC<DivisionMasterScreenProps> = ({ onBa
         nameMax: t('masters.division.validation.nameMax'),
         codeRequired: t('masters.division.validation.codeRequired'),
         codeMax: t('masters.division.validation.codeMax'),
+        cityRequired: t('masters.division.validation.cityRequired'),
         cityMax: t('masters.division.validation.cityMax'),
         orderInvalid: t('masters.common.validation.orderInvalid'),
       }),
@@ -300,6 +306,27 @@ export const DivisionMasterScreen: React.FC<DivisionMasterScreenProps> = ({ onBa
         searchPlaceholder={t('masters.division.searchPlaceholder')}
         activeFilter={activeFilter}
         onActiveFilterChange={setActiveFilter}
+        sortBar={
+          <View style={styles.sortRow}>
+            <FilterChips
+              options={[
+                { key: 'displayorder', label: t('masters.common.displayOrder') },
+                { key: 'name', label: t('masters.division.fields.name') },
+                { key: 'code', label: t('masters.division.fields.code') },
+                { key: 'headquarterscity', label: t('masters.division.fields.headquartersCity') },
+              ] satisfies FilterChipOption[]}
+              selectedKey={sortBy}
+              onSelect={setSortBy}
+            />
+            <AppButton
+              testID="division-sort-dir"
+              label={sortDescending ? t('masters.common.sortDesc') : t('masters.common.sortAsc')}
+              size="sm"
+              variant="ghost"
+              onPress={() => setSortDescending((prev) => !prev)}
+            />
+          </View>
+        }
         items={listQuery.data?.items ?? []}
         keyExtractor={(item) => String(item.id)}
         renderMobileItem={renderMobileItem}
@@ -374,6 +401,7 @@ export const DivisionMasterScreen: React.FC<DivisionMasterScreenProps> = ({ onBa
               value={value}
               onChangeText={onChange}
               placeholder={t('masters.division.placeholders.headquartersCity')}
+              required
               error={errors.headquartersCity?.message}
             />
           )}
@@ -465,6 +493,12 @@ const styles = StyleSheet.create({
   actionsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    gap: 8,
+  },
+  sortRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
   },
 });

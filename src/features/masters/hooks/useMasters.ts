@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type { BaseQueryParameters } from '@/core/api/backendEnvelope';
 import { queryKeys } from '@/core/query/keys';
 import { useSessionStore } from '@/engines/session/session.service';
-import { isAuthorizedSuperAdmin } from '@/contracts/backendAuth';
+import { isAuthorizedMasterAdmin } from '@/contracts/backendAuth';
 import { useFeedbackStore } from '@/engines/feedback/feedback.service';
 import { i18n } from '@/i18n';
 import type {
@@ -15,22 +15,23 @@ import type {
   UpdateMunicipalCorporationDto,
 } from '@/contracts/masters';
 import { mastersRepository } from '../repositories/masters.repository';
+import { assertMasterAdminExecution } from './executionAuthGuard';
 
 function useMastersAuthScope() {
   const isAuthenticated = useSessionStore((s) => s.isAuthenticated);
   const sessionSource = useSessionStore((s) => s.sessionSource);
-  const organisationId = useSessionStore((s) => s.organisationId || 'SCIPL');
+  const organisationId = useSessionStore((s) => s.organisationId);
   const accountId = useSessionStore((s) => s.accountId);
   const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   const roleAssignments = useSessionStore((s) => s.roleAssignments);
-  const capabilities = useSessionStore((s) => s.capabilities);
 
-  const authorized = isAuthorizedSuperAdmin({
-    isAuthenticated,
-    sessionSource,
-    roleAssignments,
-    capabilities,
-  });
+  const authorized =
+    Boolean(organisationId) &&
+    isAuthorizedMasterAdmin({
+      isAuthenticated,
+      sessionSource,
+      roleAssignments,
+    });
 
   return {
     authorized,
@@ -87,7 +88,10 @@ export function useCreateDivisionMutation() {
   const scope = useMastersAuthScope();
 
   return useMutation({
-    mutationFn: (dto: CreateDivisionDto) => mastersRepository.createDivision(dto),
+    mutationFn: (dto: CreateDivisionDto) => {
+      assertMasterAdminExecution();
+      return mastersRepository.createDivision(dto);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.masters(scope.organisationId, scope.accountId, scope.permissionGeneration),
@@ -105,8 +109,10 @@ export function useUpdateDivisionMutation() {
   const scope = useMastersAuthScope();
 
   return useMutation({
-    mutationFn: ({ id, dto }: { id: number; dto: UpdateDivisionDto }) =>
-      mastersRepository.updateDivision(id, dto),
+    mutationFn: ({ id, dto }: { id: number; dto: UpdateDivisionDto }) => {
+      assertMasterAdminExecution();
+      return mastersRepository.updateDivision(id, dto);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.masters(scope.organisationId, scope.accountId, scope.permissionGeneration),
@@ -124,7 +130,10 @@ export function useDeleteDivisionMutation() {
   const scope = useMastersAuthScope();
 
   return useMutation({
-    mutationFn: (id: number) => mastersRepository.deleteDivision(id),
+    mutationFn: (id: number) => {
+      assertMasterAdminExecution();
+      return mastersRepository.deleteDivision(id);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.masters(scope.organisationId, scope.accountId, scope.permissionGeneration),
@@ -162,7 +171,10 @@ export function useCreateDepartmentMutation() {
   const scope = useMastersAuthScope();
 
   return useMutation({
-    mutationFn: (dto: CreateDepartmentDto) => mastersRepository.createDepartment(dto),
+    mutationFn: (dto: CreateDepartmentDto) => {
+      assertMasterAdminExecution();
+      return mastersRepository.createDepartment(dto);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.masters(scope.organisationId, scope.accountId, scope.permissionGeneration),
@@ -180,8 +192,10 @@ export function useUpdateDepartmentMutation() {
   const scope = useMastersAuthScope();
 
   return useMutation({
-    mutationFn: ({ id, dto }: { id: number; dto: UpdateDepartmentDto }) =>
-      mastersRepository.updateDepartment(id, dto),
+    mutationFn: ({ id, dto }: { id: number; dto: UpdateDepartmentDto }) => {
+      assertMasterAdminExecution();
+      return mastersRepository.updateDepartment(id, dto);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.masters(scope.organisationId, scope.accountId, scope.permissionGeneration),
@@ -199,7 +213,10 @@ export function useDeleteDepartmentMutation() {
   const scope = useMastersAuthScope();
 
   return useMutation({
-    mutationFn: (id: number) => mastersRepository.deleteDepartment(id),
+    mutationFn: (id: number) => {
+      assertMasterAdminExecution();
+      return mastersRepository.deleteDepartment(id);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.masters(scope.organisationId, scope.accountId, scope.permissionGeneration),
@@ -237,8 +254,10 @@ export function useCreateMunicipalCorporationMutation() {
   const scope = useMastersAuthScope();
 
   return useMutation({
-    mutationFn: (dto: CreateMunicipalCorporationDto) =>
-      mastersRepository.createMunicipalCorporation(dto),
+    mutationFn: (dto: CreateMunicipalCorporationDto) => {
+      assertMasterAdminExecution();
+      return mastersRepository.createMunicipalCorporation(dto);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.masters(scope.organisationId, scope.accountId, scope.permissionGeneration),
@@ -256,8 +275,10 @@ export function useUpdateMunicipalCorporationMutation() {
   const scope = useMastersAuthScope();
 
   return useMutation({
-    mutationFn: ({ id, dto }: { id: number; dto: UpdateMunicipalCorporationDto }) =>
-      mastersRepository.updateMunicipalCorporation(id, dto),
+    mutationFn: ({ id, dto }: { id: number; dto: UpdateMunicipalCorporationDto }) => {
+      assertMasterAdminExecution();
+      return mastersRepository.updateMunicipalCorporation(id, dto);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.masters(scope.organisationId, scope.accountId, scope.permissionGeneration),
@@ -275,7 +296,10 @@ export function useDeleteMunicipalCorporationMutation() {
   const scope = useMastersAuthScope();
 
   return useMutation({
-    mutationFn: (id: number) => mastersRepository.deleteMunicipalCorporation(id),
+    mutationFn: (id: number) => {
+      assertMasterAdminExecution();
+      return mastersRepository.deleteMunicipalCorporation(id);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.masters(scope.organisationId, scope.accountId, scope.permissionGeneration),

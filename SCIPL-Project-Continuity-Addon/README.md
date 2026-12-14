@@ -1,6 +1,6 @@
 # SCIPL-Project-Continuity-Addon
 
-- **Package Version:** `2.0.0`
+- **Package Version:** `2.1.0`
 - **Updated:** `2026-12-14`
 - **Canonical Source Paths:** `.agents/rules/project-continuity.md`, `docs/agent-workflow/TECHNICAL-LEAD-HANDOVER.md`
 - **Source Revisions:** Frontend `b17cc7e` (+ M0/M1), Backend `de0121a`, Database `fabd638`

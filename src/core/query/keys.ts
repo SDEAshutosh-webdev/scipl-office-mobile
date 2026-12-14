@@ -262,4 +262,96 @@ export const queryKeys = {
       'lookup',
       params || {},
     ] as const,
+
+  rbac: (
+    organisationId: string,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.all(organisationId),
+      'rbac',
+      userId || 'anon',
+      `perm:${permissionGeneration}`,
+    ] as const,
+
+  rbacList: (
+    organisationId: string,
+    userId: string | undefined,
+    permissionGeneration: number,
+    entity: 'roles' | 'screens',
+    params?: Record<string, unknown>
+  ) =>
+    [
+      ...queryKeys.rbac(organisationId, userId, permissionGeneration),
+      entity,
+      'list',
+      params || {},
+    ] as const,
+
+  rbacMatrix: (
+    organisationId: string,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.rbac(organisationId, userId, permissionGeneration),
+      'matrix',
+    ] as const,
+
+  rbacRolePermissions: (
+    organisationId: string,
+    userId: string | undefined,
+    permissionGeneration: number,
+    roleId: number
+  ) =>
+    [
+      ...queryKeys.rbac(organisationId, userId, permissionGeneration),
+      'rolePermissions',
+      roleId,
+    ] as const,
+
+  taskConfig: (
+    organisationId: string,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.all(organisationId),
+      'taskConfig',
+      userId || 'anon',
+      `perm:${permissionGeneration}`,
+    ] as const,
+
+  taskConfigList: (
+    organisationId: string,
+    userId: string | undefined,
+    permissionGeneration: number,
+    entity:
+      | 'workStatuses'
+      | 'workItemTypes'
+      | 'workPriorities'
+      | 'workSeverities'
+      | 'workDependencyTypes'
+      | 'workHistoryChangeTypes',
+    params?: Record<string, unknown>
+  ) =>
+    [
+      ...queryKeys.taskConfig(organisationId, userId, permissionGeneration),
+      entity,
+      'list',
+      params || {},
+    ] as const,
+
+  taskCatalogs: (
+    organisationId: string,
+    userId?: string,
+    permissionGeneration: number = 0
+  ) =>
+    [
+      ...queryKeys.tasks(organisationId),
+      'catalogs',
+      userId || 'anon',
+      `perm:${permissionGeneration}`,
+    ] as const,
 };

@@ -2,6 +2,8 @@ import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { AppText } from '../primitives/AppText';
 import { AppButton } from '../primitives/AppButton';
+import { AppIcon } from '../primitives/AppIcon';
+import { useAppTheme } from '../themes/ThemeContext';
 
 export interface EmptyStateProps {
   title: string;
@@ -16,14 +18,20 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   description,
   actionLabel,
   onAction,
-  icon = '📋',
+  icon = 'FileText',
 }) => {
+  const { theme } = useAppTheme();
+  const isIconName = /^[a-zA-Z0-9_-]+$/.test(icon);
 
   return (
     <View style={styles.container}>
-      <AppText variant="h2" style={styles.icon}>
-        {icon}
-      </AppText>
+      <View style={styles.icon}>
+        {isIconName ? (
+          <AppIcon name={icon} size={32} color={theme.textMuted} />
+        ) : (
+          <AppText variant="h2">{icon}</AppText>
+        )}
+      </View>
       <AppText variant="h3" weight="700" align="center">
         {title}
       </AppText>

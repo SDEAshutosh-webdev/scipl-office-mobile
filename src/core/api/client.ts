@@ -3,14 +3,27 @@ import { appConfig } from '../config';
 import { AppError } from '../errors/AppError';
 import { isSyntheticMockToken } from '../storage/secureStorage';
 import { i18n } from '@/i18n';
-import { ProblemDetails } from '@/contracts/models';
-import { buildAppErrorFromApiResponse, isApiResponseEnvelope } from './backendEnvelope';
+import {
+  isAuthLifecycleUrl,
+  isJwtExpiringSoon,
+  mapAxiosError,
+  normalizeApiRequestUrl,
+} from './backendEnvelope';
+
+type TrackedRequestConfig = AxiosRequestConfig & {
+  _retry?: boolean;
+  _skipRefresh?: boolean;
+  _requestSessionGeneration?: number;
+  _requestAccountId?: string | null;
+  _requestAccessToken?: string | null;
+};
 
 class ApiClient {
   private instance: AxiosInstance;
   private token: string | null = null;
+  private activeUserId: string | null = null;
+  private sessionGeneration = 0;
   private organisationId: string | null = null;
-  private devMockSessionActive = false;
   private scopedAbortControllers: Map<string, Set<AbortController>> = new Map();
   private unauthorizedHandler: (() => Promise<string | null>) | null = null;
 
@@ -35,16 +48,16 @@ class ApiClient {
     this.token = token;
   }
 
-  public setDevMockSessionActive(active: boolean) {
-    this.devMockSessionActive = active;
-  }
-
   public setUnauthorizedHandler(handler: (() => Promise<string | null>) | null) {
     this.unauthorizedHandler = handler;
   }
 
-  public setActiveUserId(_userId: string | undefined) {
-    // Active identity is bound strictly via authenticated token.
+  public setActiveUserId(userId: string | undefined) {
+    this.activeUserId = userId ?? null;
+  }
+
+  public setSessionGeneration(gen: number) {
+    this.sessionGeneration = gen;
   }
 
   public setOrganisation(organisationId: string | null) {
@@ -97,17 +110,8 @@ class ApiClient {
   }
 
   private setupInterceptors() {
-    this.instance.interceptors.request.use((config) => {
-      if (this.devMockSessionActive) {
-        return Promise.reject(
-          new AppError({
-            title: 'Development Session Active',
-            status: 503,
-            kind: 'dev_mock_blocked',
-            detail: 'Authenticated feature requests to real backend APIs are blocked during a development-only login session.',
-          })
-        );
-      }
+    this.instance.interceptors.request.use(async (config) => {
+      const tracked = config as TrackedRequestConfig;
       config.baseURL = appConfig.apiBaseUrl;
       if (!config.baseURL) {
         return Promise.reject(
@@ -119,19 +123,32 @@ class ApiClient {
           })
         );
       }
-      if (
-        config.url &&
-        config.url.startsWith('/api/') &&
-        config.baseURL.replace(/\/+$/, '').toLowerCase().endsWith('/api')
-      ) {
-        config.url = config.url.slice(4);
+      config.url = normalizeApiRequestUrl(config.url, config.baseURL);
+      if (tracked._requestSessionGeneration === undefined) {
+        tracked._requestSessionGeneration = this.sessionGeneration;
+        tracked._requestAccountId = this.activeUserId;
       }
+
+      const isAuthRoute = isAuthLifecycleUrl(config.url);
       const hasExplicitAuth = Boolean(config.headers?.Authorization || config.headers?.authorization);
       if (hasExplicitAuth) {
-        (config as AxiosRequestConfig & { _skipRefresh?: boolean })._skipRefresh = true;
+        tracked._skipRefresh = true;
+        tracked._requestAccessToken = null;
       } else {
-        if (this.token && !isSyntheticMockToken(this.token)) {
-          config.headers.Authorization = `Bearer ${this.token}`;
+        let activeToken = this.token && !isSyntheticMockToken(this.token) ? this.token : null;
+        if (activeToken && !tracked._retry && !isAuthRoute && isJwtExpiringSoon(activeToken, 30) && this.unauthorizedHandler) {
+          try {
+            const refreshed = await this.unauthorizedHandler();
+            if (refreshed && tracked._requestSessionGeneration === this.sessionGeneration && (!tracked._requestAccountId || tracked._requestAccountId === this.activeUserId)) {
+              activeToken = refreshed;
+            }
+          } catch {
+            // Fall back to existing token / HTTP 401 handling
+          }
+        }
+        tracked._requestAccessToken = activeToken;
+        if (activeToken) {
+          config.headers.Authorization = `Bearer ${activeToken}`;
         }
         if (this.organisationId) {
           config.headers['x-organisation-id'] = this.organisationId;
@@ -143,63 +160,88 @@ class ApiClient {
     });
 
     this.instance.interceptors.response.use(
-      (response) => response,
+      (response) => {
+        const tracked = response.config as TrackedRequestConfig | undefined;
+        if (tracked && !tracked._skipRefresh && tracked._requestAccessToken) {
+          const sameGeneration =
+            tracked._requestSessionGeneration === undefined ||
+            tracked._requestSessionGeneration === this.sessionGeneration;
+          const sameAccount =
+            !tracked._requestAccountId ||
+            tracked._requestAccountId === this.activeUserId;
+          if (!sameGeneration || !sameAccount) {
+            return Promise.reject(
+              new AppError({
+                title: 'Session Changed',
+                status: 401,
+                detail: 'Discarded stale response from a previous session.',
+              })
+            );
+          }
+        }
+        return response;
+      },
       async (error) => {
         if (error instanceof AppError) {
           return Promise.reject(error);
         }
-        const originalRequest = error.config as (AxiosRequestConfig & { _retry?: boolean; _skipRefresh?: boolean }) | undefined;
+        const originalRequest = error.config as TrackedRequestConfig | undefined;
         const status = error.response?.status;
-        const url = (originalRequest?.url || '').toLowerCase();
-
         if (
           status === 401 &&
           originalRequest &&
           !originalRequest._retry &&
           !originalRequest._skipRefresh &&
-          !url.includes('/auth/refresh') &&
-          !url.includes('/auth/otp') &&
-          !url.includes('/auth/send-otp') &&
-          !url.includes('/auth/verify-otp') &&
-          !url.includes('/auth/revoke-token') &&
+          !isAuthLifecycleUrl(originalRequest.url) &&
           this.unauthorizedHandler
         ) {
+          const sameGeneration =
+            originalRequest._requestSessionGeneration === undefined ||
+            originalRequest._requestSessionGeneration === this.sessionGeneration;
+          const sameAccount =
+            !originalRequest._requestAccountId ||
+            originalRequest._requestAccountId === this.activeUserId;
+
+          if (!sameGeneration || !sameAccount) {
+            return Promise.reject(mapAxiosError(error, status));
+          }
+
+          if (
+            originalRequest._requestAccessToken &&
+            this.token &&
+            originalRequest._requestAccessToken !== this.token &&
+            !isSyntheticMockToken(this.token)
+          ) {
+            originalRequest._retry = true;
+            originalRequest.headers = {
+              ...(originalRequest.headers || {}),
+              Authorization: `Bearer ${this.token}`,
+            };
+            return this.instance.request(originalRequest);
+          }
+
           originalRequest._retry = true;
           try {
             const newToken = await this.unauthorizedHandler();
-            if (newToken) {
+            const stillSameSession =
+              (originalRequest._requestSessionGeneration === undefined ||
+                originalRequest._requestSessionGeneration === this.sessionGeneration) &&
+              (!originalRequest._requestAccountId ||
+                originalRequest._requestAccountId === this.activeUserId);
+
+            if (newToken && stillSameSession) {
               originalRequest.headers = {
                 ...(originalRequest.headers || {}),
                 Authorization: `Bearer ${newToken}`,
               };
               return this.instance.request(originalRequest);
             }
-          } catch {
-            // Fall through to AppError rejection when refresh fails
+          } catch (refreshErr) {
+            return Promise.reject(mapAxiosError(refreshErr, status));
           }
         }
 
-        if (error.response?.data) {
-          if (isApiResponseEnvelope(error.response.data)) {
-            return Promise.reject(buildAppErrorFromApiResponse(error.response.data, status ?? 500));
-          }
-          const problem: ProblemDetails = error.response.data;
-          return Promise.reject(new AppError({ ...problem, status: problem.status ?? status ?? 500 }));
-        }
-        const isTimeout = error.code === 'ECONNABORTED' || /timeout/i.test(error.message || '');
-        const isNetwork = !error.response && !isTimeout;
-        return Promise.reject(
-          new AppError({
-            title: isTimeout
-              ? 'Request Timeout'
-              : isNetwork
-                ? 'Backend Unavailable'
-                : 'Network or server error',
-            status: isTimeout ? 408 : isNetwork ? 0 : status || 500,
-            kind: isTimeout ? 'timeout' : isNetwork ? 'network' : undefined,
-            detail: error.message || 'Unable to reach SCIPL Office API.',
-          })
-        );
+        return Promise.reject(mapAxiosError(error, status));
       }
     );
   }

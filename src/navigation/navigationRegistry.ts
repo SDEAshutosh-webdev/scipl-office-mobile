@@ -20,7 +20,8 @@ export interface DockDestinationDefinition {
 export interface DockAuthSnapshot {
   isAuthenticated: boolean;
   organisationId: string | null;
-  sessionSource?: 'real' | 'dev_mock' | null;
+  sessionSource?: 'real' | null;
+  isMasterAdmin?: boolean;
   isSuperAdmin?: boolean;
   canSee: (capability: string) => boolean;
   canAccess: (
@@ -134,7 +135,7 @@ export const ROUTE_CAPABILITY_MATRIX: Record<string, string[] | null> = {
   Home: null,
   ProfileTab: null,
   ProfileSettings: null,
-  ComponentPlayground: null,
+  ...(__DEV__ ? { ComponentPlayground: null } : {}),
 
   TasksTab: [
     'tasks.read.self',
@@ -215,13 +216,34 @@ export const ROUTE_CAPABILITY_MATRIX: Record<string, string[] | null> = {
   DivisionMaster: ['masters.super_admin'],
   DepartmentMaster: ['masters.super_admin'],
   MunicipalCorporationMaster: ['masters.super_admin'],
+  RoleMaster: ['masters.super_admin'],
+  ScreenMaster: ['masters.super_admin'],
+  RoleScreenPermissions: ['masters.super_admin'],
+  WorkStatusMaster: ['masters.super_admin'],
+  WorkItemTypeMaster: ['masters.super_admin'],
+  WorkPriorityMaster: ['masters.super_admin'],
+  WorkSeverityMaster: ['masters.super_admin'],
+  WorkDependencyTypeMaster: ['masters.super_admin'],
+  WorkHistoryChangeTypeMaster: ['masters.super_admin'],
 };
 
-const SUPER_ADMIN_ONLY_ROUTES = new Set<string>([
+const MASTER_ADMIN_ROUTES = new Set<string>([
   'MastersHub',
   'DivisionMaster',
   'DepartmentMaster',
   'MunicipalCorporationMaster',
+  'RoleMaster',
+  'ScreenMaster',
+  'WorkStatusMaster',
+  'WorkItemTypeMaster',
+  'WorkPriorityMaster',
+  'WorkSeverityMaster',
+  'WorkDependencyTypeMaster',
+  'WorkHistoryChangeTypeMaster',
+]);
+
+const SUPER_ADMIN_ONLY_ROUTES = new Set<string>([
+  'RoleScreenPermissions',
 ]);
 
 const UNAVAILABLE_ROUTES = new Set<string>();
@@ -248,9 +270,10 @@ export function canAccessRoute(routeName: string, auth: DockAuthSnapshot): boole
     return true;
   }
   if (SUPER_ADMIN_ONLY_ROUTES.has(routeName)) {
-    if (auth.sessionSource !== 'real' || !auth.isSuperAdmin) {
-      return false;
-    }
+    return auth.sessionSource === 'real' && Boolean(auth.isSuperAdmin);
+  }
+  if (MASTER_ADMIN_ROUTES.has(routeName)) {
+    return auth.sessionSource === 'real' && Boolean(auth.isMasterAdmin ?? auth.isSuperAdmin);
   }
   const required = ROUTE_CAPABILITY_MATRIX[routeName];
   if (!required || required.length === 0) {

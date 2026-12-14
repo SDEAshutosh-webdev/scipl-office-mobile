@@ -55,6 +55,8 @@ export const MunicipalCorporationMasterScreen: React.FC<
   const debouncedSearch = useDebounce(searchInput, 300);
   const [activeFilter, setActiveFilter] = useState<MasterActiveFilter>('active');
   const [selectedDivisionFilter, setSelectedDivisionFilter] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<string>('corporationname');
+  const [sortDescending, setSortDescending] = useState(false);
   const [pageNumber, setPageNumber] = useState(1);
 
   const [sheetVisible, setSheetVisible] = useState(false);
@@ -69,7 +71,7 @@ export const MunicipalCorporationMasterScreen: React.FC<
 
   useEffect(() => {
     setPageNumber(1);
-  }, [debouncedSearch, activeFilter, selectedDivisionFilter]);
+  }, [debouncedSearch, activeFilter, selectedDivisionFilter, sortBy, sortDescending]);
 
   const divisionIdNum =
     selectedDivisionFilter !== 'all' ? Number(selectedDivisionFilter) : undefined;
@@ -78,6 +80,8 @@ export const MunicipalCorporationMasterScreen: React.FC<
     pageNumber,
     pageSize: PAGE_SIZE,
     searchTerm: debouncedSearch || undefined,
+    sortBy,
+    sortDescending,
     isActive: activeFilterToQueryParam(activeFilter),
     divisionId: divisionIdNum,
   });
@@ -95,6 +99,7 @@ export const MunicipalCorporationMasterScreen: React.FC<
         nameMax: t('masters.municipalCorporation.validation.nameMax'),
         shortCodeRequired: t('masters.municipalCorporation.validation.shortCodeRequired'),
         shortCodeMax: t('masters.municipalCorporation.validation.shortCodeMax'),
+        districtRequired: t('masters.municipalCorporation.validation.districtRequired'),
         districtMax: t('masters.municipalCorporation.validation.districtMax'),
         addressMax: t('masters.municipalCorporation.validation.addressMax'),
         gstMax: t('masters.municipalCorporation.validation.gstMax'),
@@ -372,6 +377,26 @@ export const MunicipalCorporationMasterScreen: React.FC<
             />
           ) : undefined
         }
+        sortBar={
+          <View style={styles.sortRow}>
+            <FilterChips
+              options={[
+                { key: 'corporationname', label: t('masters.municipalCorporation.fields.name') },
+                { key: 'shortcode', label: t('masters.municipalCorporation.fields.shortCode') },
+                { key: 'district', label: t('masters.municipalCorporation.fields.district') },
+              ]}
+              selectedKey={sortBy}
+              onSelect={setSortBy}
+            />
+            <AppButton
+              testID="mc-sort-dir"
+              label={sortDescending ? t('masters.common.sortDesc') : t('masters.common.sortAsc')}
+              size="sm"
+              variant="ghost"
+              onPress={() => setSortDescending((prev) => !prev)}
+            />
+          </View>
+        }
         items={listQuery.data?.items ?? []}
         keyExtractor={(item) => String(item.id)}
         renderMobileItem={renderMobileItem}
@@ -461,6 +486,7 @@ export const MunicipalCorporationMasterScreen: React.FC<
               value={value}
               onChangeText={onChange}
               placeholder={t('masters.municipalCorporation.placeholders.district')}
+              required
               error={errors.district?.message}
             />
           )}
@@ -582,6 +608,12 @@ const styles = StyleSheet.create({
   actionsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    gap: 8,
+  },
+  sortRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
   },
 });

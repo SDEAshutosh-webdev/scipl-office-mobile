@@ -12,6 +12,7 @@ const loadEnv = require(path.join(rootDir, 'scripts', 'load-env.js'));
 export default defineConfig(({ command, mode }) => {
   loadEnv(rootDir, { override: true });
   const isDev = command === 'serve' && mode === 'development';
+  loadEnv.validateApiBaseUrl(process.env.API_BASE_URL, !isDev);
   const webHost = process.env.WEB_HOST || 'localhost';
   const webPort = Number(process.env.WEB_PORT) || 3000;
 
@@ -23,8 +24,6 @@ export default defineConfig(({ command, mode }) => {
     DEFAULT_TIMEZONE: process.env.DEFAULT_TIMEZONE,
     APP_DEEP_LINK_SCHEME: process.env.APP_DEEP_LINK_SCHEME,
     APP_WEB_ORIGIN: process.env.APP_WEB_ORIGIN,
-    ENABLE_DEV_MOCK_LOGIN: process.env.ENABLE_DEV_MOCK_LOGIN,
-    DEV_MOCK_LOGIN_PHONE: process.env.DEV_MOCK_LOGIN_PHONE,
     ENABLE_NATIVE_STORAGE_DIAGNOSTIC: undefined,
   };
 
@@ -53,10 +52,10 @@ export default defineConfig(({ command, mode }) => {
       {
         name: 'watch-root-env',
         configureServer(server) {
-          const envFiles = [path.join(rootDir, '.env'), path.join(rootDir, '.env.local')];
-          server.watcher.add(envFiles);
+          const envFile = path.join(rootDir, '.env');
+          server.watcher.add(envFile);
           const onEnvChange = (changedPath) => {
-            if (envFiles.includes(path.resolve(changedPath))) {
+            if (path.resolve(changedPath) === envFile) {
               server.restart();
             }
           };
@@ -82,6 +81,10 @@ export default defineConfig(({ command, mode }) => {
         {
           find: 'react-native-keychain',
           replacement: path.resolve(__dirname, 'shims/react-native-keychain.web.ts'),
+        },
+        {
+          find: '@react-native/assets-registry/registry',
+          replacement: path.resolve(__dirname, 'shims/assets-registry.web.ts'),
         },
         { find: '@', replacement: path.resolve(__dirname, '../src') },
       ],
@@ -112,8 +115,6 @@ export default defineConfig(({ command, mode }) => {
       'process.env.DEFAULT_TIMEZONE': JSON.stringify(process.env.DEFAULT_TIMEZONE),
       'process.env.APP_DEEP_LINK_SCHEME': JSON.stringify(process.env.APP_DEEP_LINK_SCHEME),
       'process.env.APP_WEB_ORIGIN': JSON.stringify(process.env.APP_WEB_ORIGIN),
-      'process.env.ENABLE_DEV_MOCK_LOGIN': JSON.stringify(process.env.ENABLE_DEV_MOCK_LOGIN),
-      'process.env.DEV_MOCK_LOGIN_PHONE': JSON.stringify(process.env.DEV_MOCK_LOGIN_PHONE),
       'process.env.ENABLE_NATIVE_STORAGE_DIAGNOSTIC': JSON.stringify(undefined),
       global: 'globalThis',
     },

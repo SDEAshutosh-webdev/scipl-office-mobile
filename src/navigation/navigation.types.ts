@@ -68,6 +68,15 @@ export type ProfileStackParamList = {
   DivisionMaster: undefined;
   DepartmentMaster: undefined;
   MunicipalCorporationMaster: undefined;
+  RoleMaster: undefined;
+  ScreenMaster: undefined;
+  RoleScreenPermissions: { roleId?: number } | undefined;
+  WorkStatusMaster: undefined;
+  WorkItemTypeMaster: undefined;
+  WorkPriorityMaster: undefined;
+  WorkSeverityMaster: undefined;
+  WorkDependencyTypeMaster: undefined;
+  WorkHistoryChangeTypeMaster: undefined;
 };
 
 export type MainTabParamList = {

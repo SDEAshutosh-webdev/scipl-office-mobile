@@ -1,1174 +1,976 @@
-# Reference schema data dictionary
-
-Generated from 001-reference-schema.sql. Composite organisation foreign keys enforce tenant identity where applicable. Domain/service validation still required.
-
-## Organisation.Organisation
-
-| Column | SQL type / default |
-|---|---|
-| OrganisationID | `bigint IDENTITY(1,1) NOT NULL` |
-| Code | `nvarchar(100) NOT NULL` |
-| Name | `nvarchar(200) NOT NULL` |
-| TimeZone | `nvarchar(64) NOT NULL DEFAULT N'Asia/Kolkata'` |
-| IsActive | `bit NOT NULL DEFAULT 1` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Organisation_Organisation] PRIMARY KEY ([OrganisationID])`
-- `UNIQUE ([Code])`
-
-## Organisation.Employee
-
-| Column | SQL type / default |
-|---|---|
-| EmployeeID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| EmployeeCode | `nvarchar(100) NOT NULL` |
-| DisplayName | `nvarchar(200) NOT NULL` |
-| ExternalSource | `nvarchar(80) NULL` |
-| ExternalEmployeeKey | `nvarchar(120) NULL` |
-| MobileE164 | `nvarchar(20) NULL` |
-| Email | `nvarchar(254) NULL` |
-| IsActive | `bit NOT NULL DEFAULT 1` |
-| CreatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Organisation_Employee] PRIMARY KEY ([EmployeeID])`
-- `CONSTRAINT [UQ_Organisation_Employee_OrgId] UNIQUE ([OrganisationID],[EmployeeID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `UNIQUE ([OrganisationID],[EmployeeCode])`
-
-## Organisation.Division
-
-| Column | SQL type / default |
-|---|---|
-| DivisionID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| Code | `nvarchar(100) NOT NULL` |
-| Name | `nvarchar(200) NOT NULL` |
-| IsActive | `bit NOT NULL DEFAULT 1` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Organisation_Division] PRIMARY KEY ([DivisionID])`
-- `CONSTRAINT [UQ_Organisation_Division_OrgId] UNIQUE ([OrganisationID],[DivisionID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `UNIQUE ([OrganisationID],[Code])`
-
-## Organisation.Team
-
-| Column | SQL type / default |
-|---|---|
-| TeamID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| DivisionID | `bigint NOT NULL` |
-| Code | `nvarchar(100) NOT NULL` |
-| Name | `nvarchar(200) NOT NULL` |
-| IsActive | `bit NOT NULL DEFAULT 1` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Organisation_Team] PRIMARY KEY ([TeamID])`
-- `CONSTRAINT [UQ_Organisation_Team_OrgId] UNIQUE ([OrganisationID],[TeamID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[DivisionID]) REFERENCES [Organisation].[Division] ([OrganisationID],[DivisionID])`
-- `UNIQUE ([OrganisationID],[DivisionID],[Code])`
-
-## Organisation.Project
-
-| Column | SQL type / default |
-|---|---|
-| ProjectID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| DivisionID | `bigint NOT NULL` |
-| Code | `nvarchar(100) NOT NULL` |
-| Name | `nvarchar(200) NOT NULL` |
-| IsActive | `bit NOT NULL DEFAULT 1` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Organisation_Project] PRIMARY KEY ([ProjectID])`
-- `CONSTRAINT [UQ_Organisation_Project_OrgId] UNIQUE ([OrganisationID],[ProjectID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[DivisionID]) REFERENCES [Organisation].[Division] ([OrganisationID],[DivisionID])`
-- `UNIQUE ([OrganisationID],[DivisionID],[Code])`
-
-## Organisation.DivisionMember
-
-| Column | SQL type / default |
-|---|---|
-| DivisionMemberID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| DivisionID | `bigint NOT NULL` |
-| EmployeeID | `bigint NOT NULL` |
-| ValidFromUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| ValidToUtc | `datetime2(3) NULL` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Organisation_DivisionMember] PRIMARY KEY ([DivisionMemberID])`
-- `CONSTRAINT [UQ_Organisation_DivisionMember_OrgId] UNIQUE ([OrganisationID],[DivisionMemberID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[DivisionID]) REFERENCES [Organisation].[Division] ([OrganisationID],[DivisionID])`
-- `FOREIGN KEY ([OrganisationID],[EmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `CHECK (ValidToUtc IS NULL OR ValidToUtc > ValidFromUtc)`
-
-## Organisation.TeamMember
-
-| Column | SQL type / default |
-|---|---|
-| TeamMemberID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| TeamID | `bigint NOT NULL` |
-| EmployeeID | `bigint NOT NULL` |
-| ValidFromUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| ValidToUtc | `datetime2(3) NULL` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Organisation_TeamMember] PRIMARY KEY ([TeamMemberID])`
-- `CONSTRAINT [UQ_Organisation_TeamMember_OrgId] UNIQUE ([OrganisationID],[TeamMemberID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[TeamID]) REFERENCES [Organisation].[Team] ([OrganisationID],[TeamID])`
-- `FOREIGN KEY ([OrganisationID],[EmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `CHECK (ValidToUtc IS NULL OR ValidToUtc > ValidFromUtc)`
-
-## Organisation.ProjectMember
-
-| Column | SQL type / default |
-|---|---|
-| ProjectMemberID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| ProjectID | `bigint NOT NULL` |
-| EmployeeID | `bigint NOT NULL` |
-| ValidFromUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| ValidToUtc | `datetime2(3) NULL` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Organisation_ProjectMember] PRIMARY KEY ([ProjectMemberID])`
-- `CONSTRAINT [UQ_Organisation_ProjectMember_OrgId] UNIQUE ([OrganisationID],[ProjectMemberID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[ProjectID]) REFERENCES [Organisation].[Project] ([OrganisationID],[ProjectID])`
-- `FOREIGN KEY ([OrganisationID],[EmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `CHECK (ValidToUtc IS NULL OR ValidToUtc > ValidFromUtc)`
-
-## Organisation.ProjectTeam
-
-| Column | SQL type / default |
-|---|---|
-| ProjectTeamID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| ProjectID | `bigint NOT NULL` |
-| TeamID | `bigint NOT NULL` |
-| IsActive | `bit NOT NULL DEFAULT 1` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Organisation_ProjectTeam] PRIMARY KEY ([ProjectTeamID])`
-- `CONSTRAINT [UQ_Organisation_ProjectTeam_OrgId] UNIQUE ([OrganisationID],[ProjectTeamID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[ProjectID]) REFERENCES [Organisation].[Project] ([OrganisationID],[ProjectID])`
-- `FOREIGN KEY ([OrganisationID],[TeamID]) REFERENCES [Organisation].[Team] ([OrganisationID],[TeamID])`
-- `UNIQUE ([OrganisationID],[ProjectID],[TeamID])`
-
-## Organisation.ReportingRelationship
-
-| Column | SQL type / default |
-|---|---|
-| ReportingRelationshipID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| ManagerEmployeeID | `bigint NOT NULL` |
-| EmployeeID | `bigint NOT NULL` |
-| TeamID | `bigint NULL` |
-| ProjectID | `bigint NULL` |
-| DivisionID | `bigint NULL` |
-| ValidFromUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| ValidToUtc | `datetime2(3) NULL` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Organisation_ReportingRelationship] PRIMARY KEY ([ReportingRelationshipID])`
-- `CONSTRAINT [UQ_Organisation_ReportingRelationship_OrgId] UNIQUE ([OrganisationID],[ReportingRelationshipID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[ManagerEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `FOREIGN KEY ([OrganisationID],[EmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `FOREIGN KEY ([OrganisationID],[TeamID]) REFERENCES [Organisation].[Team] ([OrganisationID],[TeamID])`
-- `FOREIGN KEY ([OrganisationID],[ProjectID]) REFERENCES [Organisation].[Project] ([OrganisationID],[ProjectID])`
-- `FOREIGN KEY ([OrganisationID],[DivisionID]) REFERENCES [Organisation].[Division] ([OrganisationID],[DivisionID])`
-- `CHECK (ManagerEmployeeID <> EmployeeID)`
-- `CHECK ((CASE WHEN TeamID IS NULL THEN 0 ELSE 1 END + CASE WHEN ProjectID IS NULL THEN 0 ELSE 1 END + CASE WHEN DivisionID IS NULL THEN 0 ELSE 1 END)=1)`
-- `CHECK (ValidToUtc IS NULL OR ValidToUtc > ValidFromUtc)`
-
-## Identity.UserAccount
-
-| Column | SQL type / default |
-|---|---|
-| UserAccountID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| EmployeeID | `bigint NOT NULL` |
-| LoginIdentifier | `nvarchar(100) NOT NULL` |
-| IsActive | `bit NOT NULL DEFAULT 1` |
-| PermissionVersion | `bigint NOT NULL DEFAULT 1` |
-| CreatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Identity_UserAccount] PRIMARY KEY ([UserAccountID])`
-- `CONSTRAINT [UQ_Identity_UserAccount_OrgId] UNIQUE ([OrganisationID],[UserAccountID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[EmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `UNIQUE ([OrganisationID],[EmployeeID])`
-- `UNIQUE ([OrganisationID],[LoginIdentifier])`
-
-## Identity.UserDevice
-
-| Column | SQL type / default |
-|---|---|
-| UserDeviceID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| UserAccountID | `bigint NOT NULL` |
-| InstallationKey | `uniqueidentifier NOT NULL` |
-| Platform | `varchar(12) NOT NULL` |
-| LastSeenAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| RevokedAtUtc | `datetime2(3) NULL` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Identity_UserDevice] PRIMARY KEY ([UserDeviceID])`
-- `CONSTRAINT [UQ_Identity_UserDevice_OrgId] UNIQUE ([OrganisationID],[UserDeviceID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[UserAccountID]) REFERENCES [Identity].[UserAccount] ([OrganisationID],[UserAccountID])`
-- `UNIQUE ([OrganisationID],[InstallationKey])`
-- `CHECK (Platform IN ('ios','android'))`
-
-## Identity.OtpChallenge
-
-| Column | SQL type / default |
-|---|---|
-| OtpChallengeID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| ChallengeKey | `uniqueidentifier NOT NULL DEFAULT NEWID()` |
-| UserAccountID | `bigint NULL` |
-| IdentifierHash | `binary(32) NOT NULL` |
-| CodeMac | `binary(32) NOT NULL` |
-| ExpiresAtUtc | `datetime2(3) NOT NULL` |
-| Attempts | `int NOT NULL DEFAULT 0` |
-| ConsumedAtUtc | `datetime2(3) NULL` |
-| CreatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Identity_OtpChallenge] PRIMARY KEY ([OtpChallengeID])`
-- `CONSTRAINT [UQ_Identity_OtpChallenge_OrgId] UNIQUE ([OrganisationID],[OtpChallengeID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[UserAccountID]) REFERENCES [Identity].[UserAccount] ([OrganisationID],[UserAccountID])`
-- `UNIQUE ([ChallengeKey])`
-- `CHECK (Attempts >= 0)`
-- `CHECK (ExpiresAtUtc > CreatedAtUtc)`
-
-## AccessControl.Role
-
-| Column | SQL type / default |
-|---|---|
-| RoleID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| Code | `varchar(80) NOT NULL` |
-| Name | `nvarchar(200) NOT NULL` |
-| IsActive | `bit NOT NULL DEFAULT 1` |
-| IsSystem | `bit NOT NULL DEFAULT 0` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_AccessControl_Role] PRIMARY KEY ([RoleID])`
-- `CONSTRAINT [UQ_AccessControl_Role_OrgId] UNIQUE ([OrganisationID],[RoleID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `UNIQUE ([OrganisationID],[Code])`
-
-## AccessControl.Permission
-
-| Column | SQL type / default |
-|---|---|
-| PermissionID | `bigint IDENTITY(1,1) NOT NULL` |
-| Code | `varchar(100) NOT NULL` |
-| Description | `nvarchar(200) NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_AccessControl_Permission] PRIMARY KEY ([PermissionID])`
-- `UNIQUE ([Code])`
-
-## AccessControl.RolePermission
-
-| Column | SQL type / default |
-|---|---|
-| RolePermissionID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| RoleID | `bigint NOT NULL` |
-| PermissionID | `bigint NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_AccessControl_RolePermission] PRIMARY KEY ([RolePermissionID])`
-- `CONSTRAINT [UQ_AccessControl_RolePermission_OrgId] UNIQUE ([OrganisationID],[RolePermissionID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[RoleID]) REFERENCES [AccessControl].[Role] ([OrganisationID],[RoleID])`
-- `FOREIGN KEY ([PermissionID]) REFERENCES [AccessControl].[Permission] ([PermissionID])`
-- `UNIQUE ([OrganisationID],[RoleID],[PermissionID])`
-
-## AccessControl.RoleAssignment
-
-| Column | SQL type / default |
-|---|---|
-| RoleAssignmentID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| EmployeeID | `bigint NOT NULL` |
-| RoleID | `bigint NOT NULL` |
-| ScopeKind | `varchar(16) NOT NULL` |
-| DivisionID | `bigint NULL` |
-| TeamID | `bigint NULL` |
-| ProjectID | `bigint NULL` |
-| GrantedByEmployeeID | `bigint NULL` |
-| ValidFromUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| ValidToUtc | `datetime2(3) NULL` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_AccessControl_RoleAssignment] PRIMARY KEY ([RoleAssignmentID])`
-- `CONSTRAINT [UQ_AccessControl_RoleAssignment_OrgId] UNIQUE ([OrganisationID],[RoleAssignmentID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[EmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `FOREIGN KEY ([OrganisationID],[RoleID]) REFERENCES [AccessControl].[Role] ([OrganisationID],[RoleID])`
-- `FOREIGN KEY ([OrganisationID],[DivisionID]) REFERENCES [Organisation].[Division] ([OrganisationID],[DivisionID])`
-- `FOREIGN KEY ([OrganisationID],[TeamID]) REFERENCES [Organisation].[Team] ([OrganisationID],[TeamID])`
-- `FOREIGN KEY ([OrganisationID],[ProjectID]) REFERENCES [Organisation].[Project] ([OrganisationID],[ProjectID])`
-- `FOREIGN KEY ([OrganisationID],[GrantedByEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `CHECK ((ScopeKind IN ('Organisation','Self') AND DivisionID IS NULL AND TeamID IS NULL AND ProjectID IS NULL) OR (ScopeKind='Division' AND DivisionID IS NOT NULL AND TeamID IS NULL AND ProjectID IS NULL) OR (ScopeKind='Team' AND TeamID IS NOT NULL AND DivisionID IS NULL AND ProjectID IS NULL) OR (ScopeKind='Project' AND ProjectID IS NOT NULL AND DivisionID IS NULL AND TeamID IS NULL))`
-- `CHECK (ValidToUtc IS NULL OR ValidToUtc > ValidFromUtc)`
-
-## AccessControl.AdminDelegation
-
-| Column | SQL type / default |
-|---|---|
-| AdminDelegationID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| AdminRoleAssignmentID | `bigint NOT NULL` |
-| PermissionID | `bigint NOT NULL` |
-| ScopeKind | `varchar(16) NOT NULL` |
-| DivisionID | `bigint NULL` |
-| TeamID | `bigint NULL` |
-| ProjectID | `bigint NULL` |
-| GrantedByEmployeeID | `bigint NOT NULL` |
-| ExpiresAtUtc | `datetime2(3) NULL` |
-| RevokedAtUtc | `datetime2(3) NULL` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_AccessControl_AdminDelegation] PRIMARY KEY ([AdminDelegationID])`
-- `CONSTRAINT [UQ_AccessControl_AdminDelegation_OrgId] UNIQUE ([OrganisationID],[AdminDelegationID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[AdminRoleAssignmentID]) REFERENCES [AccessControl].[RoleAssignment] ([OrganisationID],[RoleAssignmentID])`
-- `FOREIGN KEY ([PermissionID]) REFERENCES [AccessControl].[Permission] ([PermissionID])`
-- `FOREIGN KEY ([OrganisationID],[DivisionID]) REFERENCES [Organisation].[Division] ([OrganisationID],[DivisionID])`
-- `FOREIGN KEY ([OrganisationID],[TeamID]) REFERENCES [Organisation].[Team] ([OrganisationID],[TeamID])`
-- `FOREIGN KEY ([OrganisationID],[ProjectID]) REFERENCES [Organisation].[Project] ([OrganisationID],[ProjectID])`
-- `FOREIGN KEY ([OrganisationID],[GrantedByEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `CHECK ((ScopeKind='Organisation' AND DivisionID IS NULL AND TeamID IS NULL AND ProjectID IS NULL) OR (ScopeKind='Division' AND DivisionID IS NOT NULL AND TeamID IS NULL AND ProjectID IS NULL) OR (ScopeKind='Team' AND TeamID IS NOT NULL AND DivisionID IS NULL AND ProjectID IS NULL) OR (ScopeKind='Project' AND ProjectID IS NOT NULL AND DivisionID IS NULL AND TeamID IS NULL))`
-
-## Identity.UserSession
-
-| Column | SQL type / default |
-|---|---|
-| UserSessionID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| UserAccountID | `bigint NOT NULL` |
-| UserDeviceID | `bigint NOT NULL` |
-| RoleAssignmentID | `bigint NULL` |
-| RefreshFamily | `uniqueidentifier NOT NULL` |
-| RefreshTokenHash | `binary(32) NOT NULL` |
-| ExpiresAtUtc | `datetime2(3) NOT NULL` |
-| RevokedAtUtc | `datetime2(3) NULL` |
-| CreatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| ReplacedBySessionID | `bigint NULL` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Identity_UserSession] PRIMARY KEY ([UserSessionID])`
-- `CONSTRAINT [UQ_Identity_UserSession_OrgId] UNIQUE ([OrganisationID],[UserSessionID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[UserAccountID]) REFERENCES [Identity].[UserAccount] ([OrganisationID],[UserAccountID])`
-- `FOREIGN KEY ([OrganisationID],[UserDeviceID]) REFERENCES [Identity].[UserDevice] ([OrganisationID],[UserDeviceID])`
-- `FOREIGN KEY ([OrganisationID],[RoleAssignmentID]) REFERENCES [AccessControl].[RoleAssignment] ([OrganisationID],[RoleAssignmentID])`
-- `UNIQUE ([RefreshTokenHash])`
-
-## Work.TaskStatusMaster
-
-| Column | SQL type / default |
-|---|---|
-| TaskStatusMasterID | `bigint IDENTITY(1,1) NOT NULL` |
-| Code | `varchar(32) NOT NULL` |
-| Name | `nvarchar(200) NOT NULL` |
-| IsClosed | `bit NOT NULL DEFAULT 0` |
-
-Constraints:
-- `CONSTRAINT [PK_Work_TaskStatusMaster] PRIMARY KEY ([TaskStatusMasterID])`
-- `UNIQUE ([Code])`
-
-## Work.TaskPriorityMaster
-
-| Column | SQL type / default |
-|---|---|
-| TaskPriorityMasterID | `bigint IDENTITY(1,1) NOT NULL` |
-| Code | `varchar(16) NOT NULL` |
-| Name | `nvarchar(200) NOT NULL` |
-| Rank | `int NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Work_TaskPriorityMaster] PRIMARY KEY ([TaskPriorityMasterID])`
-- `UNIQUE ([Code])`
-
-## Work.AssignmentBatch
-
-| Column | SQL type / default |
-|---|---|
-| AssignmentBatchID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| CreatedByEmployeeID | `bigint NOT NULL` |
-| Title | `nvarchar(200) NOT NULL` |
-| CreatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-
-Constraints:
-- `CONSTRAINT [PK_Work_AssignmentBatch] PRIMARY KEY ([AssignmentBatchID])`
-- `CONSTRAINT [UQ_Work_AssignmentBatch_OrgId] UNIQUE ([OrganisationID],[AssignmentBatchID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[CreatedByEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-
-## Work.TaskRecurrence
-
-| Column | SQL type / default |
-|---|---|
-| TaskRecurrenceID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| CreatedByEmployeeID | `bigint NOT NULL` |
-| Title | `nvarchar(200) NOT NULL` |
-| Description | `nvarchar(max) NULL` |
-| PriorityID | `bigint NOT NULL` |
-| WorkflowCode | `varchar(60) NOT NULL DEFAULT 'standard'` |
-| WorkflowVersion | `int NOT NULL DEFAULT 1` |
-| Frequency | `varchar(16) NOT NULL` |
-| Interval | `int NOT NULL DEFAULT 1` |
-| WeekdayMask | `tinyint NULL` |
-| StartLocalDate | `date NOT NULL` |
-| StartLocalTime | `time(0) NOT NULL` |
-| EndLocalDate | `date NULL` |
-| TimeZone | `nvarchar(64) NOT NULL` |
-| DueOffsetMinutes | `int NOT NULL` |
-| EstimatedDurationMinutes | `int NULL` |
-| NextRunAtUtc | `datetime2(3) NOT NULL` |
-| IsActive | `bit NOT NULL DEFAULT 1` |
-| LeaseToken | `uniqueidentifier NULL` |
-| LeaseUntilUtc | `datetime2(3) NULL` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Work_TaskRecurrence] PRIMARY KEY ([TaskRecurrenceID])`
-- `CONSTRAINT [UQ_Work_TaskRecurrence_OrgId] UNIQUE ([OrganisationID],[TaskRecurrenceID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[CreatedByEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `FOREIGN KEY ([PriorityID]) REFERENCES [Work].[TaskPriorityMaster] ([TaskPriorityMasterID])`
-- `CHECK (Frequency IN ('Daily','Weekly','Monthly'))`
-- `CHECK ([Interval] > 0)`
-- `CHECK (DueOffsetMinutes > 0)`
-- `CHECK (EstimatedDurationMinutes IS NULL OR EstimatedDurationMinutes > 0)`
-- `CHECK (EndLocalDate IS NULL OR EndLocalDate >= StartLocalDate)`
-
-## Work.RecurrenceTarget
-
-| Column | SQL type / default |
-|---|---|
-| RecurrenceTargetID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| TaskRecurrenceID | `bigint NOT NULL` |
-| EmployeeID | `bigint NOT NULL` |
-| DivisionID | `bigint NOT NULL` |
-| TeamID | `bigint NULL` |
-| ProjectID | `bigint NULL` |
-| IsActive | `bit NOT NULL DEFAULT 1` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Work_RecurrenceTarget] PRIMARY KEY ([RecurrenceTargetID])`
-- `CONSTRAINT [UQ_Work_RecurrenceTarget_OrgId] UNIQUE ([OrganisationID],[RecurrenceTargetID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[TaskRecurrenceID]) REFERENCES [Work].[TaskRecurrence] ([OrganisationID],[TaskRecurrenceID])`
-- `FOREIGN KEY ([OrganisationID],[EmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `FOREIGN KEY ([OrganisationID],[DivisionID]) REFERENCES [Organisation].[Division] ([OrganisationID],[DivisionID])`
-- `FOREIGN KEY ([OrganisationID],[TeamID]) REFERENCES [Organisation].[Team] ([OrganisationID],[TeamID])`
-- `FOREIGN KEY ([OrganisationID],[ProjectID]) REFERENCES [Organisation].[Project] ([OrganisationID],[ProjectID])`
-- `UNIQUE ([OrganisationID],[TaskRecurrenceID],[EmployeeID],[DivisionID],[TeamID],[ProjectID])`
-
-## Work.Task
-
-| Column | SQL type / default |
-|---|---|
-| TaskID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| Title | `nvarchar(200) NOT NULL` |
-| Description | `nvarchar(max) NULL` |
-| DivisionID | `bigint NOT NULL` |
-| TeamID | `bigint NULL` |
-| ProjectID | `bigint NULL` |
-| CreatedByEmployeeID | `bigint NOT NULL` |
-| OriginalAssignedByEmployeeID | `bigint NOT NULL` |
-| CurrentAssigneeEmployeeID | `bigint NOT NULL` |
-| AssignmentBatchID | `bigint NULL` |
-| TaskRecurrenceID | `bigint NULL` |
-| ParentTaskID | `bigint NULL` |
-| StatusID | `bigint NOT NULL` |
-| PriorityID | `bigint NOT NULL` |
-| WorkflowCode | `varchar(60) NOT NULL DEFAULT 'standard'` |
-| WorkflowVersion | `int NOT NULL DEFAULT 1` |
-| ProgressPercentage | `tinyint NOT NULL DEFAULT 0` |
-| BlockerReason | `nvarchar(1000) NULL` |
-| CreatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| AssignedAtUtc | `datetime2(3) NOT NULL` |
-| DueAtUtc | `datetime2(3) NOT NULL` |
-| UpdatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| EstimatedDurationMinutes | `int NULL` |
-| CompletedAtUtc | `datetime2(3) NULL` |
-| IsArchived | `bit NOT NULL DEFAULT 0` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Work_Task] PRIMARY KEY ([TaskID])`
-- `CONSTRAINT [UQ_Work_Task_OrgId] UNIQUE ([OrganisationID],[TaskID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[DivisionID]) REFERENCES [Organisation].[Division] ([OrganisationID],[DivisionID])`
-- `FOREIGN KEY ([OrganisationID],[TeamID]) REFERENCES [Organisation].[Team] ([OrganisationID],[TeamID])`
-- `FOREIGN KEY ([OrganisationID],[ProjectID]) REFERENCES [Organisation].[Project] ([OrganisationID],[ProjectID])`
-- `FOREIGN KEY ([OrganisationID],[CreatedByEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `FOREIGN KEY ([OrganisationID],[OriginalAssignedByEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `FOREIGN KEY ([OrganisationID],[CurrentAssigneeEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `FOREIGN KEY ([OrganisationID],[AssignmentBatchID]) REFERENCES [Work].[AssignmentBatch] ([OrganisationID],[AssignmentBatchID])`
-- `FOREIGN KEY ([OrganisationID],[TaskRecurrenceID]) REFERENCES [Work].[TaskRecurrence] ([OrganisationID],[TaskRecurrenceID])`
-- `FOREIGN KEY ([StatusID]) REFERENCES [Work].[TaskStatusMaster] ([TaskStatusMasterID])`
-- `FOREIGN KEY ([PriorityID]) REFERENCES [Work].[TaskPriorityMaster] ([TaskPriorityMasterID])`
-- `CHECK (ProgressPercentage BETWEEN 0 AND 100)`
-- `CHECK (DueAtUtc >= AssignedAtUtc)`
-- `CHECK (EstimatedDurationMinutes IS NULL OR EstimatedDurationMinutes > 0)`
-
-## Work.TaskAssignment
-
-| Column | SQL type / default |
-|---|---|
-| TaskAssignmentID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| TaskID | `bigint NOT NULL` |
-| AssignedByEmployeeID | `bigint NOT NULL` |
-| AssignedToEmployeeID | `bigint NOT NULL` |
-| ActorRoleAssignmentID | `bigint NULL` |
-| DivisionID | `bigint NOT NULL` |
-| TeamID | `bigint NULL` |
-| ProjectID | `bigint NULL` |
-| AssignedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| EndedAtUtc | `datetime2(3) NULL` |
-| Reason | `nvarchar(1000) NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Work_TaskAssignment] PRIMARY KEY ([TaskAssignmentID])`
-- `CONSTRAINT [UQ_Work_TaskAssignment_OrgId] UNIQUE ([OrganisationID],[TaskAssignmentID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[TaskID]) REFERENCES [Work].[Task] ([OrganisationID],[TaskID])`
-- `FOREIGN KEY ([OrganisationID],[AssignedByEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `FOREIGN KEY ([OrganisationID],[AssignedToEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `FOREIGN KEY ([OrganisationID],[ActorRoleAssignmentID]) REFERENCES [AccessControl].[RoleAssignment] ([OrganisationID],[RoleAssignmentID])`
-- `FOREIGN KEY ([OrganisationID],[DivisionID]) REFERENCES [Organisation].[Division] ([OrganisationID],[DivisionID])`
-- `FOREIGN KEY ([OrganisationID],[TeamID]) REFERENCES [Organisation].[Team] ([OrganisationID],[TeamID])`
-- `FOREIGN KEY ([OrganisationID],[ProjectID]) REFERENCES [Organisation].[Project] ([OrganisationID],[ProjectID])`
-- `CHECK (EndedAtUtc IS NULL OR EndedAtUtc >= AssignedAtUtc)`
-
-## Work.TaskStatusHistory
-
-| Column | SQL type / default |
-|---|---|
-| TaskStatusHistoryID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| TaskID | `bigint NOT NULL` |
-| ActorEmployeeID | `bigint NOT NULL` |
-| ActorRoleAssignmentID | `bigint NULL` |
-| FromStatusID | `bigint NULL` |
-| ToStatusID | `bigint NOT NULL` |
-| ActionCode | `varchar(40) NOT NULL` |
-| PreviousProgress | `tinyint NULL` |
-| NewProgress | `tinyint NOT NULL` |
-| Reason | `nvarchar(1000) NULL` |
-| OccurredAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| CorrelationID | `uniqueidentifier NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Work_TaskStatusHistory] PRIMARY KEY ([TaskStatusHistoryID])`
-- `CONSTRAINT [UQ_Work_TaskStatusHistory_OrgId] UNIQUE ([OrganisationID],[TaskStatusHistoryID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[TaskID]) REFERENCES [Work].[Task] ([OrganisationID],[TaskID])`
-- `FOREIGN KEY ([OrganisationID],[ActorEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `FOREIGN KEY ([OrganisationID],[ActorRoleAssignmentID]) REFERENCES [AccessControl].[RoleAssignment] ([OrganisationID],[RoleAssignmentID])`
-- `FOREIGN KEY ([FromStatusID]) REFERENCES [Work].[TaskStatusMaster] ([TaskStatusMasterID])`
-- `FOREIGN KEY ([ToStatusID]) REFERENCES [Work].[TaskStatusMaster] ([TaskStatusMasterID])`
-- `CHECK (NewProgress BETWEEN 0 AND 100)`
-- `CHECK (PreviousProgress IS NULL OR PreviousProgress BETWEEN 0 AND 100)`
-
-## Work.TaskReview
-
-| Column | SQL type / default |
-|---|---|
-| TaskReviewID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| TaskID | `bigint NOT NULL` |
-| ReviewerEmployeeID | `bigint NOT NULL` |
-| ReviewKind | `varchar(16) NOT NULL` |
-| Decision | `varchar(16) NOT NULL` |
-| Reason | `nvarchar(1000) NULL` |
-| OccurredAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-
-Constraints:
-- `CONSTRAINT [PK_Work_TaskReview] PRIMARY KEY ([TaskReviewID])`
-- `CONSTRAINT [UQ_Work_TaskReview_OrgId] UNIQUE ([OrganisationID],[TaskReviewID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[TaskID]) REFERENCES [Work].[Task] ([OrganisationID],[TaskID])`
-- `FOREIGN KEY ([OrganisationID],[ReviewerEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `CHECK (ReviewKind IN ('Review','QA'))`
-- `CHECK (Decision IN ('Approved','Rejected'))`
-
-## Work.TaskReviewAssignment
-
-| Column | SQL type / default |
-|---|---|
-| TaskReviewAssignmentID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| TaskID | `bigint NOT NULL` |
-| ReviewerEmployeeID | `bigint NOT NULL` |
-| ReviewKind | `varchar(16) NOT NULL` |
-| AssignedByEmployeeID | `bigint NOT NULL` |
-| AssignedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| EndedAtUtc | `datetime2(3) NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Work_TaskReviewAssignment] PRIMARY KEY ([TaskReviewAssignmentID])`
-- `CONSTRAINT [UQ_Work_TaskReviewAssignment_OrgId] UNIQUE ([OrganisationID],[TaskReviewAssignmentID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[TaskID]) REFERENCES [Work].[Task] ([OrganisationID],[TaskID])`
-- `FOREIGN KEY ([OrganisationID],[ReviewerEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `FOREIGN KEY ([OrganisationID],[AssignedByEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `CHECK (ReviewKind IN ('Review','QA'))`
-- `CHECK (EndedAtUtc IS NULL OR EndedAtUtc >= AssignedAtUtc)`
-
-## Work.TaskComment
-
-| Column | SQL type / default |
-|---|---|
-| TaskCommentID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| TaskID | `bigint NOT NULL` |
-| AuthorEmployeeID | `bigint NOT NULL` |
-| Body | `nvarchar(2000) NOT NULL` |
-| CreatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| IsRedacted | `bit NOT NULL DEFAULT 0` |
-
-Constraints:
-- `CONSTRAINT [PK_Work_TaskComment] PRIMARY KEY ([TaskCommentID])`
-- `CONSTRAINT [UQ_Work_TaskComment_OrgId] UNIQUE ([OrganisationID],[TaskCommentID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[TaskID]) REFERENCES [Work].[Task] ([OrganisationID],[TaskID])`
-- `FOREIGN KEY ([OrganisationID],[AuthorEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-
-## Work.TaskOccurrence
-
-| Column | SQL type / default |
-|---|---|
-| TaskOccurrenceID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| RecurrenceTargetID | `bigint NOT NULL` |
-| ScheduledAtUtc | `datetime2(3) NOT NULL` |
-| TaskID | `bigint NULL` |
-| Outcome | `varchar(16) NOT NULL` |
-| Reason | `nvarchar(1000) NULL` |
-| CreatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-
-Constraints:
-- `CONSTRAINT [PK_Work_TaskOccurrence] PRIMARY KEY ([TaskOccurrenceID])`
-- `CONSTRAINT [UQ_Work_TaskOccurrence_OrgId] UNIQUE ([OrganisationID],[TaskOccurrenceID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[RecurrenceTargetID]) REFERENCES [Work].[RecurrenceTarget] ([OrganisationID],[RecurrenceTargetID])`
-- `FOREIGN KEY ([OrganisationID],[TaskID]) REFERENCES [Work].[Task] ([OrganisationID],[TaskID])`
-- `UNIQUE ([OrganisationID],[RecurrenceTargetID],[ScheduledAtUtc])`
-- `CHECK ((Outcome='Created' AND TaskID IS NOT NULL) OR (Outcome='Skipped' AND TaskID IS NULL))`
-
-## FileStorage.FileMetadata
-
-| Column | SQL type / default |
-|---|---|
-| FileMetadataID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| OwnerEmployeeID | `bigint NOT NULL` |
-| StorageKey | `nvarchar(300) NOT NULL` |
-| OriginalName | `nvarchar(200) NOT NULL` |
-| ContentType | `nvarchar(150) NOT NULL` |
-| SizeBytes | `bigint NOT NULL` |
-| Sha256 | `binary(32) NULL` |
-| State | `varchar(20) NOT NULL` |
-| DurationSeconds | `int NULL` |
-| CreatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_FileStorage_FileMetadata] PRIMARY KEY ([FileMetadataID])`
-- `CONSTRAINT [UQ_FileStorage_FileMetadata_OrgId] UNIQUE ([OrganisationID],[FileMetadataID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[OwnerEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `UNIQUE ([OrganisationID],[StorageKey])`
-- `CHECK (State IN ('PendingUpload','PendingScan','Ready','Rejected','Deleted'))`
-- `CHECK (SizeBytes >= 0)`
-
-## FileStorage.UploadSession
-
-| Column | SQL type / default |
-|---|---|
-| UploadSessionID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| FileMetadataID | `bigint NOT NULL` |
-| UploadKey | `uniqueidentifier NOT NULL DEFAULT NEWID()` |
-| ExpiresAtUtc | `datetime2(3) NOT NULL` |
-| FinalizedAtUtc | `datetime2(3) NULL` |
-| CreatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_FileStorage_UploadSession] PRIMARY KEY ([UploadSessionID])`
-- `CONSTRAINT [UQ_FileStorage_UploadSession_OrgId] UNIQUE ([OrganisationID],[UploadSessionID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[FileMetadataID]) REFERENCES [FileStorage].[FileMetadata] ([OrganisationID],[FileMetadataID])`
-- `UNIQUE ([UploadKey])`
-
-## Work.TaskAttachment
-
-| Column | SQL type / default |
-|---|---|
-| TaskAttachmentID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| TaskID | `bigint NOT NULL` |
-| FileMetadataID | `bigint NOT NULL` |
-| AddedByEmployeeID | `bigint NOT NULL` |
-| AddedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-
-Constraints:
-- `CONSTRAINT [PK_Work_TaskAttachment] PRIMARY KEY ([TaskAttachmentID])`
-- `CONSTRAINT [UQ_Work_TaskAttachment_OrgId] UNIQUE ([OrganisationID],[TaskAttachmentID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[TaskID]) REFERENCES [Work].[Task] ([OrganisationID],[TaskID])`
-- `FOREIGN KEY ([OrganisationID],[FileMetadataID]) REFERENCES [FileStorage].[FileMetadata] ([OrganisationID],[FileMetadataID])`
-- `FOREIGN KEY ([OrganisationID],[AddedByEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `UNIQUE ([OrganisationID],[TaskID],[FileMetadataID])`
-
-## Work.RecurrenceAttachment
-
-| Column | SQL type / default |
-|---|---|
-| RecurrenceAttachmentID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| TaskRecurrenceID | `bigint NOT NULL` |
-| FileMetadataID | `bigint NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Work_RecurrenceAttachment] PRIMARY KEY ([RecurrenceAttachmentID])`
-- `CONSTRAINT [UQ_Work_RecurrenceAttachment_OrgId] UNIQUE ([OrganisationID],[RecurrenceAttachmentID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[TaskRecurrenceID]) REFERENCES [Work].[TaskRecurrence] ([OrganisationID],[TaskRecurrenceID])`
-- `FOREIGN KEY ([OrganisationID],[FileMetadataID]) REFERENCES [FileStorage].[FileMetadata] ([OrganisationID],[FileMetadataID])`
-- `UNIQUE ([OrganisationID],[TaskRecurrenceID],[FileMetadataID])`
-
-## Attendance.AttendancePunch
-
-| Column | SQL type / default |
-|---|---|
-| AttendancePunchID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| EmployeeID | `bigint NOT NULL` |
-| SourceCode | `varchar(40) NOT NULL` |
-| ExternalPunchKey | `nvarchar(150) NOT NULL` |
-| PunchedAtUtc | `datetime2(3) NOT NULL` |
-| PunchKind | `varchar(10) NOT NULL` |
-| ImportedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-
-Constraints:
-- `CONSTRAINT [PK_Attendance_AttendancePunch] PRIMARY KEY ([AttendancePunchID])`
-- `CONSTRAINT [UQ_Attendance_AttendancePunch_OrgId] UNIQUE ([OrganisationID],[AttendancePunchID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[EmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `UNIQUE ([OrganisationID],[SourceCode],[ExternalPunchKey])`
-- `CHECK (PunchKind IN ('In','Out','Unknown'))`
-
-## Attendance.AttendanceRecord
-
-| Column | SQL type / default |
-|---|---|
-| AttendanceRecordID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| EmployeeID | `bigint NOT NULL` |
-| BusinessDate | `date NOT NULL` |
-| CheckInAtUtc | `datetime2(3) NULL` |
-| CheckOutAtUtc | `datetime2(3) NULL` |
-| StatusCode | `varchar(16) NOT NULL` |
-| SourceCode | `varchar(40) NOT NULL` |
-| IsFinal | `bit NOT NULL DEFAULT 0` |
-| UpdatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Attendance_AttendanceRecord] PRIMARY KEY ([AttendanceRecordID])`
-- `CONSTRAINT [UQ_Attendance_AttendanceRecord_OrgId] UNIQUE ([OrganisationID],[AttendanceRecordID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[EmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `UNIQUE ([OrganisationID],[EmployeeID],[BusinessDate])`
-- `CHECK (StatusCode IN ('Present','Late','Absent','Leave','Off','Unknown'))`
-- `CHECK (CheckOutAtUtc IS NULL OR CheckInAtUtc IS NULL OR CheckOutAtUtc >= CheckInAtUtc)`
-
-## Attendance.LeaveRecord
-
-| Column | SQL type / default |
-|---|---|
-| LeaveRecordID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| EmployeeID | `bigint NOT NULL` |
-| StartDate | `date NOT NULL` |
-| EndDate | `date NOT NULL` |
-| SourceCode | `varchar(40) NOT NULL` |
-| ExternalLeaveKey | `nvarchar(150) NOT NULL` |
-| StatusCode | `varchar(20) NOT NULL` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Attendance_LeaveRecord] PRIMARY KEY ([LeaveRecordID])`
-- `CONSTRAINT [UQ_Attendance_LeaveRecord_OrgId] UNIQUE ([OrganisationID],[LeaveRecordID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[EmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `UNIQUE ([OrganisationID],[SourceCode],[ExternalLeaveKey])`
-- `CHECK (EndDate >= StartDate)`
-
-## Attendance.ImportCheckpoint
-
-| Column | SQL type / default |
-|---|---|
-| ImportCheckpointID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| SourceCode | `varchar(40) NOT NULL` |
-| CursorValue | `nvarchar(500) NULL` |
-| UpdatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Attendance_ImportCheckpoint] PRIMARY KEY ([ImportCheckpointID])`
-- `CONSTRAINT [UQ_Attendance_ImportCheckpoint_OrgId] UNIQUE ([OrganisationID],[ImportCheckpointID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `UNIQUE ([OrganisationID],[SourceCode])`
-
-## System.AuditLog
-
-| Column | SQL type / default |
-|---|---|
-| AuditLogID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| ActorEmployeeID | `bigint NULL` |
-| ActorRoleAssignmentID | `bigint NULL` |
-| ResourceType | `varchar(40) NOT NULL` |
-| ResourceID | `bigint NOT NULL` |
-| ActionCode | `varchar(80) NOT NULL` |
-| SafeDetailsJson | `nvarchar(max) NULL` |
-| OccurredAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| CorrelationID | `uniqueidentifier NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_System_AuditLog] PRIMARY KEY ([AuditLogID])`
-- `CONSTRAINT [UQ_System_AuditLog_OrgId] UNIQUE ([OrganisationID],[AuditLogID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[ActorEmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `FOREIGN KEY ([OrganisationID],[ActorRoleAssignmentID]) REFERENCES [AccessControl].[RoleAssignment] ([OrganisationID],[RoleAssignmentID])`
-- `CHECK (SafeDetailsJson IS NULL OR ISJSON(SafeDetailsJson)=1)`
-
-## System.OutboxMessage
-
-| Column | SQL type / default |
-|---|---|
-| OutboxMessageID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| EventID | `uniqueidentifier NOT NULL DEFAULT NEWID()` |
-| EventType | `varchar(80) NOT NULL` |
-| SchemaVersion | `int NOT NULL DEFAULT 1` |
-| AggregateID | `bigint NOT NULL` |
-| PayloadJson | `nvarchar(max) NOT NULL` |
-| OccurredAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| NextAttemptAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| AttemptCount | `int NOT NULL DEFAULT 0` |
-| State | `varchar(16) NOT NULL DEFAULT 'Pending'` |
-| LeaseToken | `uniqueidentifier NULL` |
-| LeaseUntilUtc | `datetime2(3) NULL` |
-| CompletedAtUtc | `datetime2(3) NULL` |
-| LastError | `nvarchar(1000) NULL` |
-| CorrelationID | `uniqueidentifier NOT NULL` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_System_OutboxMessage] PRIMARY KEY ([OutboxMessageID])`
-- `CONSTRAINT [UQ_System_OutboxMessage_OrgId] UNIQUE ([OrganisationID],[OutboxMessageID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `UNIQUE ([EventID])`
-- `CHECK (ISJSON(PayloadJson)=1)`
-- `CHECK (AttemptCount >= 0)`
-- `CHECK (State IN ('Pending','Processing','Completed','DeadLetter'))`
-
-## System.ConsumerInbox
-
-| Column | SQL type / default |
-|---|---|
-| ConsumerInboxID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| ConsumerCode | `varchar(80) NOT NULL` |
-| EventID | `uniqueidentifier NOT NULL` |
-| ProcessedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-
-Constraints:
-- `CONSTRAINT [PK_System_ConsumerInbox] PRIMARY KEY ([ConsumerInboxID])`
-- `CONSTRAINT [UQ_System_ConsumerInbox_OrgId] UNIQUE ([OrganisationID],[ConsumerInboxID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `UNIQUE ([OrganisationID],[ConsumerCode],[EventID])`
-
-## System.ScheduledJob
-
-| Column | SQL type / default |
-|---|---|
-| ScheduledJobID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| JobKey | `nvarchar(200) NOT NULL` |
-| JobType | `varchar(60) NOT NULL` |
-| PayloadJson | `nvarchar(max) NOT NULL` |
-| NextRunAtUtc | `datetime2(3) NOT NULL` |
-| LeaseToken | `uniqueidentifier NULL` |
-| LeaseUntilUtc | `datetime2(3) NULL` |
-| State | `varchar(16) NOT NULL DEFAULT 'Pending'` |
-| AttemptCount | `int NOT NULL DEFAULT 0` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_System_ScheduledJob] PRIMARY KEY ([ScheduledJobID])`
-- `CONSTRAINT [UQ_System_ScheduledJob_OrgId] UNIQUE ([OrganisationID],[ScheduledJobID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `UNIQUE ([OrganisationID],[JobKey])`
-- `CHECK (ISJSON(PayloadJson)=1)`
-- `CHECK (State IN ('Pending','Processing','Completed','DeadLetter'))`
-
-## System.IdempotencyRecord
-
-| Column | SQL type / default |
-|---|---|
-| IdempotencyRecordID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| UserAccountID | `bigint NOT NULL` |
-| RoleAssignmentID | `bigint NOT NULL` |
-| OperationCode | `varchar(80) NOT NULL` |
-| RequestKey | `varchar(100) NOT NULL` |
-| RequestHash | `binary(32) NOT NULL` |
-| ResponseStatus | `int NULL` |
-| ResponseJson | `nvarchar(max) NULL` |
-| CreatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| ExpiresAtUtc | `datetime2(3) NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_System_IdempotencyRecord] PRIMARY KEY ([IdempotencyRecordID])`
-- `CONSTRAINT [UQ_System_IdempotencyRecord_OrgId] UNIQUE ([OrganisationID],[IdempotencyRecordID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[UserAccountID]) REFERENCES [Identity].[UserAccount] ([OrganisationID],[UserAccountID])`
-- `FOREIGN KEY ([OrganisationID],[RoleAssignmentID]) REFERENCES [AccessControl].[RoleAssignment] ([OrganisationID],[RoleAssignmentID])`
-- `UNIQUE ([OrganisationID],[UserAccountID],[RoleAssignmentID],[OperationCode],[RequestKey])`
-- `CHECK (ResponseJson IS NULL OR ISJSON(ResponseJson)=1)`
-
-## Notification.Notification
-
-| Column | SQL type / default |
-|---|---|
-| NotificationID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| EventID | `uniqueidentifier NOT NULL` |
-| EventType | `varchar(80) NOT NULL` |
-| ResourceType | `varchar(40) NOT NULL` |
-| ResourceID | `bigint NOT NULL` |
-| CreatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-
-Constraints:
-- `CONSTRAINT [PK_Notification_Notification] PRIMARY KEY ([NotificationID])`
-- `CONSTRAINT [UQ_Notification_Notification_OrgId] UNIQUE ([OrganisationID],[NotificationID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `UNIQUE ([OrganisationID],[EventID])`
-
-## Notification.NotificationRecipient
-
-| Column | SQL type / default |
-|---|---|
-| NotificationRecipientID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| NotificationID | `bigint NOT NULL` |
-| EmployeeID | `bigint NOT NULL` |
-| ReadAtUtc | `datetime2(3) NULL` |
-| CreatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Notification_NotificationRecipient] PRIMARY KEY ([NotificationRecipientID])`
-- `CONSTRAINT [UQ_Notification_NotificationRecipient_OrgId] UNIQUE ([OrganisationID],[NotificationRecipientID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[NotificationID]) REFERENCES [Notification].[Notification] ([OrganisationID],[NotificationID])`
-- `FOREIGN KEY ([OrganisationID],[EmployeeID]) REFERENCES [Organisation].[Employee] ([OrganisationID],[EmployeeID])`
-- `UNIQUE ([OrganisationID],[NotificationID],[EmployeeID])`
-
-## Notification.DeviceToken
-
-| Column | SQL type / default |
-|---|---|
-| DeviceTokenID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| UserDeviceID | `bigint NOT NULL` |
-| Provider | `varchar(20) NOT NULL` |
-| TokenCiphertext | `varbinary(max) NOT NULL` |
-| TokenHash | `binary(32) NOT NULL` |
-| IsActive | `bit NOT NULL DEFAULT 1` |
-| UpdatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Notification_DeviceToken] PRIMARY KEY ([DeviceTokenID])`
-- `CONSTRAINT [UQ_Notification_DeviceToken_OrgId] UNIQUE ([OrganisationID],[DeviceTokenID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[UserDeviceID]) REFERENCES [Identity].[UserDevice] ([OrganisationID],[UserDeviceID])`
-- `UNIQUE ([OrganisationID],[Provider],[TokenHash])`
-
-## Notification.DeliveryAttempt
-
-| Column | SQL type / default |
-|---|---|
-| DeliveryAttemptID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| NotificationRecipientID | `bigint NOT NULL` |
-| DeviceTokenID | `bigint NOT NULL` |
-| AttemptNo | `int NOT NULL` |
-| State | `varchar(16) NOT NULL` |
-| NextAttemptAtUtc | `datetime2(3) NULL` |
-| ProviderMessageID | `nvarchar(200) NULL` |
-| SafeError | `nvarchar(500) NULL` |
-| CreatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Notification_DeliveryAttempt] PRIMARY KEY ([DeliveryAttemptID])`
-- `CONSTRAINT [UQ_Notification_DeliveryAttempt_OrgId] UNIQUE ([OrganisationID],[DeliveryAttemptID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[NotificationRecipientID]) REFERENCES [Notification].[NotificationRecipient] ([OrganisationID],[NotificationRecipientID])`
-- `FOREIGN KEY ([OrganisationID],[DeviceTokenID]) REFERENCES [Notification].[DeviceToken] ([OrganisationID],[DeviceTokenID])`
-- `UNIQUE ([OrganisationID],[NotificationRecipientID],[DeviceTokenID],[AttemptNo])`
-- `CHECK (AttemptNo > 0)`
-- `CHECK (State IN ('Pending','Accepted','Failed','DeadLetter'))`
-
-## Settings.UserPreference
-
-| Column | SQL type / default |
-|---|---|
-| UserPreferenceID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| UserAccountID | `bigint NOT NULL` |
-| PreferenceJson | `nvarchar(max) NOT NULL` |
-| UpdatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Settings_UserPreference] PRIMARY KEY ([UserPreferenceID])`
-- `CONSTRAINT [UQ_Settings_UserPreference_OrgId] UNIQUE ([OrganisationID],[UserPreferenceID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[UserAccountID]) REFERENCES [Identity].[UserAccount] ([OrganisationID],[UserAccountID])`
-- `UNIQUE ([OrganisationID],[UserAccountID])`
-- `CHECK (ISJSON(PreferenceJson)=1)`
-
-## Settings.DashboardPreference
-
-| Column | SQL type / default |
-|---|---|
-| DashboardPreferenceID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| UserAccountID | `bigint NOT NULL` |
-| RoleAssignmentID | `bigint NOT NULL` |
-| WidgetOrderJson | `nvarchar(max) NOT NULL` |
-| UpdatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Settings_DashboardPreference] PRIMARY KEY ([DashboardPreferenceID])`
-- `CONSTRAINT [UQ_Settings_DashboardPreference_OrgId] UNIQUE ([OrganisationID],[DashboardPreferenceID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[UserAccountID]) REFERENCES [Identity].[UserAccount] ([OrganisationID],[UserAccountID])`
-- `FOREIGN KEY ([OrganisationID],[RoleAssignmentID]) REFERENCES [AccessControl].[RoleAssignment] ([OrganisationID],[RoleAssignmentID])`
-- `UNIQUE ([OrganisationID],[UserAccountID],[RoleAssignmentID])`
-- `CHECK (ISJSON(WidgetOrderJson)=1)`
-
-## Settings.Favourite
-
-| Column | SQL type / default |
-|---|---|
-| FavouriteID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| UserAccountID | `bigint NOT NULL` |
-| RoleAssignmentID | `bigint NOT NULL` |
-| ResourceType | `varchar(30) NOT NULL` |
-| ResourceID | `bigint NOT NULL` |
-| UpdatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-
-Constraints:
-- `CONSTRAINT [PK_Settings_Favourite] PRIMARY KEY ([FavouriteID])`
-- `CONSTRAINT [UQ_Settings_Favourite_OrgId] UNIQUE ([OrganisationID],[FavouriteID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[UserAccountID]) REFERENCES [Identity].[UserAccount] ([OrganisationID],[UserAccountID])`
-- `FOREIGN KEY ([OrganisationID],[RoleAssignmentID]) REFERENCES [AccessControl].[RoleAssignment] ([OrganisationID],[RoleAssignmentID])`
-- `UNIQUE ([OrganisationID],[UserAccountID],[RoleAssignmentID],[ResourceType],[ResourceID])`
-- `CHECK (ResourceType IN ('Employee','Division','Team','Project','Task'))`
-
-## Settings.RecentResource
-
-| Column | SQL type / default |
-|---|---|
-| RecentResourceID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| UserAccountID | `bigint NOT NULL` |
-| RoleAssignmentID | `bigint NOT NULL` |
-| ResourceType | `varchar(30) NOT NULL` |
-| ResourceID | `bigint NOT NULL` |
-| UpdatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-
-Constraints:
-- `CONSTRAINT [PK_Settings_RecentResource] PRIMARY KEY ([RecentResourceID])`
-- `CONSTRAINT [UQ_Settings_RecentResource_OrgId] UNIQUE ([OrganisationID],[RecentResourceID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `FOREIGN KEY ([OrganisationID],[UserAccountID]) REFERENCES [Identity].[UserAccount] ([OrganisationID],[UserAccountID])`
-- `FOREIGN KEY ([OrganisationID],[RoleAssignmentID]) REFERENCES [AccessControl].[RoleAssignment] ([OrganisationID],[RoleAssignmentID])`
-- `UNIQUE ([OrganisationID],[UserAccountID],[RoleAssignmentID],[ResourceType],[ResourceID])`
-- `CHECK (ResourceType IN ('Employee','Division','Team','Project','Task'))`
-
-## Settings.FeatureFlag
-
-| Column | SQL type / default |
-|---|---|
-| FeatureFlagID | `bigint IDENTITY(1,1) NOT NULL` |
-| OrganisationID | `bigint NOT NULL` |
-| Code | `varchar(80) NOT NULL` |
-| IsEnabled | `bit NOT NULL DEFAULT 0` |
-| UpdatedAtUtc | `datetime2(3) NOT NULL DEFAULT SYSUTCDATETIME()` |
-| RowVersion | `rowversion NOT NULL` |
-
-Constraints:
-- `CONSTRAINT [PK_Settings_FeatureFlag] PRIMARY KEY ([FeatureFlagID])`
-- `CONSTRAINT [UQ_Settings_FeatureFlag_OrgId] UNIQUE ([OrganisationID],[FeatureFlagID])`
-- `FOREIGN KEY ([OrganisationID]) REFERENCES [Organisation].[Organisation] ([OrganisationID])`
-- `UNIQUE ([OrganisationID],[Code])`
+# Data Dictionary — DirectorDashboard-Database (TaskAppDb, rev fabd638)
+
+> **Generated directly from:** DirectorDashboard-Database/src/sql/modules/01_DirectorDashBoard/01_base_schema.sql
+> **Schema:** [dbo] (34 tables; INT IDENTITY(1,1) NOT FOR REPLICATION primary keys; zero UNIQUEIDENTIFIER columns; Database-First).
+
+## Table Summary
+
+| Table | Columns | Active/Deletion Flags | RowVersion | Temporal |
+|---|---:|---|---|---|
+| [dbo].[ConfigurationDefinitions] | 17 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[ConfigurationValues] | 16 | IsActive / MarkedForDeletion | Yes | Yes (ConfigurationValuesHistory) |
+| [dbo].[ClientConfigBundles] | 13 | IsActive / MarkedForDeletion | No | No |
+| [dbo].[FeatureFlags] | 16 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[Divisions] | 13 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[Departments] | 13 | IsActive / MarkedForDeletion | No | No |
+| [dbo].[MunicipalCorporations] | 16 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[Roles] | 13 | IsActive / MarkedForDeletion | No | No |
+| [dbo].[Permissions] | 11 | IsActive / MarkedForDeletion | No | No |
+| [dbo].[RolePermissions] | 10 | IsActive / MarkedForDeletion | No | No |
+| [dbo].[Screens] | 8 | IsActive / — | No | No |
+| [dbo].[RoleScreenPermissions] | 11 | IsActive / — | No | No |
+| [dbo].[Users] | 31 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[UserCompanyAccounts] | 18 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[UserDeviceSessions] | 15 | IsActive / MarkedForDeletion | No | No |
+| [dbo].[UserScopeBindings] | 14 | IsActive / MarkedForDeletion | No | No |
+| [dbo].[AuthorityDelegations] | 16 | IsActive / MarkedForDeletion | No | No |
+| [dbo].[SecurityAuditLogs] | 14 | IsActive / — | No | No |
+| [dbo].[WorkStatuses] | 18 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[WorkItemTypes] | 13 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[WorkPriorities] | 15 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[WorkSeverities] | 15 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[WorkDependencyTypes] | 13 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[WorkHistoryChangeTypes] | 14 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[TeamMemberRoles] | 14 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[Teams] | 17 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[TeamMembers] | 14 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[TeamRolePermissions] | 19 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[TaskSubScreens] | 15 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[WorkProjects] | 22 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[WorkItems] | 45 | IsActive / MarkedForDeletion | Yes | No |
+| [dbo].[WorkItemDependencies] | 10 | IsActive / MarkedForDeletion | No | No |
+| [dbo].[WorkItemChecklists] | 14 | IsActive / MarkedForDeletion | No | No |
+| [dbo].[WorkItemHistory] | 10 | IsActive / — | No | No |
+
+### [dbo].[ConfigurationDefinitions]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| ConfigKey | NVARCHAR(100) NOT NULL | NOT NULL |
+| Category | NVARCHAR(50) NOT NULL | NOT NULL |
+| DataType | NVARCHAR(30) NOT NULL | NOT NULL |
+| DefaultValue | NVARCHAR(MAX) NOT NULL | NOT NULL |
+| ValidationRegex | NVARCHAR(300) NULL | NULL |
+| Description | NVARCHAR(500) NOT NULL | NOT NULL |
+| IsClientExposed | BIT NOT NULL CONSTRAINT [DF_ConfigurationDefinitions_IsClientExposed] DEFAULT (0) | NOT NULL |
+| RequiresRestart | BIT NOT NULL CONSTRAINT [DF_ConfigurationDefinitions_RequiresRestart] DEFAULT (0) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_ConfigurationDefinitions_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_ConfigurationDefinitions_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_ConfigurationDefinitions_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_ConfigurationDefinitions: PRIMARY KEY CLUSTERED ([Id])
+- UQ_ConfigurationDefinitions_ConfigKey: UNIQUE ([ConfigKey])
+
+### [dbo].[ConfigurationValues]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| DefinitionId | INT NOT NULL | NOT NULL |
+| ScopeLevel | NVARCHAR(20) NOT NULL | NOT NULL |
+| ScopeId | INT NULL | NULL |
+| ConfigValue | NVARCHAR(MAX) NOT NULL | NOT NULL |
+| Version | INT NOT NULL CONSTRAINT [DF_ConfigurationValues_Version] DEFAULT (1) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_ConfigurationValues_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_ConfigurationValues_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_ConfigurationValues_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedDate | DATETIME NOT NULL CONSTRAINT [DF_ConfigurationValues_UpdatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| SysStartTime | DATETIME2(0) GENERATED ALWAYS AS ROW START NOT NULL | NOT NULL |
+| SysEndTime | DATETIME2(0) GENERATED ALWAYS AS ROW END NOT NULL | NOT NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_ConfigurationValues: PRIMARY KEY CLUSTERED ([Id])
+- UQ_ConfigurationValues_Scope: UNIQUE ([DefinitionId], [ScopeLevel], [ScopeId])
+- FK_ConfigurationValues_ConfigurationDefinitions: FOREIGN KEY ([DefinitionId]) REFERENCES [dbo].[ConfigurationDefinitions]([Id]) ON DELETE CASCADE
+
+### [dbo].[ClientConfigBundles]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| Platform | NVARCHAR(30) NOT NULL | NOT NULL |
+| BundleVersion | NVARCHAR(30) NOT NULL | NOT NULL |
+| BundleHashSha256 | NVARCHAR(64) NOT NULL | NOT NULL |
+| PublishedAtUtc | DATETIME2(3) NOT NULL CONSTRAINT [DF_ClientConfigBundles_PublishedAtUtc] DEFAULT (GETDATE()) | NOT NULL |
+| PublishedBy | NVARCHAR(100) NOT NULL | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_ClientConfigBundles_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_ClientConfigBundles_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_ClientConfigBundles_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+
+**Constraints:**
+- PK_ClientConfigBundles: PRIMARY KEY CLUSTERED ([Id])
+- UQ_ClientConfigBundles_Platform: UNIQUE ([Platform])
+
+### [dbo].[FeatureFlags]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| FlagKey | NVARCHAR(100) NOT NULL | NOT NULL |
+| IsEnabled | BIT NOT NULL CONSTRAINT [DF_FeatureFlags_IsEnabled] DEFAULT (0) | NOT NULL |
+| RolloutPercentage | INT NOT NULL CONSTRAINT [DF_FeatureFlags_RolloutPercentage] DEFAULT (100) | NOT NULL |
+| AllowedRoleTiers | NVARCHAR(200) NULL | NULL |
+| TargetDivisionIdsJson | NVARCHAR(MAX) NULL | NULL |
+| Description | NVARCHAR(500) NOT NULL | NOT NULL |
+| ExpirationDateUtc | DATETIME2(3) NULL | NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_FeatureFlags_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_FeatureFlags_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_FeatureFlags_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedDate | DATETIME NOT NULL CONSTRAINT [DF_FeatureFlags_UpdatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_FeatureFlags: PRIMARY KEY CLUSTERED ([Id])
+- UQ_FeatureFlags_FlagKey: UNIQUE ([FlagKey])
+- CK_FeatureFlags_RolloutPercentage: CHECK ([RolloutPercentage] BETWEEN 0 AND 100)
+- CK_FeatureFlags_TargetDivisionIdsJson: CHECK ([TargetDivisionIdsJson] IS NULL OR ISJSON([TargetDivisionIdsJson]) = 1)
+
+### [dbo].[Divisions]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| Name | NVARCHAR(100) NOT NULL | NOT NULL |
+| Code | NVARCHAR(10) NOT NULL | NOT NULL |
+| HeadquartersCity | NVARCHAR(100) NOT NULL | NOT NULL |
+| DisplayOrder | INT NOT NULL CONSTRAINT [DF_Divisions_DisplayOrder] DEFAULT (0) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_Divisions_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_Divisions_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_Divisions_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| CreatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| UpdatedBy | INT NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_Divisions: PRIMARY KEY CLUSTERED ([Id])
+- UQ_Divisions_Code: UNIQUE ([Code])
+- UQ_Divisions_Name: UNIQUE ([Name])
+
+### [dbo].[Departments]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| Code | NVARCHAR(30) NOT NULL | NOT NULL |
+| Name | NVARCHAR(100) NOT NULL | NOT NULL |
+| Description | NVARCHAR(300) NULL | NULL |
+| StandardStaffRatio | DECIMAL(5, 2) NOT NULL CONSTRAINT [DF_Departments_StandardStaffRatio] DEFAULT (0.20) | NOT NULL |
+| DisplayOrder | INT NOT NULL CONSTRAINT [DF_Departments_DisplayOrder] DEFAULT (0) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_Departments_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_Departments_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_Departments_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+
+**Constraints:**
+- PK_Departments: PRIMARY KEY CLUSTERED ([Id])
+- UQ_Departments_Code: UNIQUE ([Code])
+
+### [dbo].[MunicipalCorporations]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| DivisionId | INT NOT NULL | NOT NULL |
+| CorporationName | NVARCHAR(150) NOT NULL | NOT NULL |
+| ShortCode | NVARCHAR(20) NOT NULL | NOT NULL |
+| District | NVARCHAR(100) NOT NULL | NOT NULL |
+| HeadOfficeAddress | NVARCHAR(300) NULL | NULL |
+| GstNumber | NVARCHAR(20) NULL | NULL |
+| PanNumber | NVARCHAR(15) NULL | NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_MunicipalCorporations_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_MunicipalCorporations_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_MunicipalCorporations_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_MunicipalCorporations: PRIMARY KEY CLUSTERED ([Id])
+- UQ_MunicipalCorporations_ShortCode: UNIQUE ([ShortCode])
+- FK_MunicipalCorporations_Divisions: FOREIGN KEY ([DivisionId]) REFERENCES [dbo].[Divisions]([Id])
+
+### [dbo].[Roles]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| RoleTier | INT NOT NULL | NOT NULL |
+| RoleCode | NVARCHAR(50) NOT NULL | NOT NULL |
+| RoleName | NVARCHAR(100) NOT NULL | NOT NULL |
+| Description | NVARCHAR(300) NOT NULL | NOT NULL |
+| IsSystemRole | BIT NOT NULL CONSTRAINT [DF_Roles_IsSystemRole] DEFAULT (1) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_Roles_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_Roles_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_Roles_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+
+**Constraints:**
+- PK_Roles: PRIMARY KEY CLUSTERED ([Id])
+- UQ_Roles_RoleCode: UNIQUE ([RoleCode])
+
+### [dbo].[Permissions]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| PermissionCode | NVARCHAR(100) NOT NULL | NOT NULL |
+| Module | NVARCHAR(50) NOT NULL | NOT NULL |
+| Description | NVARCHAR(300) NOT NULL | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_Permissions_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_Permissions_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_Permissions_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+
+**Constraints:**
+- PK_Permissions: PRIMARY KEY CLUSTERED ([Id])
+- UQ_Permissions_PermissionCode: UNIQUE ([PermissionCode])
+
+### [dbo].[RolePermissions]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| RoleId | INT NOT NULL | NOT NULL |
+| PermissionId | INT NOT NULL | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_RolePermissions_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_RolePermissions_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_RolePermissions_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+
+**Constraints:**
+- PK_RolePermissions: PRIMARY KEY CLUSTERED ([Id])
+- UQ_RolePermissions_Role_Permission: UNIQUE ([RoleId], [PermissionId])
+- FK_RolePermissions_Roles: FOREIGN KEY ([RoleId]) REFERENCES [dbo].[Roles]([Id]) ON DELETE CASCADE
+- FK_RolePermissions_Permissions: FOREIGN KEY ([PermissionId]) REFERENCES [dbo].[Permissions]([Id]) ON DELETE CASCADE
+
+### [dbo].[Screens]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| ScreenCode | NVARCHAR(50) NOT NULL | NOT NULL |
+| ScreenName | NVARCHAR(100) NOT NULL | NOT NULL |
+| Module | NVARCHAR(50) NOT NULL | NOT NULL |
+| RoutePath | NVARCHAR(150) NOT NULL | NOT NULL |
+| DisplayOrder | INT NOT NULL CONSTRAINT [DF_Screens_DisplayOrder] DEFAULT (1) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_Screens_IsActive] DEFAULT (1) | NOT NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_Screens_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+
+**Constraints:**
+- PK_Screens: PRIMARY KEY CLUSTERED ([Id])
+- UQ_Screens_ScreenCode: UNIQUE ([ScreenCode])
+
+### [dbo].[RoleScreenPermissions]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| RoleId | INT NOT NULL | NOT NULL |
+| ScreenId | INT NOT NULL | NOT NULL |
+| CanView | BIT NOT NULL CONSTRAINT [DF_RSP_CanView] DEFAULT (0) | NOT NULL |
+| CanCreate | BIT NOT NULL CONSTRAINT [DF_RSP_CanCreate] DEFAULT (0) | NOT NULL |
+| CanEdit | BIT NOT NULL CONSTRAINT [DF_RSP_CanEdit] DEFAULT (0) | NOT NULL |
+| CanDelete | BIT NOT NULL CONSTRAINT [DF_RSP_CanDelete] DEFAULT (0) | NOT NULL |
+| CanExport | BIT NOT NULL CONSTRAINT [DF_RSP_CanExport] DEFAULT (0) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_RSP_IsActive] DEFAULT (1) | NOT NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_RSP_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+
+**Constraints:**
+- PK_RoleScreenPermissions: PRIMARY KEY CLUSTERED ([Id])
+- FK_RSP_Roles: FOREIGN KEY ([RoleId]) REFERENCES [dbo].[Roles]([Id]) ON DELETE CASCADE
+- FK_RSP_Screens: FOREIGN KEY ([ScreenId]) REFERENCES [dbo].[Screens]([Id]) ON DELETE CASCADE
+- UQ_RSP_Role_Screen: UNIQUE ([RoleId], [ScreenId])
+
+### [dbo].[Users]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| EmployeeCode | NVARCHAR(50) NOT NULL | NOT NULL |
+| FullName | NVARCHAR(150) NOT NULL | NOT NULL |
+| Email | NVARCHAR(150) NULL | NULL |
+| PhoneNumber | NVARCHAR(20) NOT NULL | NOT NULL |
+| PasswordHash | NVARCHAR(MAX) NULL | NULL |
+| PrimaryRoleId | INT NOT NULL | NOT NULL |
+| WorkMode | NVARCHAR(30) NOT NULL CONSTRAINT [DF_Users_WorkMode] DEFAULT ('FIELD_SITE') | NOT NULL |
+| HomeDivisionId | INT NOT NULL | NOT NULL |
+| AdministrativeManagerId | INT NULL | NULL |
+| OperationalSiteManagerId | INT NULL | NULL |
+| DeviceUuid | NVARCHAR(100) NULL | NULL |
+| DeviceModel | NVARCHAR(100) NULL | NULL |
+| IsBiometricLoginEnabled | BIT NOT NULL CONSTRAINT [DF_Users_IsBiometricLoginEnabled] DEFAULT (0) | NOT NULL |
+| SourceSystem | NVARCHAR(20) NOT NULL CONSTRAINT [DF_Users_SourceSystem] DEFAULT ('LOCAL') | NOT NULL |
+| ExternalUserId | NVARCHAR(50) NULL | NULL |
+| ExternalCompany | NVARCHAR(20) NULL | NULL |
+| CurrentDepartmentName | NVARCHAR(150) NULL | NULL |
+| CurrentProjectName | NVARCHAR(200) NULL | NULL |
+| LastSyncedAtUtc | DATETIME2(3) NULL | NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_Users_IsActive] DEFAULT (1) | NOT NULL |
+| IsSuspended | BIT NOT NULL CONSTRAINT [DF_Users_IsSuspended] DEFAULT (0) | NOT NULL |
+| SuspensionReason | NVARCHAR(300) NULL | NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_Users_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_Users_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| LastLoginAtUtc | DATETIME2(3) NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_Users: PRIMARY KEY CLUSTERED ([Id])
+- UQ_Users_EmployeeCode: UNIQUE ([EmployeeCode])
+- FK_Users_Roles: FOREIGN KEY ([PrimaryRoleId]) REFERENCES [dbo].[Roles]([Id])
+- FK_Users_Divisions: FOREIGN KEY ([HomeDivisionId]) REFERENCES [dbo].[Divisions]([Id])
+- FK_Users_AdminManager: FOREIGN KEY ([AdministrativeManagerId]) REFERENCES [dbo].[Users]([Id])
+- FK_Users_SiteManager: FOREIGN KEY ([OperationalSiteManagerId]) REFERENCES [dbo].[Users]([Id])
+
+### [dbo].[UserCompanyAccounts]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| UserId | INT NOT NULL | NOT NULL |
+| CompanyCode | NVARCHAR(10) NOT NULL | NOT NULL |
+| ExternalEmpCode | NVARCHAR(50) NOT NULL | NOT NULL |
+| Designation | NVARCHAR(100) NULL | NULL |
+| Department | NVARCHAR(100) NULL | NULL |
+| LeftDate | DATETIME NULL | NULL |
+| ExternalUserTypeId | INT NULL | NULL |
+| ExternalRoleName | NVARCHAR(50) NULL | NULL |
+| LastSyncedAtUtc | DATETIME2(3) NOT NULL CONSTRAINT [DF_UserCompanyAccounts_LastSyncedAtUtc] DEFAULT (GETDATE()) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_UserCompanyAccounts_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_UserCompanyAccounts_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_UserCompanyAccounts_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_UserCompanyAccounts: PRIMARY KEY CLUSTERED ([Id])
+- FK_UserCompanyAccounts_Users: FOREIGN KEY ([UserId]) REFERENCES [dbo].[Users]([Id]) ON DELETE CASCADE
+- UQ_UserCompanyAccounts_User_Company: UNIQUE ([UserId], [CompanyCode])
+
+### [dbo].[UserDeviceSessions]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| UserId | INT NOT NULL | NOT NULL |
+| RefreshTokenHash | NVARCHAR(256) NOT NULL | NOT NULL |
+| DeviceUuid | NVARCHAR(100) NOT NULL | NOT NULL |
+| AppVersion | NVARCHAR(30) NOT NULL | NOT NULL |
+| IpAddress | NVARCHAR(45) NOT NULL | NOT NULL |
+| ExpiresAtUtc | DATETIME2(3) NOT NULL | NOT NULL |
+| IsRevoked | BIT NOT NULL CONSTRAINT [DF_UserDeviceSessions_IsRevoked] DEFAULT (0) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_UserDeviceSessions_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_UserDeviceSessions_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_UserDeviceSessions_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+
+**Constraints:**
+- PK_UserDeviceSessions: PRIMARY KEY CLUSTERED ([Id])
+- FK_UserDeviceSessions_Users: FOREIGN KEY ([UserId]) REFERENCES [dbo].[Users]([Id]) ON DELETE CASCADE
+
+### [dbo].[UserScopeBindings]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| UserId | INT NOT NULL | NOT NULL |
+| ScopeType | NVARCHAR(30) NOT NULL | NOT NULL |
+| ScopeEntityId | INT NOT NULL | NOT NULL |
+| CanWrite | BIT NOT NULL CONSTRAINT [DF_UserScopeBindings_CanWrite] DEFAULT (0) | NOT NULL |
+| CanApprove | BIT NOT NULL CONSTRAINT [DF_UserScopeBindings_CanApprove] DEFAULT (0) | NOT NULL |
+| AssignedAtUtc | DATETIME2(3) NOT NULL CONSTRAINT [DF_UserScopeBindings_AssignedAtUtc] DEFAULT (GETDATE()) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_UserScopeBindings_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_UserScopeBindings_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_UserScopeBindings_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+
+**Constraints:**
+- PK_UserScopeBindings: PRIMARY KEY CLUSTERED ([Id])
+- UQ_UserScopeBindings_Scope: UNIQUE ([UserId], [ScopeType], [ScopeEntityId])
+- FK_UserScopeBindings_Users: FOREIGN KEY ([UserId]) REFERENCES [dbo].[Users]([Id]) ON DELETE CASCADE
+
+### [dbo].[AuthorityDelegations]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| DelegatorUserId | INT NOT NULL | NOT NULL |
+| DelegateeUserId | INT NOT NULL | NOT NULL |
+| EffectiveFromUtc | DATETIME2(3) NOT NULL | NOT NULL |
+| EffectiveUntilUtc | DATETIME2(3) NOT NULL | NOT NULL |
+| HandoverReason | NVARCHAR(300) NOT NULL | NOT NULL |
+| IsRevoked | BIT NOT NULL CONSTRAINT [DF_AuthorityDelegations_IsRevoked] DEFAULT (0) | NOT NULL |
+| RevokedAtUtc | DATETIME2(3) NULL | NULL |
+| ApprovedByDirectorId | INT NOT NULL | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_AuthorityDelegations_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_AuthorityDelegations_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_AuthorityDelegations_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+
+**Constraints:**
+- PK_AuthorityDelegations: PRIMARY KEY CLUSTERED ([Id])
+- FK_AuthorityDelegations_Delegator: FOREIGN KEY ([DelegatorUserId]) REFERENCES [dbo].[Users]([Id])
+- FK_AuthorityDelegations_Delegatee: FOREIGN KEY ([DelegateeUserId]) REFERENCES [dbo].[Users]([Id])
+- FK_AuthorityDelegations_ApprovedByDirector: FOREIGN KEY ([ApprovedByDirectorId]) REFERENCES [dbo].[Users]([Id])
+- CK_AuthorityDelegations_Window: CHECK ([EffectiveUntilUtc] > [EffectiveFromUtc])
+
+### [dbo].[SecurityAuditLogs]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| UserId | INT NULL | NULL |
+| ActionType | NVARCHAR(100) NOT NULL | NOT NULL |
+| ResourceTarget | NVARCHAR(100) NOT NULL | NOT NULL |
+| IpAddress | NVARCHAR(45) NOT NULL | NOT NULL |
+| UserAgent | NVARCHAR(300) NULL | NULL |
+| GeoCoordinates | NVARCHAR(50) NULL | NULL |
+| PayloadSummary | NVARCHAR(MAX) NULL | NULL |
+| TimestampUtc | DATETIME2(3) NOT NULL CONSTRAINT [DF_SecurityAuditLogs_TimestampUtc] DEFAULT (GETDATE()) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_SecurityAuditLogs_IsActive] DEFAULT (1) | NOT NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_SecurityAuditLogs_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+
+**Constraints:**
+- PK_SecurityAuditLogs: PRIMARY KEY CLUSTERED ([Id])
+- FK_SecurityAuditLogs_Users: FOREIGN KEY ([UserId]) REFERENCES [dbo].[Users]([Id]) ON DELETE SET NULL
+
+### [dbo].[WorkStatuses]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| StatusCode | NVARCHAR(50) NOT NULL | NOT NULL |
+| StatusName | NVARCHAR(100) NOT NULL | NOT NULL |
+| ScopeType | NVARCHAR(30) NOT NULL CONSTRAINT [DF_WorkStatuses_ScopeType] DEFAULT ('WORK_ITEM') | NOT NULL |
+| Category | NVARCHAR(30) NOT NULL | NOT NULL |
+| ColorHex | NVARCHAR(10) NULL | NULL |
+| DisplayOrder | INT NOT NULL CONSTRAINT [DF_WorkStatuses_DisplayOrder] DEFAULT (0) | NOT NULL |
+| IsInitialState | BIT NOT NULL CONSTRAINT [DF_WorkStatuses_IsInitialState] DEFAULT (0) | NOT NULL |
+| IsClosedState | BIT NOT NULL CONSTRAINT [DF_WorkStatuses_IsClosedState] DEFAULT (0) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_WorkStatuses_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_WorkStatuses_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| Description | NVARCHAR(300) NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_WorkStatuses_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_WorkStatuses: PRIMARY KEY CLUSTERED ([Id])
+- UQ_WorkStatuses_Code_Scope: UNIQUE ([StatusCode], [ScopeType])
+- CK_WorkStatuses_Scope: CHECK ([ScopeType] IN ('WORK_ITEM', 'PROJECT'))
+- CK_WorkStatuses_Category: CHECK ([Category] IN ('TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'))
+
+### [dbo].[WorkItemTypes]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| TypeCode | NVARCHAR(30) NOT NULL | NOT NULL |
+| TypeName | NVARCHAR(100) NOT NULL | NOT NULL |
+| Description | NVARCHAR(300) NULL | NULL |
+| DisplayOrder | INT NOT NULL CONSTRAINT [DF_WorkItemTypes_DisplayOrder] DEFAULT (0) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_WorkItemTypes_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_WorkItemTypes_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_WorkItemTypes_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_WorkItemTypes: PRIMARY KEY CLUSTERED ([Id])
+- UQ_WorkItemTypes_TypeCode: UNIQUE ([TypeCode])
+- CK_WorkItemTypes_TypeCode: CHECK ([TypeCode] IN ('TASK', 'SUBTASK', 'BUG', 'FIELD_ACTIVITY'))
+
+### [dbo].[WorkPriorities]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| PriorityCode | NVARCHAR(20) NOT NULL | NOT NULL |
+| PriorityName | NVARCHAR(50) NOT NULL | NOT NULL |
+| PriorityLevel | INT NOT NULL CONSTRAINT [DF_WorkPriorities_PriorityLevel] DEFAULT (1) | NOT NULL |
+| ColorHex | NVARCHAR(10) NULL | NULL |
+| DisplayOrder | INT NOT NULL CONSTRAINT [DF_WorkPriorities_DisplayOrder] DEFAULT (0) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_WorkPriorities_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_WorkPriorities_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| Description | NVARCHAR(300) NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_WorkPriorities_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_WorkPriorities: PRIMARY KEY CLUSTERED ([Id])
+- UQ_WorkPriorities_PriorityCode: UNIQUE ([PriorityCode])
+
+### [dbo].[WorkSeverities]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| SeverityCode | NVARCHAR(20) NOT NULL | NOT NULL |
+| SeverityName | NVARCHAR(50) NOT NULL | NOT NULL |
+| SeverityLevel | INT NOT NULL CONSTRAINT [DF_WorkSeverities_SeverityLevel] DEFAULT (1) | NOT NULL |
+| ColorHex | NVARCHAR(10) NULL | NULL |
+| DisplayOrder | INT NOT NULL CONSTRAINT [DF_WorkSeverities_DisplayOrder] DEFAULT (0) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_WorkSeverities_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_WorkSeverities_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| Description | NVARCHAR(300) NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_WorkSeverities_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_WorkSeverities: PRIMARY KEY CLUSTERED ([Id])
+- UQ_WorkSeverities_SeverityCode: UNIQUE ([SeverityCode])
+
+### [dbo].[WorkDependencyTypes]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| TypeCode | NVARCHAR(30) NOT NULL | NOT NULL |
+| TypeName | NVARCHAR(100) NOT NULL | NOT NULL |
+| Description | NVARCHAR(300) NULL | NULL |
+| DisplayOrder | INT NOT NULL CONSTRAINT [DF_WorkDependencyTypes_DisplayOrder] DEFAULT (0) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_WorkDependencyTypes_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_WorkDependencyTypes_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_WorkDependencyTypes_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_WorkDependencyTypes: PRIMARY KEY CLUSTERED ([Id])
+- UQ_WorkDependencyTypes_TypeCode: UNIQUE ([TypeCode])
+
+### [dbo].[WorkHistoryChangeTypes]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| ChangeTypeCode | NVARCHAR(40) NOT NULL | NOT NULL |
+| ChangeTypeName | NVARCHAR(100) NOT NULL | NOT NULL |
+| Category | NVARCHAR(50) NULL | NULL |
+| Description | NVARCHAR(300) NULL | NULL |
+| DisplayOrder | INT NOT NULL CONSTRAINT [DF_WorkHistoryChangeTypes_DisplayOrder] DEFAULT (0) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_WorkHistoryChangeTypes_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_WorkHistoryChangeTypes_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_WorkHistoryChangeTypes_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_WorkHistoryChangeTypes: PRIMARY KEY CLUSTERED ([Id])
+- UQ_WorkHistoryChangeTypes_ChangeTypeCode: UNIQUE ([ChangeTypeCode])
+
+### [dbo].[TeamMemberRoles]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| RoleCode | NVARCHAR(30) NOT NULL | NOT NULL |
+| RoleName | NVARCHAR(100) NOT NULL | NOT NULL |
+| Description | NVARCHAR(300) NULL | NULL |
+| DisplayOrder | INT NOT NULL CONSTRAINT [DF_TeamMemberRoles_DisplayOrder] DEFAULT (0) | NOT NULL |
+| ColorHex | NVARCHAR(10) NOT NULL CONSTRAINT [DF_TeamMemberRoles_ColorHex] DEFAULT ('#94A3B8') | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_TeamMemberRoles_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_TeamMemberRoles_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_TeamMemberRoles_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_TeamMemberRoles: PRIMARY KEY CLUSTERED ([Id])
+- UQ_TeamMemberRoles_RoleCode: UNIQUE ([RoleCode])
+
+### [dbo].[Teams]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| TeamCode | NVARCHAR(50) NOT NULL | NOT NULL |
+| TeamName | NVARCHAR(150) NOT NULL | NOT NULL |
+| DivisionId | INT NOT NULL | NOT NULL |
+| MunicipalCorporationId | INT NULL | NULL |
+| DepartmentId | INT NULL | NULL |
+| ManagerUserId | INT NOT NULL | NOT NULL |
+| LeadUserId | INT NOT NULL | NOT NULL |
+| Description | NVARCHAR(500) NULL | NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_Teams_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_Teams_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_Teams_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_Teams: PRIMARY KEY CLUSTERED ([Id])
+- UQ_Teams_TeamCode: UNIQUE ([TeamCode])
+- FK_Teams_Divisions: FOREIGN KEY ([DivisionId]) REFERENCES [dbo].[Divisions]([Id])
+- FK_Teams_MunicipalCorporations: FOREIGN KEY ([MunicipalCorporationId]) REFERENCES [dbo].[MunicipalCorporations]([Id])
+- FK_Teams_Departments: FOREIGN KEY ([DepartmentId]) REFERENCES [dbo].[Departments]([Id])
+- FK_Teams_ManagerUser: FOREIGN KEY ([ManagerUserId]) REFERENCES [dbo].[Users]([Id])
+- FK_Teams_LeadUser: FOREIGN KEY ([LeadUserId]) REFERENCES [dbo].[Users]([Id])
+
+### [dbo].[TeamMembers]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| TeamId | INT NOT NULL | NOT NULL |
+| UserId | INT NOT NULL | NOT NULL |
+| MemberRoleId | INT NOT NULL | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_TeamMembers_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_TeamMembers_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| JoinedDate | DATE NOT NULL CONSTRAINT [DF_TeamMembers_JoinedDate] DEFAULT (CONVERT(DATE, GETDATE())) | NOT NULL |
+| LeftDate | DATE NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_TeamMembers_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_TeamMembers: PRIMARY KEY CLUSTERED ([Id])
+- UQ_TeamMembers_Team_User_Role: UNIQUE ([TeamId], [UserId], [MemberRoleId])
+- FK_TeamMembers_Teams: FOREIGN KEY ([TeamId]) REFERENCES [dbo].[Teams]([Id]) ON DELETE CASCADE
+- FK_TeamMembers_Users: FOREIGN KEY ([UserId]) REFERENCES [dbo].[Users]([Id])
+- FK_TeamMembers_TeamMemberRoles: FOREIGN KEY ([MemberRoleId]) REFERENCES [dbo].[TeamMemberRoles]([Id])
+
+### [dbo].[TeamRolePermissions]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| TeamMemberRoleId | INT NOT NULL | NOT NULL |
+| SubScreenCode | NVARCHAR(50) NOT NULL | NOT NULL |
+| SubScreenName | NVARCHAR(100) NOT NULL | NOT NULL |
+| CanView | BIT NOT NULL CONSTRAINT [DF_TeamRolePerms_CanView] DEFAULT (0) | NOT NULL |
+| CanCreate | BIT NOT NULL CONSTRAINT [DF_TeamRolePerms_CanCreate] DEFAULT (0) | NOT NULL |
+| CanEdit | BIT NOT NULL CONSTRAINT [DF_TeamRolePerms_CanEdit] DEFAULT (0) | NOT NULL |
+| CanDelete | BIT NOT NULL CONSTRAINT [DF_TeamRolePerms_CanDelete] DEFAULT (0) | NOT NULL |
+| CanAssign | BIT NOT NULL CONSTRAINT [DF_TeamRolePerms_CanAssign] DEFAULT (0) | NOT NULL |
+| CanVerify | BIT NOT NULL CONSTRAINT [DF_TeamRolePerms_CanVerify] DEFAULT (0) | NOT NULL |
+| CanClose | BIT NOT NULL CONSTRAINT [DF_TeamRolePerms_CanClose] DEFAULT (0) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_TeamRolePerms_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_TeamRolePerms_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_TeamRolePerms_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_TeamRolePermissions: PRIMARY KEY CLUSTERED ([Id])
+- UQ_TeamRolePermissions_Role_Screen: UNIQUE ([TeamMemberRoleId], [SubScreenCode])
+- FK_TeamRolePermissions_TeamMemberRoles: FOREIGN KEY ([TeamMemberRoleId]) REFERENCES [dbo].[TeamMemberRoles]([Id]) ON DELETE CASCADE
+
+### [dbo].[TaskSubScreens]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| SubScreenCode | NVARCHAR(50) NOT NULL | NOT NULL |
+| SubScreenName | NVARCHAR(100) NOT NULL | NOT NULL |
+| Module | NVARCHAR(50) NOT NULL | NOT NULL |
+| RoutePath | NVARCHAR(150) NOT NULL | NOT NULL |
+| SupportedActions | NVARCHAR(200) NOT NULL | NOT NULL |
+| DisplayOrder | INT NOT NULL CONSTRAINT [DF_TaskSubScreens_DisplayOrder] DEFAULT (1) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_TaskSubScreens_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_TaskSubScreens_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_TaskSubScreens_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| CreatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| UpdatedBy | INT NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_TaskSubScreens: PRIMARY KEY CLUSTERED ([Id])
+- UQ_TaskSubScreens_SubScreenCode: UNIQUE ([SubScreenCode])
+
+### [dbo].[WorkProjects]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| ProjectKey | NVARCHAR(20) NOT NULL | NOT NULL |
+| ProjectName | NVARCHAR(150) NOT NULL | NOT NULL |
+| Description | NVARCHAR(MAX) NULL | NULL |
+| DivisionId | INT NOT NULL | NOT NULL |
+| MunicipalCorporationId | INT NULL | NULL |
+| DepartmentId | INT NULL | NULL |
+| ProjectManagerUserId | INT NULL | NULL |
+| LeadCoordinatorUserId | INT NULL | NULL |
+| Methodology | NVARCHAR(30) NOT NULL CONSTRAINT [DF_WorkProjects_Methodology] DEFAULT ('TASK_MANAGEMENT') | NOT NULL |
+| StartDate | DATE NULL | NULL |
+| TargetEndDate | DATE NULL | NULL |
+| ActualEndDate | DATE NULL | NULL |
+| StatusId | INT NOT NULL | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_WorkProjects_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_WorkProjects_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_WorkProjects_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_WorkProjects: PRIMARY KEY CLUSTERED ([Id])
+- UQ_WorkProjects_ProjectKey: UNIQUE ([ProjectKey])
+- FK_WorkProjects_Divisions: FOREIGN KEY ([DivisionId]) REFERENCES [dbo].[Divisions]([Id])
+- FK_WorkProjects_MunicipalCorporations: FOREIGN KEY ([MunicipalCorporationId]) REFERENCES [dbo].[MunicipalCorporations]([Id])
+- FK_WorkProjects_Departments: FOREIGN KEY ([DepartmentId]) REFERENCES [dbo].[Departments]([Id])
+- FK_WorkProjects_ProjectManager: FOREIGN KEY ([ProjectManagerUserId]) REFERENCES [dbo].[Users]([Id])
+- FK_WorkProjects_LeadCoordinator: FOREIGN KEY ([LeadCoordinatorUserId]) REFERENCES [dbo].[Users]([Id])
+- FK_WorkProjects_WorkStatuses: FOREIGN KEY ([StatusId]) REFERENCES [dbo].[WorkStatuses]([Id])
+- CK_WorkProjects_Methodology: CHECK ([Methodology] = 'TASK_MANAGEMENT')
+- CK_WorkProjects_Dates: CHECK ([TargetEndDate] IS NULL OR [StartDate] IS NULL OR [TargetEndDate] >= [StartDate])
+
+### [dbo].[WorkItems]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| ProjectId | INT NOT NULL | NOT NULL |
+| ParentWorkItemId | INT NULL | NULL |
+| ItemKey | NVARCHAR(40) NOT NULL | NOT NULL |
+| ItemTypeId | INT NOT NULL | NOT NULL |
+| Title | NVARCHAR(250) NOT NULL | NOT NULL |
+| Description | NVARCHAR(MAX) NULL | NULL |
+| AcceptanceCriteria | NVARCHAR(MAX) NULL | NULL |
+| StatusId | INT NOT NULL | NOT NULL |
+| PriorityId | INT NOT NULL | NOT NULL |
+| SeverityId | INT NULL | NULL |
+| EstimatedHours | DECIMAL(7, 2) NULL | NULL |
+| ActualHours | DECIMAL(7, 2) NULL | NULL |
+| TargetQuantity | DECIMAL(12, 2) NULL | NULL |
+| CompletedQuantity | DECIMAL(12, 2) NULL | NULL |
+| TeamId | INT NULL | NULL |
+| ManagerUserId | INT NULL | NULL |
+| LeadUserId | INT NULL | NULL |
+| AssigneeUserId | INT NULL | NULL |
+| TesterUserId | INT NULL | NULL |
+| ReporterUserId | INT NOT NULL | NOT NULL |
+| IsLeadOwnTask | BIT NOT NULL CONSTRAINT [DF_WorkItems_IsLeadOwnTask] DEFAULT (0) | NOT NULL |
+| ReopenCount | INT NOT NULL CONSTRAINT [DF_WorkItems_ReopenCount] DEFAULT (0) | NOT NULL |
+| LeadReviewCount | INT NOT NULL CONSTRAINT [DF_WorkItems_LeadReviewCount] DEFAULT (0) | NOT NULL |
+| TestingCycleCount | INT NOT NULL CONSTRAINT [DF_WorkItems_TestingCycleCount] DEFAULT (0) | NOT NULL |
+| StartDate | DATE NULL | NULL |
+| DueDate | DATE NOT NULL CONSTRAINT [DF_WorkItems_DueDate] DEFAULT (DATEADD(DAY, 7, CONVERT(DATE, GETDATE()))) | NOT NULL |
+| SubmittedToLeadDate | DATETIME NULL | NULL |
+| ForwardedToTesterDate | DATETIME NULL | NULL |
+| LastReopenedDate | DATETIME NULL | NULL |
+| LastReopenedByUserId | INT NULL | NULL |
+| ReopenReason | NVARCHAR(500) NULL | NULL |
+| CompletedDate | DATETIME NULL | NULL |
+| IsBlocked | BIT NOT NULL CONSTRAINT [DF_WorkItems_IsBlocked] DEFAULT (0) | NOT NULL |
+| BlockedReason | NVARCHAR(500) NULL | NULL |
+| Tags | NVARCHAR(500) NULL | NULL |
+| MetadataJson | NVARCHAR(MAX) NULL | NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_WorkItems_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_WorkItems_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_WorkItems_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+| RowVersion | ROWVERSION NOT NULL | NOT NULL |
+
+**Constraints:**
+- PK_WorkItems: PRIMARY KEY CLUSTERED ([Id])
+- UQ_WorkItems_ProjectKey: UNIQUE ([ProjectId], [ItemKey])
+- UQ_WorkItems_Id_Project: UNIQUE ([Id], [ProjectId])
+- FK_WorkItems_WorkProjects: FOREIGN KEY ([ProjectId]) REFERENCES [dbo].[WorkProjects]([Id])
+- FK_WorkItems_ParentWorkItems: FOREIGN KEY ([ParentWorkItemId], [ProjectId]) REFERENCES [dbo].[WorkItems]([Id], [ProjectId])
+- FK_WorkItems_WorkItemTypes: FOREIGN KEY ([ItemTypeId]) REFERENCES [dbo].[WorkItemTypes]([Id])
+- FK_WorkItems_WorkPriorities: FOREIGN KEY ([PriorityId]) REFERENCES [dbo].[WorkPriorities]([Id])
+- FK_WorkItems_WorkSeverities: FOREIGN KEY ([SeverityId]) REFERENCES [dbo].[WorkSeverities]([Id])
+- FK_WorkItems_Teams: FOREIGN KEY ([TeamId]) REFERENCES [dbo].[Teams]([Id])
+- FK_WorkItems_ManagerUser: FOREIGN KEY ([ManagerUserId]) REFERENCES [dbo].[Users]([Id])
+- FK_WorkItems_LeadUser: FOREIGN KEY ([LeadUserId]) REFERENCES [dbo].[Users]([Id])
+- FK_WorkItems_AssigneeUser: FOREIGN KEY ([AssigneeUserId]) REFERENCES [dbo].[Users]([Id])
+- FK_WorkItems_TesterUser: FOREIGN KEY ([TesterUserId]) REFERENCES [dbo].[Users]([Id])
+- FK_WorkItems_ReporterUser: FOREIGN KEY ([ReporterUserId]) REFERENCES [dbo].[Users]([Id])
+- FK_WorkItems_LastReopenedByUser: FOREIGN KEY ([LastReopenedByUserId]) REFERENCES [dbo].[Users]([Id])
+- FK_WorkItems_WorkStatuses: FOREIGN KEY ([StatusId]) REFERENCES [dbo].[WorkStatuses]([Id])
+- CK_WorkItems_NotOwnParent: CHECK ([ParentWorkItemId] IS NULL OR [ParentWorkItemId] <> [Id])
+- CK_WorkItems_Hours: CHECK (([EstimatedHours] IS NULL OR [EstimatedHours] >= 0) AND ([ActualHours] IS NULL OR [ActualHours] >= 0))
+- CK_WorkItems_Quantities: CHECK (([TargetQuantity] IS NULL OR [TargetQuantity] >= 0) AND ([CompletedQuantity] IS NULL OR [CompletedQuantity] >= 0))
+- CK_WorkItems_Dates: CHECK ([StartDate] IS NULL OR [DueDate] >= [StartDate])
+- CK_WorkItems_Metrics: CHECK ([ReopenCount] >= 0 AND [LeadReviewCount] >= 0 AND [TestingCycleCount] >= 0)
+- CK_WorkItems_MetadataJson: CHECK ([MetadataJson] IS NULL OR ISJSON([MetadataJson]) = 1)
+
+### [dbo].[WorkItemDependencies]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| PredecessorItemId | INT NOT NULL | NOT NULL |
+| SuccessorItemId | INT NOT NULL | NOT NULL |
+| DependencyTypeId | INT NOT NULL | NOT NULL |
+| Notes | NVARCHAR(500) NULL | NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_WorkItemDependencies_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_WorkItemDependencies_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_WorkItemDependencies_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+
+**Constraints:**
+- PK_WorkItemDependencies: PRIMARY KEY CLUSTERED ([Id])
+- UQ_WorkItemDependencies_Pair: UNIQUE ([PredecessorItemId], [SuccessorItemId], [DependencyTypeId])
+- FK_WorkItemDependencies_Predecessor: FOREIGN KEY ([PredecessorItemId]) REFERENCES [dbo].[WorkItems]([Id])
+- FK_WorkItemDependencies_Successor: FOREIGN KEY ([SuccessorItemId]) REFERENCES [dbo].[WorkItems]([Id])
+- FK_WorkItemDependencies_WorkDependencyTypes: FOREIGN KEY ([DependencyTypeId]) REFERENCES [dbo].[WorkDependencyTypes]([Id])
+- CK_WorkItemDependencies_NoSelf: CHECK ([PredecessorItemId] <> [SuccessorItemId])
+
+### [dbo].[WorkItemChecklists]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| WorkItemId | INT NOT NULL | NOT NULL |
+| Title | NVARCHAR(300) NOT NULL | NOT NULL |
+| IsCompleted | BIT NOT NULL CONSTRAINT [DF_WorkItemChecklists_IsCompleted] DEFAULT (0) | NOT NULL |
+| CompletedByUserId | INT NULL | NULL |
+| CompletedDate | DATETIME NULL | NULL |
+| DisplayOrder | INT NOT NULL CONSTRAINT [DF_WorkItemChecklists_DisplayOrder] DEFAULT (0) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_WorkItemChecklists_IsActive] DEFAULT (1) | NOT NULL |
+| MarkedForDeletion | BIT NOT NULL CONSTRAINT [DF_WorkItemChecklists_MarkedForDeletion] DEFAULT (0) | NOT NULL |
+| MarkedForDeletionDate | DATETIME NULL | NULL |
+| CreatedBy | INT NULL | NULL |
+| CreatedDate | DATETIME NOT NULL CONSTRAINT [DF_WorkItemChecklists_CreatedDate] DEFAULT (GETDATE()) | NOT NULL |
+| UpdatedBy | INT NULL | NULL |
+| UpdatedDate | DATETIME NULL | NULL |
+
+**Constraints:**
+- PK_WorkItemChecklists: PRIMARY KEY CLUSTERED ([Id])
+- FK_WorkItemChecklists_WorkItems: FOREIGN KEY ([WorkItemId]) REFERENCES [dbo].[WorkItems]([Id]) ON DELETE CASCADE
+- FK_WorkItemChecklists_Users: FOREIGN KEY ([CompletedByUserId]) REFERENCES [dbo].[Users]([Id])
+
+### [dbo].[WorkItemHistory]
+
+| Column | Definition | Nullability |
+|---|---|---|
+| Id | INT IDENTITY(1,1) NOT FOR REPLICATION NOT NULL | NOT NULL |
+| WorkItemId | INT NOT NULL | NOT NULL |
+| ChangedByUserId | INT NULL | NULL |
+| ChangeTypeId | INT NOT NULL | NOT NULL |
+| FieldName | NVARCHAR(100) NULL | NULL |
+| OldValue | NVARCHAR(MAX) NULL | NULL |
+| NewValue | NVARCHAR(MAX) NULL | NULL |
+| ChangeNote | NVARCHAR(2000) NULL | NULL |
+| ChangedDate | DATETIME NOT NULL CONSTRAINT [DF_WorkItemHistory_ChangedDate] DEFAULT (GETDATE()) | NOT NULL |
+| IsActive | BIT NOT NULL CONSTRAINT [DF_WorkItemHistory_IsActive] DEFAULT (1) | NOT NULL |
+
+**Constraints:**
+- PK_WorkItemHistory: PRIMARY KEY CLUSTERED ([Id])
+- FK_WorkItemHistory_WorkItems: FOREIGN KEY ([WorkItemId]) REFERENCES [dbo].[WorkItems]([Id])
+- FK_WorkItemHistory_Users: FOREIGN KEY ([ChangedByUserId]) REFERENCES [dbo].[Users]([Id]) ON DELETE SET NULL
+- FK_WorkItemHistory_WorkHistoryChangeTypes: FOREIGN KEY ([ChangeTypeId]) REFERENCES [dbo].[WorkHistoryChangeTypes]([Id])
+
+## Nonclustered Indexes (24)
+
+| Index | Table | Definition |
+|---|---|---|
+| IX_TeamRolePermissions_Role_Screen | [dbo].[TeamRolePermissions] | ([TeamMemberRoleId], [SubScreenCode], [IsActive]) INCLUDE ([CanView], [CanCreate], [CanEdit], [CanDelete], [CanAssign], [CanVerify], [CanClose]) |
+| IX_ClientConfigBundles_Platform | [dbo].[ClientConfigBundles] | ([Platform]) INCLUDE ([BundleHashSha256], [PublishedAtUtc]) |
+| IX_Divisions_Dashboard | [dbo].[Divisions] | ([IsActive], [MarkedForDeletion]) INCLUDE ([Id], [Name], [Code], [DisplayOrder]) |
+| IX_UserDeviceSessions_Token_Active | [dbo].[UserDeviceSessions] | ([RefreshTokenHash], [IsRevoked], [ExpiresAtUtc]) INCLUDE ([UserId], [DeviceUuid]) |
+| IX_WorkStatuses_ScopeOrder | [dbo].[WorkStatuses] | ([ScopeType], [IsActive], [DisplayOrder]) INCLUDE ([StatusCode], [StatusName], [Category], [ColorHex], [IsClosedState]) |
+| IX_WorkItemTypes_Order | [dbo].[WorkItemTypes] | ([IsActive], [DisplayOrder]) INCLUDE ([TypeCode], [TypeName]) |
+| IX_WorkPriorities_Level | [dbo].[WorkPriorities] | ([IsActive], [PriorityLevel]) INCLUDE ([PriorityCode], [PriorityName], [ColorHex]) |
+| IX_WorkSeverities_Level | [dbo].[WorkSeverities] | ([IsActive], [SeverityLevel]) INCLUDE ([SeverityCode], [SeverityName], [ColorHex]) |
+| IX_WorkDependencyTypes_Order | [dbo].[WorkDependencyTypes] | ([IsActive], [DisplayOrder]) INCLUDE ([TypeCode], [TypeName]) |
+| IX_WorkHistoryChangeTypes_Order | [dbo].[WorkHistoryChangeTypes] | ([IsActive], [DisplayOrder]) INCLUDE ([ChangeTypeCode], [ChangeTypeName], [Category]) |
+| IX_WorkProjects_DivisionCorporation | [dbo].[WorkProjects] | ([DivisionId], [MunicipalCorporationId], [StatusId]) INCLUDE ([ProjectKey], [ProjectName], [Methodology], [IsActive]) |
+| IX_WorkItems_ProjectStatus | [dbo].[WorkItems] | ([ProjectId], [StatusId]) INCLUDE ([ItemKey], [Title], [ItemTypeId], [PriorityId], [AssigneeUserId], [IsBlocked]) |
+| IX_WorkItems_AssigneeStatus | [dbo].[WorkItems] | ([AssigneeUserId], [StatusId]) INCLUDE ([ProjectId], [ItemKey], [Title], [PriorityId], [DueDate], [IsBlocked]) |
+| IX_WorkItems_DueDateStatus | [dbo].[WorkItems] | ([DueDate], [StatusId]) INCLUDE ([ProjectId], [ItemKey], [Title], [ItemTypeId], [PriorityId], [AssigneeUserId], [LeadUserId], [CompletedDate]) |
+| IX_WorkItemDependencies_Successor | [dbo].[WorkItemDependencies] | ([SuccessorItemId], [DependencyTypeId]) |
+| IX_WorkItemChecklists_WorkItem | [dbo].[WorkItemChecklists] | ([WorkItemId], [DisplayOrder]) INCLUDE ([Title], [IsCompleted]) |
+| IX_WorkItemHistory_ItemChangedDate | [dbo].[WorkItemHistory] | ([WorkItemId], [ChangedDate] DESC) INCLUDE ([ChangedByUserId], [ChangeTypeId], [FieldName]) |
+| IX_TeamMemberRoles_Order | [dbo].[TeamMemberRoles] | ([IsActive], [DisplayOrder]) INCLUDE ([RoleCode], [RoleName]) |
+| IX_Teams_ManagerLead | [dbo].[Teams] | ([ManagerUserId], [LeadUserId]) INCLUDE ([TeamCode], [TeamName], [IsActive]) |
+| IX_TeamMembers_User | [dbo].[TeamMembers] | ([UserId], [TeamId], [MemberRoleId]) INCLUDE ([IsActive]) |
+| IX_WorkItems_LeadStatus | [dbo].[WorkItems] | ([LeadUserId], [StatusId]) INCLUDE ([TeamId], [IsLeadOwnTask], [AssigneeUserId], [TesterUserId], [ReopenCount]) |
+| IX_WorkItems_TesterStatus | [dbo].[WorkItems] | ([TesterUserId], [StatusId]) INCLUDE ([ReporterUserId], [ReopenCount], [TestingCycleCount], [LastReopenedDate]) |
+| IX_WorkItems_Reporter | [dbo].[WorkItems] | ([ReporterUserId], [StatusId]) INCLUDE ([ItemKey], [Title], [LeadUserId], [AssigneeUserId], [CreatedDate]) |
+| IX_WorkItems_TeamAssigneeStatus | [dbo].[WorkItems] | ([TeamId], [AssigneeUserId], [StatusId]) INCLUDE ([ItemKey], [Title], [ReopenCount], [LeadReviewCount]) |

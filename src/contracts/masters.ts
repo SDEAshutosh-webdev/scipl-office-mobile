@@ -119,13 +119,14 @@ export function createDivisionFormSchema(messages: {
   nameMax: string;
   codeRequired: string;
   codeMax: string;
+  cityRequired: string;
   cityMax: string;
   orderInvalid: string;
 }) {
   return z.object({
     name: z.string().trim().min(1, messages.nameRequired).max(100, messages.nameMax),
     code: z.string().trim().min(1, messages.codeRequired).max(10, messages.codeMax),
-    headquartersCity: z.string().trim().max(100, messages.cityMax),
+    headquartersCity: z.string().trim().min(1, messages.cityRequired).max(100, messages.cityMax),
     displayOrder: z.coerce
       .number()
       .int(messages.orderInvalid)
@@ -163,6 +164,7 @@ export function createMunicipalCorporationFormSchema(messages: {
   nameMax: string;
   shortCodeRequired: string;
   shortCodeMax: string;
+  districtRequired: string;
   districtMax: string;
   addressMax: string;
   gstMax: string;
@@ -172,7 +174,7 @@ export function createMunicipalCorporationFormSchema(messages: {
     divisionId: z.coerce.number().int().positive(messages.divisionRequired),
     corporationName: z.string().trim().min(1, messages.nameRequired).max(150, messages.nameMax),
     shortCode: z.string().trim().min(1, messages.shortCodeRequired).max(20, messages.shortCodeMax),
-    district: z.string().trim().max(100, messages.districtMax),
+    district: z.string().trim().min(1, messages.districtRequired).max(100, messages.districtMax),
     headOfficeAddress: z.string().trim().max(300, messages.addressMax).optional(),
     gstNumber: z.string().trim().max(20, messages.gstMax).optional(),
     panNumber: z.string().trim().max(15, messages.panMax).optional(),

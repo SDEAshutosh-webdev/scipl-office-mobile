@@ -3,6 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { AppButton } from '@/design-system/primitives/AppButton';
+import { AppIcon } from '@/design-system/primitives/AppIcon';
 import { FormError } from '@/design-system/forms/FormError';
 import { AuthenticationLayout } from '@/design-system/layouts/AuthenticationLayout';
 import { useSessionStore } from '@/engines/session/session.service';
@@ -47,8 +48,8 @@ export const AppLockScreen: React.FC = () => {
           },
         ]}
       >
-        <View style={styles.iconCircle}>
-          <AppText variant="h1">🔒</AppText>
+        <View style={[styles.iconCircle, { backgroundColor: theme.primaryLight }]}>
+          <AppIcon name="Lock" size={28} color={theme.primary} />
         </View>
         <AppText variant="h2" weight="700" align="center">
           {t('appLock.title')}
@@ -89,7 +90,6 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#F0EFEA',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,

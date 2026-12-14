@@ -1,6 +1,6 @@
 # SCIPL Office | Engineering Reference Pack
 
-- **Package Version:** `2.0.0`
+- **Package Version:** `2.1.0`
 - **Updated:** `2026-12-14`
 - **Canonical Source Paths:** Root `AGENTS.md`, `.agents/rules/*.md`, `docs/agent-workflow/`, `DirectorDashboard-BackEnd/`, `DirectorDashboard-Database/`
 - **Source Revisions:** Frontend `b17cc7e` (+ M0/M1), Backend `de0121a`, Database `fabd638`

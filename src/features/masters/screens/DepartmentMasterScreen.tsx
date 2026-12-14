@@ -6,6 +6,7 @@ import { AppText } from '@/design-system/primitives/AppText';
 import { AppButton } from '@/design-system/primitives/AppButton';
 import { Badge } from '@/design-system/primitives/Badge';
 import { ConfirmationDialog } from '@/design-system/components/ConfirmationDialog';
+import { FilterChips, FilterChipOption } from '@/design-system/components/FilterChips';
 import { FormTextInput } from '@/design-system/forms/FormTextInput';
 import { FormTextArea } from '@/design-system/forms/FormTextArea';
 import { useDebounce } from '@/shared/hooks/useDebounce';
@@ -48,6 +49,8 @@ export const DepartmentMasterScreen: React.FC<DepartmentMasterScreenProps> = ({ 
   const [searchInput, setSearchInput] = useState('');
   const debouncedSearch = useDebounce(searchInput, 300);
   const [activeFilter, setActiveFilter] = useState<MasterActiveFilter>('active');
+  const [sortBy, setSortBy] = useState<string>('displayorder');
+  const [sortDescending, setSortDescending] = useState(false);
   const [pageNumber, setPageNumber] = useState(1);
 
   const [sheetVisible, setSheetVisible] = useState(false);
@@ -62,12 +65,14 @@ export const DepartmentMasterScreen: React.FC<DepartmentMasterScreenProps> = ({ 
 
   useEffect(() => {
     setPageNumber(1);
-  }, [debouncedSearch, activeFilter]);
+  }, [debouncedSearch, activeFilter, sortBy, sortDescending]);
 
   const listQuery = useDepartmentsListQuery({
     pageNumber,
     pageSize: PAGE_SIZE,
     searchTerm: debouncedSearch || undefined,
+    sortBy,
+    sortDescending,
     isActive: activeFilterToQueryParam(activeFilter),
   });
 
@@ -318,6 +323,27 @@ export const DepartmentMasterScreen: React.FC<DepartmentMasterScreenProps> = ({ 
         searchPlaceholder={t('masters.department.searchPlaceholder')}
         activeFilter={activeFilter}
         onActiveFilterChange={setActiveFilter}
+        sortBar={
+          <View style={styles.sortRow}>
+            <FilterChips
+              options={[
+                { key: 'displayorder', label: t('masters.common.displayOrder') },
+                { key: 'name', label: t('masters.department.fields.name') },
+                { key: 'code', label: t('masters.department.fields.code') },
+                { key: 'standardstaffratio', label: t('masters.department.fields.staffRatioShort') },
+              ] satisfies FilterChipOption[]}
+              selectedKey={sortBy}
+              onSelect={setSortBy}
+            />
+            <AppButton
+              testID="department-sort-dir"
+              label={sortDescending ? t('masters.common.sortDesc') : t('masters.common.sortAsc')}
+              size="sm"
+              variant="ghost"
+              onPress={() => setSortDescending((prev) => !prev)}
+            />
+          </View>
+        }
         items={listQuery.data?.items ?? []}
         keyExtractor={(item) => String(item.id)}
         renderMobileItem={renderMobileItem}
@@ -497,6 +523,12 @@ const styles = StyleSheet.create({
   actionsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    gap: 8,
+  },
+  sortRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
   },
 });

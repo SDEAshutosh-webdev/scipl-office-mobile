@@ -9,12 +9,23 @@ import { AppPressable } from '@/design-system/primitives/AppPressable';
 import { SearchBar } from '@/design-system/components/SearchBar';
 import { Badge } from '@/design-system/primitives/Badge';
 import { EmptyState } from '@/design-system/components/EmptyState';
+import { useSessionStore } from '@/engines/session/session.service';
+import { isAuthorizedSuperAdmin } from '@/contracts/backendAuth';
 import { i18n, useTranslation } from '@/i18n';
 
 export type MastersDestinationRoute =
   | 'DivisionMaster'
   | 'DepartmentMaster'
-  | 'MunicipalCorporationMaster';
+  | 'MunicipalCorporationMaster'
+  | 'RoleMaster'
+  | 'ScreenMaster'
+  | 'RoleScreenPermissions'
+  | 'WorkStatusMaster'
+  | 'WorkItemTypeMaster'
+  | 'WorkPriorityMaster'
+  | 'WorkSeverityMaster'
+  | 'WorkDependencyTypeMaster'
+  | 'WorkHistoryChangeTypeMaster';
 
 type TranslationKey = Parameters<typeof i18n.t>[0];
 
@@ -74,11 +85,28 @@ const MASTER_GROUPS: MasterDirectoryGroup[] = [
     titleKey: 'masters.hub.groups.usersAndAccess',
     items: [
       {
-        id: 'rolesAndPermissions',
-        titleKey: 'masters.hub.upcoming.rolesPermissions',
-        subtitleKey: 'masters.hub.upcoming.milestoneM2',
+        id: 'roles',
+        titleKey: 'masters.role.title',
+        subtitleKey: 'masters.role.subtitle',
         icon: 'Shield',
-        available: false,
+        route: 'RoleMaster',
+        available: true,
+      },
+      {
+        id: 'screens',
+        titleKey: 'masters.screen.title',
+        subtitleKey: 'masters.screen.subtitle',
+        icon: 'ListChecks',
+        route: 'ScreenMaster',
+        available: true,
+      },
+      {
+        id: 'rolesAndPermissions',
+        titleKey: 'masters.permissions.title',
+        subtitleKey: 'masters.permissions.subtitle',
+        icon: 'Shield',
+        route: 'RoleScreenPermissions',
+        available: true,
       },
       {
         id: 'usersAccess',
@@ -94,11 +122,52 @@ const MASTER_GROUPS: MasterDirectoryGroup[] = [
     titleKey: 'masters.hub.groups.taskConfiguration',
     items: [
       {
-        id: 'taskCatalogues',
-        titleKey: 'masters.hub.upcoming.taskCatalogues',
-        subtitleKey: 'masters.hub.upcoming.milestoneM3',
+        id: 'workStatuses',
+        titleKey: 'masters.workStatus.title',
+        subtitleKey: 'masters.workStatus.subtitle',
         icon: 'ListChecks',
-        available: false,
+        route: 'WorkStatusMaster',
+        available: true,
+      },
+      {
+        id: 'workItemTypes',
+        titleKey: 'masters.workItemType.title',
+        subtitleKey: 'masters.workItemType.subtitle',
+        icon: 'ListChecks',
+        route: 'WorkItemTypeMaster',
+        available: true,
+      },
+      {
+        id: 'workPriorities',
+        titleKey: 'masters.workPriority.title',
+        subtitleKey: 'masters.workPriority.subtitle',
+        icon: 'ListChecks',
+        route: 'WorkPriorityMaster',
+        available: true,
+      },
+      {
+        id: 'workSeverities',
+        titleKey: 'masters.workSeverity.title',
+        subtitleKey: 'masters.workSeverity.subtitle',
+        icon: 'ListChecks',
+        route: 'WorkSeverityMaster',
+        available: true,
+      },
+      {
+        id: 'workDependencyTypes',
+        titleKey: 'masters.workDependencyType.title',
+        subtitleKey: 'masters.workDependencyType.subtitle',
+        icon: 'ListChecks',
+        route: 'WorkDependencyTypeMaster',
+        available: true,
+      },
+      {
+        id: 'workHistoryChangeTypes',
+        titleKey: 'masters.workHistoryChangeType.title',
+        subtitleKey: 'masters.workHistoryChangeType.subtitle',
+        icon: 'ListChecks',
+        route: 'WorkHistoryChangeTypeMaster',
+        available: true,
       },
     ],
   },
@@ -124,22 +193,27 @@ export const MastersHubScreen: React.FC<MastersHubScreenProps> = ({
   const { theme, radius } = useAppTheme();
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
+  const isAuthenticated = useSessionStore((s) => s.isAuthenticated);
+  const sessionSource = useSessionStore((s) => s.sessionSource);
+  const roleAssignments = useSessionStore((s) => s.roleAssignments);
+  const isSuperAdmin = isAuthorizedSuperAdmin({ isAuthenticated, sessionSource, roleAssignments });
 
   const filteredGroups = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) {
-      return MASTER_GROUPS;
-    }
     return MASTER_GROUPS.map((group) => {
       const groupTitle = t(group.titleKey).toLowerCase();
-      const matchingItems = group.items.filter((item) => {
+      const visibleItems = group.items.filter((item) => {
+        if (item.route === 'RoleScreenPermissions' && !isSuperAdmin) {
+          return false;
+        }
+        if (!q) return true;
         const title = t(item.titleKey).toLowerCase();
         const subtitle = t(item.subtitleKey).toLowerCase();
         return groupTitle.includes(q) || title.includes(q) || subtitle.includes(q);
       });
-      return { ...group, items: matchingItems };
+      return { ...group, items: visibleItems };
     }).filter((group) => group.items.length > 0);
-  }, [search, t]);
+  }, [search, t, isSuperAdmin]);
 
   const header = (
     <View style={[styles.header, { borderBottomColor: theme.border, backgroundColor: theme.surface }]}>

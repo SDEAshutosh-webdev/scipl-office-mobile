@@ -12,7 +12,6 @@ export const useDashboardHomeQuery = (
   const organisationId = useSessionStore((s) => s.organisationId);
   const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || s.user?.userId);
   const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
-  const sessionSource = useSessionStore((s) => s.sessionSource);
 
   const normalized: DashboardFilterQueryParams =
     typeof filters === 'string' || filters === null || filters === undefined
@@ -31,10 +30,7 @@ export const useDashboardHomeQuery = (
       normalized.projectId
     ),
     queryFn: () => dashboardRepository.getHomeDashboard(period, undefined, normalized),
-    enabled:
-      enabled &&
-      sessionSource !== 'dev_mock' &&
-      Boolean(organisationId && accountId),
+    enabled: enabled && Boolean(organisationId && accountId),
   });
 };
 
@@ -46,7 +42,6 @@ export const useDashboardInsightsQuery = (
   const organisationId = useSessionStore((s) => s.organisationId);
   const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || s.user?.userId);
   const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
-  const sessionSource = useSessionStore((s) => s.sessionSource);
 
   return useQuery({
     queryKey: [
@@ -63,9 +58,6 @@ export const useDashboardInsightsQuery = (
         period,
         divisionId,
       }),
-    enabled:
-      enabled &&
-      sessionSource !== 'dev_mock' &&
-      Boolean(organisationId && accountId),
+    enabled: enabled && Boolean(organisationId && accountId),
   });
 };

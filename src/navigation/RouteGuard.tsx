@@ -5,7 +5,7 @@ import { EmptyState } from '@/design-system/components/EmptyState';
 import { AppButton } from '@/design-system/primitives/AppButton';
 import { AppText } from '@/design-system/primitives/AppText';
 import { useSessionStore } from '@/engines/session/session.service';
-import { isAuthorizedSuperAdmin } from '@/contracts/backendAuth';
+import { isAuthorizedMasterAdmin, isAuthorizedSuperAdmin } from '@/contracts/backendAuth';
 import { useTranslation } from '@/i18n';
 import { canAccessRoute } from './navigationRegistry';
 
@@ -26,21 +26,25 @@ export const RouteGuard: React.FC<RouteGuardProps> = ({
   const organisationId = useSessionStore((s) => s.organisationId);
   const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   const roleAssignments = useSessionStore((s) => s.roleAssignments);
-  const capabilities = useSessionStore((s) => s.capabilities);
   const canSee = useSessionStore((s) => s.canSee);
   const canAccess = useSessionStore((s) => s.canAccess);
 
   void permissionGeneration;
+  const isMasterAdmin = isAuthorizedMasterAdmin({
+    isAuthenticated,
+    sessionSource,
+    roleAssignments,
+  });
   const isSuperAdmin = isAuthorizedSuperAdmin({
     isAuthenticated,
     sessionSource,
     roleAssignments,
-    capabilities,
   });
   const permitted = canAccessRoute(routeName, {
     isAuthenticated,
     organisationId,
     sessionSource,
+    isMasterAdmin,
     isSuperAdmin,
     canSee,
     canAccess,

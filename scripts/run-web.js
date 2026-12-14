@@ -4,19 +4,27 @@ const path = require('path');
 const loadEnv = require('./load-env');
 
 const rootDir = path.resolve(__dirname, '..');
-loadEnv(rootDir);
+const args = process.argv.slice(2);
+const isBuild = args.includes('--build');
+const isPreview = args.includes('--preview');
+
+if (args.some((arg) => arg === '--api' || arg.startsWith('--api='))) {
+  console.error('\x1b[31m✖ [SCIPL Web] --api CLI override is disabled. Configure API_BASE_URL in root .env.\x1b[0m');
+  process.exit(1);
+}
+
+loadEnv(rootDir, { override: true });
+try {
+  loadEnv.validateApiBaseUrl(process.env.API_BASE_URL, isBuild);
+} catch (err) {
+  console.error(`\x1b[31m✖ [SCIPL Web] ${err.message}\x1b[0m`);
+  process.exit(1);
+}
 
 const viteCli = path.join(rootDir, 'node_modules', 'vite', 'bin', 'vite.js');
 const viteConfig = path.join(rootDir, 'web', 'vite.config.mjs');
 
-const args = process.argv.slice(2);
-const isBuild = args.includes('--build');
-const isPreview = args.includes('--preview');
-const apiArgIndex = args.indexOf('--api');
-const apiOverride =
-  apiArgIndex !== -1 && args[apiArgIndex + 1] ? args[apiArgIndex + 1].trim() : undefined;
-
-const apiBaseUrl = apiOverride || process.env.API_BASE_URL || '';
+const apiBaseUrl = process.env.API_BASE_URL || '';
 const webHost = process.env.WEB_HOST || 'localhost';
 const webPort = String(Number(process.env.WEB_PORT) || 3000);
 
@@ -50,12 +58,6 @@ const viteArgs = isBuild
 
 if (!isBuild && !isPreview) {
   log(`Starting Vite dev server at http://${webHost}:${webPort} ...`);
-  const mockLoginOn = ['true', '1'].includes(
-    String(process.env.ENABLE_DEV_MOCK_LOGIN || '').trim().toLowerCase()
-  );
-  if (mockLoginOn) {
-    log(`Dev mock login enabled (phone: ${process.env.DEV_MOCK_LOGIN_PHONE || '9999999999'}, OTP: 123456)`);
-  }
 } else if (isBuild) {
   log('Building production web bundle into web/dist ...');
 } else {

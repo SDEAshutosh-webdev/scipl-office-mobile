@@ -10,7 +10,7 @@ export function useFinancialSummaryQuery(
   period: string = 'month',
   enabled: boolean = true
 ) {
-  const { organisationId, user, permissionGeneration, canSee, sessionSource } = useSessionStore();
+  const { organisationId, user, permissionGeneration, canSee } = useSessionStore();
   const hasPermission = canSee('finance.view');
   const resolvedScopeId = scopeId ?? organisationId ?? 'org-scipl';
 
@@ -29,11 +29,7 @@ export function useFinancialSummaryQuery(
         scopeId: scopeId || undefined,
         period,
       }),
-    enabled:
-      enabled &&
-      sessionSource !== 'dev_mock' &&
-      Boolean(organisationId) &&
-      hasPermission,
+    enabled: enabled && Boolean(organisationId) && hasPermission,
   });
 }
 

@@ -6,7 +6,7 @@ Maintain a production-grade React Native Android, iOS, and Web employee and exec
 
 Preserve existing working features, approved architecture, and compact user experience.
 
-SCIPL Office uses a real API-driven frontend. Runtime mock business data, fake API responses, development presentation datasets, and hardcoded master records or operational metrics are prohibited. Existing development-only mock login (behind its explicit environment flag) and isolated automated test fixtures are the only approved exceptions, and development login must never grant real backend privileges.
+SCIPL Office uses a real API-driven frontend. Runtime mock business data, fake API responses, development mock login, synthetic identities, and hardcoded master records or operational metrics are prohibited. Isolated automated test fixtures in `tests/` are the only approved exception.
 
 SCIPL Office supports English and Marathi as first-class languages. Every new user-facing feature must include both translations using the reactive localization architecture.
 
@@ -53,8 +53,11 @@ SCIPL Office supports English and Marathi as first-class languages. Every new us
 - Preserve TypeScript strict mode, React Native New Architecture, Hermes, and Metro.
 - Preserve React Navigation, TanStack Query, Zustand, and existing React Hook Form + Zod validation infrastructure.
 - Maintain feature-first modular architecture (`src/app`, `navigation`, `core`, `design-system`, `engines`, `native`, `features`, `shared`, `contracts`, `i18n`).
-- Use typed repositories and centralized Axios transport (`src/core/api/client.ts`).
+- Use typed repositories and centralized Axios transport (`src/core/api/client.ts`) and single `API_BASE_URL` environment resolution (`src/core/config/index.ts`, via Babel/Vite `.env` injection; no platform-specific API URL overrides, never hardcoding `localhost` or `10.0.2.2` in production builds).
 - Reuse existing native engines and platform adapters (`src/engines/`, `src/native/adapters/`).
+- Enforce the 300-line source-file budget (`npm run check:size`) for new and refactored handwritten TypeScript/TSX files, with only documented exceptions.
+- Render icons through `AppIcon` (`lucide-react-native` + `react-native-svg`) and shared `src/design-system/` primitives; never leave placeholder icon wrappers or mock Profile data.
+- Hide development playgrounds and debug routes behind `__DEV__`; navigate directly to the authorized application after real login (no mandatory biometric onboarding); request device permissions contextually; support optional Keychain-backed native biometric/device-credential app lock in Profile Settings (disabled by default, skipped on web).
 - Do not introduce Expo, Expo Router, TanStack Router, WebView-based application screens, or another competing application architecture.
 - Prefer SOLID, KISS, and DRY; avoid unnecessary abstractions and duplicated feature infrastructure.
 
@@ -63,8 +66,7 @@ SCIPL Office supports English and Marathi as first-class languages. Every new us
 - The backend is authoritative for identity, permissions, business rules, and business data.
 - Integrate actual backend endpoints and DTOs (`ApiResponse<T>`, `PagedResult<T>`, `BaseQueryParameters`, Auth, Masters, RBAC).
 - Do not invent provisional endpoints when an actual backend contract exists.
-- No runtime mock business data, no fake API success, no simulated production authorization, and no hardcoded master records or operational statistics.
-- Existing development-only mock login remains permitted behind its explicit environment flag (`ENABLE_DEV_MOCK_LOGIN` in `__DEV__`), and must never grant real backend privileges or call real authenticated endpoints with synthetic tokens.
+- No runtime mock business data, no fake API success, no runtime mock login, no simulated production authorization, and no hardcoded master records or operational statistics.
 - Missing or unimplemented APIs must produce honest unavailable states.
 
 ## Localization
@@ -86,8 +88,9 @@ SCIPL Office supports English and Marathi as first-class languages. Every new us
 
 ## Security
 
-- Backend authorization is authoritative.
-- Frontend navigation and action permissions must reflect actual server authorization (`SUPER_ADMIN` role and `/api/Auth/permissions`).
+- Backend authorization is authoritative (`B01`–`B07` accepted by Product Owner).
+- Frontend navigation and action permissions must reflect actual server authorization (`ADMIN` and `SUPER_ADMIN` for Organisation Masters per `AuthPolicies.AdminOrSuperAdmin`; `SUPER_ADMIN` for RBAC matrix/permissions via `/api/Auth/permissions`).
+- Consume actual backend `ApiResponse<T>` error envelopes, page-based `PagedResult<T>`, and scheduled midnight permanent deletion (`MarkedForDeletion`) without inventing client-side `RowVersion`/`If-Match` or `UnifiedUserProfile` demands.
 - Do not fabricate administrative permissions or trust synthetic identities.
 - Preserve protected credential storage (`secureStorage`) and session/query-cache isolation.
 - Clear sensitive queries and screen state on logout, account/org switch, or revoked access.

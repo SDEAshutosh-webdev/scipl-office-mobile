@@ -41,17 +41,8 @@ jest.mock('@/design-system/themes/ThemeContext', () => ({
 
 describe('API-Driven Executive Home, Filters & Unavailable States', () => {
   afterEach(() => {
-    apiClient.setDevMockSessionActive(false);
     useDashboardFilterStore.getState().resetFilters();
     jest.restoreAllMocks();
-  });
-
-  it('blocks real API requests when devMockSessionActive is enabled', async () => {
-    apiClient.setDevMockSessionActive(true);
-    await expect(apiClient.get('/dashboard/home')).rejects.toMatchObject({
-      status: 503,
-      kind: 'dev_mock_blocked',
-    });
   });
 
   it('clears incompatible child selections when parent filters change', () => {
