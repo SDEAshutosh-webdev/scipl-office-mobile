@@ -23,6 +23,7 @@ import { canAccessRoute } from '@/navigation/navigationRegistry';
 import { authRepository } from '@/features/auth/repositories/auth.repository';
 import { mastersRepository } from '@/features/masters/repositories/masters.repository';
 import { apiClient } from '@/core/api/client';
+import { secureStorage } from '@/core/storage/secureStorage';
 import { useSessionStore } from '@/engines/session/session.service';
 import { i18n, useLanguageStore } from '@/i18n';
 import enJson from '@/i18n/en.json';
@@ -238,6 +239,52 @@ describe('M0 & M1 — Backend Envelope, Real Auth, Super Admin Guards & Organisa
       await authRepository.revokeToken('refresh-real-token');
       expect(postSpy).toHaveBeenNthCalledWith(3, '/api/Auth/revoke-token', {
         refreshToken: 'refresh-real-token',
+      });
+    });
+
+    it('persists a stable per-install deviceUuid across credential clears and uses it in verifyOtp', async () => {
+      await secureStorage.clearAll();
+      const firstUuid = await secureStorage.getOrCreateDeviceUuid();
+      expect(firstUuid).toMatch(/^[0-9a-f-]{16,}$/i);
+
+      await secureStorage.clearCredentials();
+      const secondUuid = await secureStorage.getOrCreateDeviceUuid();
+      expect(secondUuid).toBe(firstUuid);
+
+      const postSpy = jest.spyOn(apiClient, 'post').mockResolvedValueOnce({
+        success: true,
+        statusCode: 200,
+        message: 'Authenticated',
+        data: {
+          token: 'jwt-real-token',
+          tokenType: 'Bearer',
+          expiresAt: '2026-12-31T00:00:00Z',
+          refreshToken: 'refresh-real-token',
+          refreshTokenExpiresAt: '2027-01-31T00:00:00Z',
+          user: {
+            id: 1,
+            employeeCode: 'SA-001',
+            fullName: 'Test User',
+            mobileNo: '9822012345',
+            role: 'EMPLOYEE',
+            divisionId: 1,
+            sourceSystem: 'SCPL',
+            activeCompanies: ['SCPL'],
+            permissions: [],
+            teams: [],
+          },
+          permissions: [],
+        },
+        errors: [],
+        timestamp: '2026-12-15T00:00:00Z',
+      });
+
+      await authRepository.verifyOtp('9822012345', '123456');
+      expect(postSpy).toHaveBeenCalledWith('/api/Auth/verify-otp', {
+        mobileNo: '9822012345',
+        otp: '123456',
+        deviceUuid: firstUuid,
+        appVersion: expect.any(String),
       });
     });
 

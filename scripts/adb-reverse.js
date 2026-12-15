@@ -51,4 +51,4 @@ if (require.main === module) {
   runAdbReverse();
 }
 
-module.exports = { getPortsToReverse };
+module.exports = { getPortsToReverse, runAdbReverse };

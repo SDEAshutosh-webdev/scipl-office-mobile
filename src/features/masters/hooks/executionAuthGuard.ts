@@ -1,4 +1,4 @@
-import { isAuthorizedMasterAdmin, isAuthorizedSuperAdmin } from '@/contracts/backendAuth';
+﻿import { isAuthorizedMasterAdmin, isAuthorizedSuperAdmin } from '@/contracts/backendAuth';
 import { AppError } from '@/core/errors/AppError';
 import { sessionService, useSessionStore } from '@/engines/session/session.service';
 
@@ -78,6 +78,57 @@ export function assertMasterAdminExecution(expected?: {
       status: 403,
       kind: 'forbidden',
       detail: 'Only ADMIN or SUPER_ADMIN is authorized to modify master records.',
+    });
+  }
+}
+
+export type WorkspaceMutationAction = 'create' | 'edit' | 'delete';
+
+function hasCapabilitySet(
+  canSee: (cap: string) => boolean,
+  domain: 'teams' | 'projects',
+  action: WorkspaceMutationAction
+): boolean {
+  if (canSee(`${domain}.manage`)) return true;
+  return canSee(`${domain}.${action}`);
+}
+
+export function assertTeamActionExecution(
+  action: WorkspaceMutationAction,
+  expected?: { sessionGeneration: number; accountId: string }
+): void {
+  const s = assertActiveSessionContext(expected);
+  const isAdmin = isAuthorizedMasterAdmin({
+    isAuthenticated: s.isAuthenticated,
+    sessionSource: s.sessionSource,
+    roleAssignments: s.roleAssignments,
+  });
+  if (!isAdmin && !hasCapabilitySet(s.canSee, 'teams', action)) {
+    throw new AppError({
+      title: 'Forbidden',
+      status: 403,
+      kind: 'forbidden',
+      detail: 'You do not have permission to modify teams or team members.',
+    });
+  }
+}
+
+export function assertProjectActionExecution(
+  action: WorkspaceMutationAction,
+  expected?: { sessionGeneration: number; accountId: string }
+): void {
+  const s = assertActiveSessionContext(expected);
+  const isAdmin = isAuthorizedMasterAdmin({
+    isAuthenticated: s.isAuthenticated,
+    sessionSource: s.sessionSource,
+    roleAssignments: s.roleAssignments,
+  });
+  if (!isAdmin && !hasCapabilitySet(s.canSee, 'projects', action)) {
+    throw new AppError({
+      title: 'Forbidden',
+      status: 403,
+      kind: 'forbidden',
+      detail: 'You do not have permission to modify projects.',
     });
   }
 }

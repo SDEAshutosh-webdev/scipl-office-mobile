@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
   Keyboard,
-  Modal,
   PixelRatio,
   Pressable,
   StyleSheet,
@@ -12,19 +11,20 @@ import {
 } from 'react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppIcon } from '@/design-system/primitives/AppIcon';
 import { AppText } from '@/design-system/primitives/AppText';
-import { useSessionStore } from '@/engines/session/session.service';
-import { useNotificationStore } from '@/engines/notifications/notification.service';
-import { hapticAdapter } from '@/native/adapters/haptic.adapter';
+import { useAppTheme } from '@/design-system/themes/ThemeContext';
+import { motion } from '@/design-system/tokens/motion';
 import { useFeedbackStore } from '@/engines/feedback/feedback.service';
+import { usePreferencesStore } from '@/engines/preferences/preferences.service';
+import { useSessionStore } from '@/engines/session/session.service';
 import { useTranslation } from '@/i18n';
-import {
-  DockDestinationId,
-  ResolvedDockItem,
-  resolveDockNavigation,
-} from './navigationRegistry';
+import { hapticAdapter } from '@/native/adapters/haptic.adapter';
+import { DockItemButton } from './dockItemButton';
+import { DockOverflowSheet } from './dockOverflowSheet';
+import { useDockVisibilityStore } from './dockVisibility';
+import type { DockDestinationId } from './navigationRegistry';
+import { useAuthorizedNavigation } from './useAuthorizedNavigation';
 
 const FULLSCREEN_FORM_ROUTES = new Set(['AssignTask', 'BulkAssign', 'RecurringAssign']);
 
@@ -36,120 +36,12 @@ function getActiveNestedRouteName(state: BottomTabBarProps['state']): string | u
   return current?.name;
 }
 
-interface DockItemButtonProps {
-  item: ResolvedDockItem;
-  isFocused: boolean;
-  reduceMotion: boolean;
-  compactWidth: boolean;
-  onPress: () => void;
-  onLongPress: () => void;
-}
-
-const DockItemButton: React.FC<DockItemButtonProps> = ({
-  item,
-  isFocused,
-  reduceMotion,
-  compactWidth,
-  onPress,
-  onLongPress,
-}) => {
-  const { theme } = useAppTheme();
-  const anim = useRef(new Animated.Value(isFocused ? 1 : 0)).current;
-
-  useEffect(() => {
-    if (reduceMotion) {
-      anim.setValue(isFocused ? 1 : 0);
-      return;
-    }
-    Animated.timing(anim, {
-      toValue: isFocused ? 1 : 0,
-      duration: 180,
-      useNativeDriver: false,
-    }).start();
-  }, [anim, isFocused, reduceMotion]);
-
-  const { tDynamic } = useTranslation();
-  const label = tDynamic(item.labelKey);
-  const iconColor = isFocused ? theme.accent : theme.textMuted;
-
-  const animatedBackgroundColor = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['transparent', theme.accentLight],
-  });
-  const animatedPaddingHorizontal = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [compactWidth ? 8 : 10, compactWidth ? 10 : 14],
-  });
-  const animatedScale = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.96, 1],
-  });
-
-  return (
-    <Pressable
-      testID={`dock-item-${item.id}`}
-      accessibilityRole="tab"
-      accessibilityState={{ selected: isFocused }}
-      accessibilityLabel={label}
-      onPress={onPress}
-      onLongPress={onLongPress}
-      style={({ pressed }) => [
-        styles.dockItemPressable,
-        pressed && styles.pressedItem,
-      ]}
-    >
-      <Animated.View
-        style={[
-          styles.dockItemPill,
-          {
-            backgroundColor: animatedBackgroundColor,
-            paddingHorizontal: animatedPaddingHorizontal,
-            transform: [{ scale: animatedScale }],
-          },
-        ]}
-      >
-        <View style={styles.iconWrapper}>
-          <AppIcon name={item.iconName} size={20} color={iconColor} />
-          {item.badgeCount !== undefined && item.badgeCount > 0 ? (
-            <View
-              testID={`dock-badge-${item.id}`}
-              style={[styles.badge, { backgroundColor: theme.danger }]}
-            >
-              <AppText variant="kpiLabel" weight="700" style={styles.badgeText}>
-                {item.badgeCount > 99 ? '99+' : String(item.badgeCount)}
-              </AppText>
-            </View>
-          ) : null}
-        </View>
-        {isFocused ? (
-          <AppText
-            testID={`dock-label-${item.id}`}
-            variant="captionMedium"
-            weight="700"
-            numberOfLines={1}
-            maxFontSizeMultiplier={1.3}
-            style={[
-              styles.activeLabel,
-              {
-                color: theme.accent,
-                maxWidth: compactWidth ? 72 : 96,
-              },
-            ]}
-          >
-            {label}
-          </AppText>
-        ) : null}
-      </Animated.View>
-    </Pressable>
-  );
-};
-
 export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
   state,
   descriptors: _descriptors,
   navigation,
 }) => {
-  const { t, tDynamic } = useTranslation();
+  const { t } = useTranslation();
   const { theme, elevation } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -157,45 +49,48 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
   const compactWidth = width < 360 || fontScale > 1.2;
 
   const isAuthenticated = useSessionStore((s) => s.isAuthenticated);
-  const organisationId = useSessionStore((s) => s.organisationId);
-  const canSee = useSessionStore((s) => s.canSee);
-  const canAccess = useSessionStore((s) => s.canAccess);
-  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
-  const unreadCount = useNotificationStore((s) => s.unreadCount);
   const hapticEnabled = useFeedbackStore((s) => s.hapticEnabled);
+  const alwaysShowDock = usePreferencesStore((s) => s.alwaysShowDock);
+  const autoCollapseDock = usePreferencesStore((s) => s.autoCollapseDock);
+  const setAlwaysShowDock = usePreferencesStore((s) => s.setAlwaysShowDock);
+
+  const isCollapsed = useDockVisibilityStore((s) => s.isCollapsed);
+  const activeOverlayCount = useDockVisibilityStore((s) => s.activeOverlayCount);
+  const expandDock = useDockVisibilityStore((s) => s.expandDock);
+  const resetScrollTracking = useDockVisibilityStore((s) => s.resetScrollTracking);
 
   const [reduceMotion, setReduceMotion] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
 
+  const activeRouteName = state.routes[state.index]?.name as DockDestinationId | undefined;
+  const handleSafeRedirect = useCallback(
+    (fallback: DockDestinationId) => {
+      setMoreOpen(false);
+      navigation.navigate(fallback);
+    },
+    [navigation]
+  );
+  const resolved = useAuthorizedNavigation(activeRouteName, handleSafeRedirect);
+
+  const collapseAnim = useRef(new Animated.Value(0)).current;
+
   useEffect(() => {
     let mounted = true;
     AccessibilityInfo.isReduceMotionEnabled()
       .then((enabled) => {
-        if (mounted) {
-          setReduceMotion(enabled);
-        }
+        if (mounted) setReduceMotion(enabled);
       })
       .catch(() => undefined);
 
-    const motionSub = AccessibilityInfo.addEventListener?.(
-      'reduceMotionChanged',
-      (enabled) => {
-        if (mounted) {
-          setReduceMotion(enabled);
-        }
-      }
-    );
-
+    const motionSub = AccessibilityInfo.addEventListener?.('reduceMotionChanged', (enabled) => {
+      if (mounted) setReduceMotion(enabled);
+    });
     const showSub = Keyboard.addListener('keyboardDidShow', () => {
-      if (mounted) {
-        setKeyboardVisible(true);
-      }
+      if (mounted) setKeyboardVisible(true);
     });
     const hideSub = Keyboard.addListener('keyboardDidHide', () => {
-      if (mounted) {
-        setKeyboardVisible(false);
-      }
+      if (mounted) setKeyboardVisible(false);
     });
 
     return () => {
@@ -206,39 +101,31 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
     };
   }, []);
 
-  const resolved = useMemo(
-    () =>
-      resolveDockNavigation(
-        {
-          isAuthenticated,
-          organisationId,
-          canSee,
-          canAccess,
-        },
-        unreadCount
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isAuthenticated, organisationId, canSee, canAccess, permissionGeneration, unreadCount]
-  );
+  useEffect(() => {
+    resetScrollTracking();
+  }, [activeRouteName, resetScrollTracking]);
 
-  const activeRouteName = state.routes[state.index]?.name as DockDestinationId | undefined;
+  const effectiveCollapsed =
+    isCollapsed && !alwaysShowDock && autoCollapseDock && activeOverlayCount === 0 && !moreOpen;
+
+  useEffect(() => {
+    const target = effectiveCollapsed ? 1 : 0;
+    if (reduceMotion) {
+      collapseAnim.setValue(target);
+      return;
+    }
+    Animated.timing(collapseAnim, {
+      toValue: target,
+      duration: motion.normal,
+      useNativeDriver: true,
+    }).start();
+  }, [collapseAnim, effectiveCollapsed, reduceMotion]);
+
   const activeNestedRouteName = getActiveNestedRouteName(state);
   const isFormRouteActive = Boolean(
     activeNestedRouteName && FULLSCREEN_FORM_ROUTES.has(activeNestedRouteName)
   );
   const isOverflowFocused = resolved.overflowItems.some((item) => item.id === activeRouteName);
-
-  // Safe fallback if the currently active tab's permissions are revoked mid-session
-  useEffect(() => {
-    if (!isAuthenticated || resolved.allAuthorised.length === 0 || !activeRouteName) {
-      return;
-    }
-    const stillAuthorised = resolved.allAuthorised.some((item) => item.id === activeRouteName);
-    if (!stillAuthorised) {
-      setMoreOpen(false);
-      navigation.navigate(resolved.safeFallbackRoute);
-    }
-  }, [activeRouteName, isAuthenticated, navigation, resolved]);
 
   if (!isAuthenticated || resolved.primaryItems.length === 0 || keyboardVisible || isFormRouteActive) {
     return null;
@@ -246,9 +133,7 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
 
   const navigateToTab = (routeName: DockDestinationId) => {
     const targetRoute = state.routes.find((r) => r.name === routeName);
-    if (!targetRoute) {
-      return;
-    }
+    if (!targetRoute) return;
     const isFocused = activeRouteName === routeName;
     const event = navigation.emit({
       type: 'tabPress',
@@ -268,172 +153,152 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
     0
   );
   const horizontalInset = width < 360 ? 8 : 14;
+  const bottomInset = Math.max(insets.bottom, 8) + 6;
+
+  const dockTranslateY = collapseAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 96],
+  });
+  const dockOpacity = collapseAnim.interpolate({
+    inputRange: [0, 0.7, 1],
+    outputRange: [1, 0.25, 0],
+  });
 
   return (
     <>
-      <View
-        testID="adaptive-dock-bar"
-        style={[
-          styles.container,
-          {
-            left: horizontalInset,
-            right: horizontalInset,
-            bottom: Math.max(insets.bottom, 8) + 6,
-            backgroundColor: theme.surface,
-            borderColor: theme.border,
-            ...elevation.floating,
-          },
-        ]}
-      >
-        {resolved.primaryItems.map((item) => {
-          const route = state.routes.find((r) => r.name === item.id);
-          const isFocused = activeRouteName === item.id;
-          return (
-            <DockItemButton
-              key={item.id}
-              item={item}
-              isFocused={isFocused}
-              reduceMotion={reduceMotion}
-              compactWidth={compactWidth}
-              onPress={() => navigateToTab(item.id)}
-              onLongPress={() => {
-                if (route) {
-                  navigation.emit({
-                    type: 'tabLongPress',
-                    target: route.key,
-                  });
-                }
-              }}
-            />
-          );
-        })}
-
-        {resolved.hasOverflow ? (
+      <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+        {effectiveCollapsed ? (
           <Pressable
-            testID="dock-item-more"
+            testID="dock-expand-handle"
             accessibilityRole="button"
-            accessibilityLabel={t('nav.more')}
-            accessibilityState={{ expanded: moreOpen, selected: isOverflowFocused }}
+            accessibilityLabel={t('nav.expandDock')}
+            hitSlop={{ top: 10, bottom: 10, left: 16, right: 16 }}
             onPress={() => {
-              if (hapticEnabled) {
-                hapticAdapter.trigger('selection');
-              }
-              setMoreOpen((prev) => !prev);
+              if (hapticEnabled) hapticAdapter.trigger('selection');
+              expandDock();
             }}
-            style={({ pressed }) => [
-              styles.dockItemPressable,
-              pressed && styles.pressedItem,
+            style={[
+              styles.expandHandle,
+              {
+                bottom: Math.max(insets.bottom, 8) + 4,
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+                ...elevation.floating,
+              },
             ]}
           >
-            <View
-              style={[
-                styles.dockItemPill,
-                isOverflowFocused
-                  ? { backgroundColor: theme.accentLight, paddingHorizontal: compactWidth ? 10 : 14 }
-                  : { backgroundColor: 'transparent', paddingHorizontal: compactWidth ? 8 : 10 },
-              ]}
+            <AppIcon name="ChevronUp" size={16} color={theme.primary} />
+            <AppText variant="captionMedium" weight="500" style={{ color: theme.text }}>
+              {t('nav.menu')}
+            </AppText>
+          </Pressable>
+        ) : null}
+
+        <Animated.View
+          testID="adaptive-dock-bar"
+          pointerEvents={effectiveCollapsed ? 'none' : 'auto'}
+          style={[
+            styles.container,
+            {
+              left: horizontalInset,
+              right: horizontalInset,
+              bottom: bottomInset,
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+              ...elevation.floating,
+              opacity: dockOpacity,
+              transform: [{ translateY: dockTranslateY }],
+            },
+          ]}
+        >
+          {resolved.primaryItems.map((item) => {
+            const route = state.routes.find((r) => r.name === item.id);
+            return (
+              <DockItemButton
+                key={item.id}
+                item={item}
+                isFocused={activeRouteName === item.id}
+                reduceMotion={reduceMotion}
+                compactWidth={compactWidth}
+                onPress={() => navigateToTab(item.id)}
+                onLongPress={() => {
+                  if (route) {
+                    navigation.emit({ type: 'tabLongPress', target: route.key });
+                  }
+                }}
+              />
+            );
+          })}
+
+          {resolved.hasOverflow ? (
+            <Pressable
+              testID="dock-item-more"
+              accessibilityRole="button"
+              accessibilityLabel={t('nav.more')}
+              accessibilityState={{ expanded: moreOpen, selected: isOverflowFocused }}
+              onPress={() => {
+                if (hapticEnabled) hapticAdapter.trigger('selection');
+                setMoreOpen((prev) => !prev);
+              }}
+              style={({ pressed }) => [styles.morePressable, pressed && styles.pressedItem]}
             >
-              <View style={styles.iconWrapper}>
-                <AppIcon
-                  name="MoreHorizontal"
-                  size={20}
-                  color={isOverflowFocused ? theme.accent : theme.textMuted}
-                />
-                {overflowBadgeTotal > 0 ? (
-                  <View
-                    testID="dock-badge-more"
-                    style={[styles.badge, { backgroundColor: theme.danger }]}
-                  >
-                    <AppText variant="kpiLabel" weight="700" style={styles.badgeText}>
-                      {overflowBadgeTotal > 99 ? '99+' : String(overflowBadgeTotal)}
-                    </AppText>
-                  </View>
-                ) : null}
-              </View>
-              {isOverflowFocused ? (
+              <View
+                style={[
+                  styles.morePill,
+                  isOverflowFocused
+                    ? { backgroundColor: theme.accentLight, paddingHorizontal: compactWidth ? 8 : 12 }
+                    : { backgroundColor: 'transparent', paddingHorizontal: compactWidth ? 6 : 8 },
+                ]}
+              >
+                <View style={styles.iconWrapper}>
+                  <AppIcon
+                    name="MoreHorizontal"
+                    size={19}
+                    color={isOverflowFocused ? theme.onPrimarySoft : theme.textMuted}
+                  />
+                  {overflowBadgeTotal > 0 ? (
+                    <View
+                      testID="dock-badge-more"
+                      style={[styles.badge, { backgroundColor: theme.danger }]}
+                    >
+                      <AppText variant="kpiLabel" weight="600" style={styles.badgeText}>
+                        {overflowBadgeTotal > 99 ? '99+' : String(overflowBadgeTotal)}
+                      </AppText>
+                    </View>
+                  ) : null}
+                </View>
                 <AppText
                   variant="captionMedium"
-                  weight="700"
+                  weight={isOverflowFocused ? '600' : '400'}
                   numberOfLines={1}
-                  maxFontSizeMultiplier={1.3}
-                  style={[styles.activeLabel, { color: theme.accent, maxWidth: compactWidth ? 72 : 96 }]}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}
+                  maxFontSizeMultiplier={1.2}
+                  style={[
+                    styles.moreLabel,
+                    { color: isOverflowFocused ? theme.onPrimarySoft : theme.textSecondary },
+                  ]}
                 >
                   {t('nav.more')}
                 </AppText>
-              ) : null}
-            </View>
-          </Pressable>
-        ) : null}
+              </View>
+            </Pressable>
+          ) : null}
+        </Animated.View>
       </View>
 
       {resolved.hasOverflow ? (
-        <Modal
+        <DockOverflowSheet
           visible={moreOpen}
-          transparent
-          animationType={reduceMotion ? 'none' : 'fade'}
-          onRequestClose={() => setMoreOpen(false)}
-        >
-          <Pressable
-            testID="dock-overflow-backdrop"
-            style={styles.modalBackdrop}
-            onPress={() => setMoreOpen(false)}
-          >
-            <View
-              testID="dock-overflow-sheet"
-              style={[
-                styles.overflowSheet,
-                {
-                  bottom: Math.max(insets.bottom, 8) + 76,
-                  backgroundColor: theme.surface,
-                  borderColor: theme.border,
-                  ...elevation.floating,
-                },
-              ]}
-            >
-              {resolved.overflowItems.map((item) => {
-                const isFocused = activeRouteName === item.id;
-                const label = tDynamic(item.labelKey);
-                return (
-                  <Pressable
-                    key={item.id}
-                    testID={`dock-overflow-item-${item.id}`}
-                    accessibilityRole="menuitem"
-                    accessibilityLabel={label}
-                    onPress={() => {
-                      setMoreOpen(false);
-                      navigateToTab(item.id);
-                    }}
-                    style={[
-                      styles.overflowRow,
-                      isFocused && { backgroundColor: theme.accentLight },
-                    ]}
-                  >
-                    <AppIcon
-                      name={item.iconName}
-                      size={18}
-                      color={isFocused ? theme.accent : theme.text}
-                    />
-                    <AppText
-                      variant="bodyMedium"
-                      weight={isFocused ? '700' : '500'}
-                      maxFontSizeMultiplier={1.3}
-                      style={{ color: isFocused ? theme.accent : theme.text, flex: 1 }}
-                    >
-                      {label}
-                    </AppText>
-                    {item.badgeCount !== undefined && item.badgeCount > 0 ? (
-                      <View style={[styles.overflowBadge, { backgroundColor: theme.danger }]}>
-                        <AppText variant="kpiLabel" weight="700" style={styles.badgeText}>
-                          {String(item.badgeCount)}
-                        </AppText>
-                      </View>
-                    ) : null}
-                  </Pressable>
-                );
-              })}
-            </View>
-          </Pressable>
-        </Modal>
+          reduceMotion={reduceMotion}
+          bottomOffset={bottomInset + 70}
+          items={resolved.overflowItems}
+          activeRouteName={activeRouteName}
+          isPinned={alwaysShowDock}
+          onTogglePin={() => setAlwaysShowDock(!alwaysShowDock)}
+          onSelect={navigateToTab}
+          onClose={() => setMoreOpen(false)}
+        />
       ) : null}
     </>
   );
@@ -450,7 +315,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
     paddingHorizontal: 8,
   },
-  dockItemPressable: {
+  expandHandle: {
+    position: 'absolute',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+  },
+  morePressable: {
     minWidth: 48,
     minHeight: 48,
     alignItems: 'center',
@@ -459,21 +335,22 @@ const styles = StyleSheet.create({
   pressedItem: {
     opacity: 0.78,
   },
-  dockItemPill: {
-    height: 44,
-    borderRadius: 22,
-    flexDirection: 'row',
+  morePill: {
+    height: 46,
+    borderRadius: 16,
+    flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 2,
   },
   iconWrapper: {
     position: 'relative',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  activeLabel: {
-    fontSize: 12,
+  moreLabel: {
+    fontSize: 11,
+    lineHeight: 14,
   },
   badge: {
     position: 'absolute',
@@ -490,34 +367,5 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 10,
     lineHeight: 12,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.22)',
-  },
-  overflowSheet: {
-    position: 'absolute',
-    right: 16,
-    minWidth: 200,
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 8,
-    gap: 4,
-  },
-  overflowRow: {
-    minHeight: 48,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  overflowBadge: {
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
-    paddingHorizontal: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });

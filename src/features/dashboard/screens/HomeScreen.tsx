@@ -2,27 +2,17 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { useTranslation } from '@/i18n';
 import { getLocalizedErrorMessage } from '@/core/errors/AppError';
-import { formatNumber } from '@/shared/utilities/formatting';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { DashboardLayout } from '@/design-system/layouts/DashboardLayout';
-import { PeriodSelector, PeriodPreset } from '@/design-system/components/PeriodSelector';
-import { FilterChips, FilterChipOption } from '@/design-system/components/FilterChips';
-import { KpiStrip, KpiItem } from '@/design-system/components/KpiStrip';
-import { SectionHeader } from '@/design-system/components/SectionHeader';
-import { HorizontalCardList } from '@/design-system/components/HorizontalCardList';
+import { AppIcon } from '@/design-system/primitives/AppIcon';
+import { PeriodPreset } from '@/design-system/components/PeriodSelector';
 import { Avatar } from '@/design-system/components/Avatar';
 import { Skeleton } from '@/design-system/components/Skeleton';
 import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
-import { QuickActionCard } from '../components/QuickActionCard';
-import { DailySummaryRow } from '../components/DailySummaryRow';
-import { DivisionCard } from '../components/DivisionCard';
-import { DepartmentSummaryCard } from '../components/DepartmentSummaryCard';
-import { OperationalOverviewSection } from '../components/OperationalOverviewSection';
-import { AIInsightsCard } from '../components/AIInsightsCard';
-import { ExecutiveFinancialSection } from '@/features/finance/components/ExecutiveFinancialCard';
-import { TaskCard } from '@/features/tasks/components/TaskCard';
+import { HomeEmployeeExperience } from '../components/HomeEmployeeExperience';
+import { HomeExecutiveWorkspace } from '../components/HomeExecutiveWorkspace';
 import { useReviewQueueSummaryQuery } from '@/features/tasks/hooks/useTasks';
 import { useDashboardHomeQuery, useDashboardInsightsQuery } from '../hooks/useDashboard';
 import { useDashboardFilterStore } from '../stores/dashboardFilter.store';
@@ -30,7 +20,6 @@ import { useSessionStore } from '@/engines/session/session.service';
 import { useSyncStore } from '@/engines/sync/sync.service';
 import { TaskItem, DivisionItem, EmployeeItem, TaskStatus } from '@/contracts/models';
 import { useNotificationStore } from '@/engines/notifications/notification.service';
-import { usePreferencesStore } from '@/engines/preferences/preferences.service';
 import { useVoiceRecording } from '@/engines/voice/useVoiceRecording';
 
 export interface HomeTasksNavParams {
@@ -74,11 +63,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onNavigateProfile,
   onOpenVoiceModal,
 }) => {
-  const { theme, radius, elevation } = useAppTheme();
+  const { theme, radius } = useAppTheme();
   const { t, language } = useTranslation();
   const { user, organisationId, canSee, canAccess } = useSessionStore();
   const { unreadCount } = useNotificationStore();
-  const { homeSectionOrder } = usePreferencesStore();
   const { isOnline } = useSyncStore();
   const { toggleRecording, recorder } = useVoiceRecording();
   const voiceStatus = recorder.state;
@@ -89,10 +77,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     divisionId,
     setDivisionId,
     departmentId,
-    setDepartmentId,
     teamId,
     projectId,
-    setProjectId,
   } = useDashboardFilterStore();
   const [searchQuery, setSearchQuery] = useState('');
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
@@ -109,7 +95,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const canViewInsights =
     canSee('ai.insights.view') ||
     canAccess('dashboard.view', 'organisation', organisationId, organisationId);
-  const canViewFinance = canSee('finance.view');
 
   const {
     data: homeData,
@@ -212,51 +197,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     );
   }
 
-  const kpis = homeData?.taskSummary;
   const attKpis = homeData?.attendanceSummary;
-
-  const taskKpiItems: KpiItem[] = [
-    {
-      key: 'total',
-      label: t('kpi.total'),
-      value: kpis ? formatNumber(kpis.total, language) : '—',
-      onPress: () => onNavigateTasks({ tab: 'all', statusFilter: 'all', divisionId, period }),
-    },
-    {
-      key: 'open',
-      label: t('kpi.open'),
-      value: kpis ? formatNumber(kpis.open, language) : '—',
-      tone: 'info',
-      onPress: () => onNavigateTasks({ tab: 'all', statusFilter: 'open', divisionId, period }),
-    },
-    {
-      key: 'closed',
-      label: t('kpi.closed'),
-      value: kpis ? formatNumber(kpis.closed, language) : '—',
-      tone: 'success',
-      onPress: () => onNavigateTasks({ tab: 'all', statusFilter: 'Closed', divisionId, period }),
-    },
-    {
-      key: 'hold',
-      label: t('kpi.hold'),
-      value: kpis ? formatNumber(kpis.hold, language) : '—',
-      tone: 'danger',
-      onPress: () => onNavigateTasks({ tab: 'all', statusFilter: 'Hold', divisionId, period }),
-    },
-    {
-      key: 'reopen',
-      label: t('kpi.reopen'),
-      value: kpis ? formatNumber(kpis.reopened, language) : '—',
-      tone: 'warning',
-      onPress: () => onNavigateTasks({ tab: 'all', statusFilter: 'Reopened', divisionId, period }),
-    },
-    {
-      key: 'done',
-      label: t('kpi.donePct'),
-      value: kpis ? `${formatNumber(kpis.completionPercentage, language)}%` : '—',
-      tone: 'accent',
-    },
-  ];
 
   const activeDivisionId =
     divisionId && scopedDivisions.some((d) => d.id === divisionId) ? divisionId : null;
@@ -264,34 +205,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     ? scopedDivisions.filter((d) => d.id === activeDivisionId)
     : scopedDivisions;
 
-  const divisionFilterOptions: FilterChipOption[] = [
-    { key: 'all', label: t('home.allDivisions'), count: scopedDivisions.length },
-    ...scopedDivisions.map((d) => ({
-      key: d.id,
-      label: d.code || d.name,
-      count: d.taskKpis.open,
-    })),
-  ];
-
-  const departments = homeData?.departments || [];
-  const visibleDepartments = departmentId
-    ? departments.filter((d) => d.id === departmentId || d.code === departmentId)
-    : departments;
-  const departmentFilterOptions: FilterChipOption[] = [
-    { key: 'all', label: t('home.allDepartments'), count: departments.length },
-    ...departments.map((d) => ({ key: d.id, label: d.code || d.name })),
-  ];
-
-  const projects = homeData?.projects || [];
-  const projectFilterOptions: FilterChipOption[] = [
-    { key: 'all', label: t('home.allProjects'), count: projects.length },
-    ...projects.map((p) => ({ key: p.id, label: p.name })),
-  ];
-
-  const priorityTasks: TaskItem[] = homeData?.needsAttention || [];
-  const recentEmployees: EmployeeItem[] = canViewPeople ? homeData?.people || [] : [];
-  const teams = homeData?.teams || [];
-  const performerCategories = homeData?.performerCategories || [];
+  const needsAttentionList = homeData?.needsAttention ?? null;
+  const priorityTasks: TaskItem[] = needsAttentionList ?? [];
+  const recentEmployees: EmployeeItem[] = canViewPeople ? homeData?.people ?? [] : [];
+  const hasUnsupportedHomeFilter = Boolean(departmentId || teamId || projectId);
 
   const workforce = homeData?.workforceSummary;
   const workforceStats = {
@@ -322,7 +239,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <AppText variant="captionMedium" tone="muted">
             {todayFormatted} · {user?.name || t('home.greeting')}
           </AppText>
-          <AppText variant="h1" weight="700" numberOfLines={1}>
+          <AppText variant="h1" weight="500" numberOfLines={1}>
             {isExecutive ? t('home.directorsView') : t('home.myWorkspace')}
           </AppText>
         </View>
@@ -338,10 +255,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               accessibilityRole="button"
               accessibilityLabel={`Notifications, ${unreadCount} unread`}
             >
-              <AppText variant="h3">🔔</AppText>
+              <AppIcon name="Bell" size={18} color={theme.textSecondary} />
               {unreadCount > 0 ? (
                 <View style={[styles.bellBadge, { backgroundColor: theme.danger }]}>
-                  <AppText variant="caption" weight="700" style={{ color: '#FFFFFF', fontSize: 10 }}>
+                  <AppText variant="caption" weight="600" style={{ color: '#FFFFFF', fontSize: 10 }}>
                     {unreadCount}
                   </AppText>
                 </View>
@@ -354,407 +271,78 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             accessibilityRole={onNavigateProfile ? 'button' : 'image'}
             accessibilityLabel={user?.name ? `${user.name} profile` : 'Employee profile'}
           >
-            <Avatar name={user?.name || 'MD'} size={44} />
+            <Avatar name={user?.name || 'SC'} size={44} />
           </Pressable>
         </View>
       </View>
 
+      {hasUnsupportedHomeFilter ? (
+        <AppText variant="caption" tone="muted" style={{ marginBottom: 8 }}>
+          {t('home.unsupportedFiltersNotice')}
+        </AppText>
+      ) : null}
+
       {!isExecutive ? (
-        <View
-          style={[
-            styles.scopeNote,
-            { backgroundColor: theme.infoLight, borderRadius: radius.sm },
-          ]}
+        <HomeEmployeeExperience
+          homeData={homeData}
+          canAssign={canAssign}
+          canViewAttendance={canViewAttendance}
+          onNavigateTasks={onNavigateTasks}
+          onNavigateAssign={() => onNavigateAssign()}
+          onNavigateAttendance={() => onNavigateAttendance({ period, divisionId: activeDivisionId })}
+          onSelectTask={onSelectTask}
         >
-          <AppText variant="captionMedium" color={theme.info} weight="600">
-            {t('home.restrictedScope')}
-          </AppText>
-        </View>
+          {needsAttentionList === null ? (
+            <EmptyState
+              title={t('home.needsAttentionUnavailableTitle')}
+              description={t('home.needsAttentionUnavailableDesc')}
+            />
+          ) : (
+            <EmptyState
+              title={t('home.allCaughtUpTitle')}
+              description={t('home.allCaughtUpDesc')}
+            />
+          )}
+        </HomeEmployeeExperience>
       ) : null}
 
-      <QuickActionCard
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        onMicPress={() => {
-          void handleMicPress();
-        }}
-        isRecording={voiceStatus === 'recording'}
-        voiceFeedback={voiceFeedback || voiceError}
-        onAssignPress={(recipientId) => onNavigateAssign(recipientId)}
-        onMyTasksPress={() =>
-          onNavigateTasks({
-            tab: isExecutive ? 'assignedByMe' : 'assignedToMe',
-            divisionId: activeDivisionId,
-            period,
-          })
-        }
-        onSelectEmployee={onSelectEmployee}
-        onOpenDirectory={onNavigateDirectory}
-        employees={recentEmployees}
-        canAssign={canAssign}
-        assignLabel={t('home.assignTask')}
-        myTasksLabel={isExecutive ? t('home.assignedByMe') : t('home.assignedToMe')}
-        myTasksCount={homeData?.dailySummary?.myActions ?? 0}
-        searchPlaceholder={t('home.searchEmployeePlaceholder')}
-      />
-
-      <View style={styles.filterSection}>
-        <PeriodSelector selected={period as PeriodPreset} onSelect={setPeriod} />
-        {canViewDivisions && scopedDivisions.length > 0 ? (
-          <FilterChips
-            options={divisionFilterOptions}
-            selectedKey={activeDivisionId ?? 'all'}
-            onSelect={(key) => setDivisionId(key === 'all' ? null : key)}
-            accessibilityLabel="Division filter"
-          />
-        ) : null}
-        {departments.length > 0 ? (
-          <FilterChips
-            options={departmentFilterOptions}
-            selectedKey={departmentId ?? 'all'}
-            onSelect={(key) => setDepartmentId(key === 'all' ? null : key)}
-            accessibilityLabel="Department filter"
-          />
-        ) : null}
-        {projects.length > 0 ? (
-          <FilterChips
-            options={projectFilterOptions}
-            selectedKey={projectId ?? 'all'}
-            onSelect={(key) => setProjectId(key === 'all' ? null : key)}
-            accessibilityLabel="Project filter"
-          />
-        ) : null}
-      </View>
-
-      <View
-        style={[
-          styles.workforceCard,
-          elevation.card,
-          { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: radius.card },
-        ]}
-      >
-        <View style={styles.workforceCell}>
-          <AppText variant="metricSmall" weight="700" color={theme.text} style={styles.tabular}>
-            {workforceStats.projects}
-          </AppText>
-          <AppText variant="caption" tone="muted">
-            {t('home.totalProjects')}
-          </AppText>
-        </View>
-        <View style={styles.workforceCell}>
-          <AppText variant="metricSmall" weight="700" color={theme.text} style={styles.tabular}>
-            {workforceStats.staff}
-          </AppText>
-          <AppText variant="caption" tone="muted">
-            {t('home.totalStaff')}
-          </AppText>
-        </View>
-        <View style={styles.workforceCell}>
-          <AppText variant="metricSmall" weight="700" color={theme.warning} style={styles.tabular}>
-            {workforceStats.extra}
-          </AppText>
-          <AppText variant="caption" tone="muted">
-            {t('home.extraEmployees')}
-          </AppText>
-        </View>
-        <View style={styles.workforceCell}>
-          <AppText variant="metricSmall" weight="700" color={theme.danger} style={styles.tabular}>
-            {workforceStats.unutilised}
-          </AppText>
-          <AppText variant="caption" tone="muted">
-            {t('home.unutilisedStaff')}
-          </AppText>
-        </View>
-      </View>
-
-      <SectionHeader
-        title={t('home.tasksOverview')}
-        actionLabel={t('common.viewAll')}
-        onAction={() =>
-          onNavigateTasks({ tab: 'all', statusFilter: 'all', divisionId: activeDivisionId, period })
-        }
-      />
-      <KpiStrip items={taskKpiItems} variant="grid" />
-
-      {canReviewWorkload && (reviewQueueSummary?.totalPending ?? 0) > 0 ? (
-        <Pressable
-          testID="home-review-workload-banner"
-          accessibilityRole="button"
-          onPress={() =>
-            onNavigateTasks({ tab: 'reviewQueue', divisionId: activeDivisionId, period })
-          }
-          style={[
-            styles.attendanceCard,
-            {
-              backgroundColor: theme.accentLight,
-              borderColor: theme.accentBorder,
-              borderRadius: radius.md,
-              marginBottom: 10,
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            },
-          ]}
-        >
-          <AppText variant="captionMedium" weight="700" color={theme.accent}>
-            {t('home.reviewWorkloadTitle')}
-          </AppText>
-          <AppText variant="captionMedium" weight="700" color={theme.accent}>
-            {t('home.reviewWorkloadPending', { count: reviewQueueSummary?.totalPending ?? 0 })} →
-          </AppText>
-        </Pressable>
+      {isExecutive ? (
+        <HomeExecutiveWorkspace
+          homeData={homeData}
+          insightsData={insightsData}
+          period={period as PeriodPreset}
+          onSelectPeriod={setPeriod}
+          scopedDivisions={scopedDivisions}
+          visibleDivisions={visibleDivisions}
+          activeDivisionId={activeDivisionId}
+          onSelectDivision={setDivisionId}
+          onOpenDivision={onSelectDivision}
+          priorityTasks={priorityTasks}
+          needsAttentionList={needsAttentionList}
+          recentEmployees={recentEmployees}
+          workforceStats={workforceStats}
+          attKpis={attKpis ?? undefined}
+          reviewPendingCount={reviewQueueSummary?.totalPending ?? 0}
+          canAssign={canAssign}
+          canViewDivisions={canViewDivisions}
+          canViewAttendance={canViewAttendance}
+          canReviewWorkload={canReviewWorkload}
+          canViewInsights={canViewInsights}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onMicPress={() => {
+            void handleMicPress();
+          }}
+          isRecording={voiceStatus === 'recording'}
+          voiceFeedback={voiceFeedback || voiceError || null}
+          onNavigateAssign={onNavigateAssign}
+          onNavigateTasks={onNavigateTasks}
+          onSelectTask={onSelectTask}
+          onSelectEmployee={onSelectEmployee}
+          onNavigateDirectory={onNavigateDirectory}
+          onNavigateAttendance={onNavigateAttendance}
+        />
       ) : null}
-
-      {homeSectionOrder.map((sectionKey) => {
-        switch (sectionKey) {
-          case 'dailySummary':
-            return homeData?.dailySummary ? (
-              <DailySummaryRow
-                key="dailySummary"
-                summary={homeData.dailySummary}
-                onActionPress={() =>
-                  onNavigateTasks({ tab: 'all', divisionId: activeDivisionId, period })
-                }
-              />
-            ) : null;
-
-          case 'attendance':
-            return canViewAttendance ? (
-              <React.Fragment key="attendance">
-                <SectionHeader
-                  title={t('home.todayAttendance')}
-                  actionLabel={t('common.details')}
-                  onAction={() => onNavigateAttendance({ period, divisionId: activeDivisionId })}
-                />
-                <View
-                  style={[
-                    styles.attendanceCard,
-                    elevation.card,
-                    {
-                      backgroundColor: theme.surface,
-                      borderColor: theme.border,
-                      borderRadius: radius.card,
-                    },
-                  ]}
-                >
-                  <View style={styles.attRow}>
-                    <Pressable
-                      style={styles.attCol}
-                      onPress={() =>
-                        onNavigateAttendance({
-                          statusFilter: 'Present',
-                          period,
-                          divisionId: activeDivisionId,
-                        })
-                      }
-                      accessibilityRole="button"
-                    >
-                      <AppText variant="metricSmall" color={theme.success} weight="700">
-                        {attKpis ? attKpis.present : '—'}
-                      </AppText>
-                      <AppText variant="caption" tone="muted">
-                        {t('attendance.present')}
-                      </AppText>
-                    </Pressable>
-                    <Pressable
-                      style={styles.attCol}
-                      onPress={() =>
-                        onNavigateAttendance({
-                          statusFilter: 'Late',
-                          period,
-                          divisionId: activeDivisionId,
-                        })
-                      }
-                      accessibilityRole="button"
-                    >
-                      <AppText variant="metricSmall" color={theme.warning} weight="700">
-                        {attKpis ? attKpis.late : '—'}
-                      </AppText>
-                      <AppText variant="caption" tone="muted">
-                        {t('attendance.late')}
-                      </AppText>
-                    </Pressable>
-                    <Pressable
-                      style={styles.attCol}
-                      onPress={() =>
-                        onNavigateAttendance({
-                          statusFilter: 'Absent',
-                          period,
-                          divisionId: activeDivisionId,
-                        })
-                      }
-                      accessibilityRole="button"
-                    >
-                      <AppText variant="metricSmall" color={theme.danger} weight="700">
-                        {attKpis ? attKpis.absent : '—'}
-                      </AppText>
-                      <AppText variant="caption" tone="muted">
-                        {t('attendance.absent')}
-                      </AppText>
-                    </Pressable>
-                    <Pressable
-                      style={styles.attCol}
-                      onPress={() =>
-                        onNavigateAttendance({
-                          statusFilter: 'Leave',
-                          period,
-                          divisionId: activeDivisionId,
-                        })
-                      }
-                      accessibilityRole="button"
-                    >
-                      <AppText variant="metricSmall" color={theme.info} weight="700">
-                        {attKpis ? attKpis.leave : '—'}
-                      </AppText>
-                      <AppText variant="caption" tone="muted">
-                        {t('attendance.onLeave')}
-                      </AppText>
-                    </Pressable>
-                  </View>
-                </View>
-              </React.Fragment>
-            ) : null;
-
-          case 'needsAttention':
-            return (
-              <React.Fragment key="needsAttention">
-                {canViewFinance ? (
-                  <ExecutiveFinancialSection
-                    scopeType={divisionId ? 'division' : 'organisation'}
-                    scopeId={divisionId || organisationId || undefined}
-                    period={period}
-                  />
-                ) : null}
-                <SectionHeader
-                  title={t('home.needsAttention')}
-                  count={priorityTasks.length}
-                  actionLabel={t('common.viewAll')}
-                  onAction={() =>
-                    onNavigateTasks({
-                      tab: 'all',
-                      statusFilter: 'all',
-                      divisionId: activeDivisionId,
-                      period,
-                    })
-                  }
-                />
-                {priorityTasks.length > 0 ? (
-                  priorityTasks.map((task) => (
-                    <TaskCard key={task.id} task={task} onPress={() => onSelectTask(task.id)} />
-                  ))
-                ) : (
-                  <EmptyState
-                    title={t('home.allCaughtUpTitle')}
-                    description={t('home.allCaughtUpDesc')}
-                  />
-                )}
-              </React.Fragment>
-            );
-
-          case 'divisions':
-            return canViewDivisions ? (
-              <React.Fragment key="divisions">
-                <SectionHeader
-                  title={t('home.divisions')}
-                  badgeCount={kpis?.open}
-                  actionLabel={visibleDivisions[0] ? t('common.viewAll') : undefined}
-                  onAction={
-                    visibleDivisions[0] ? () => onSelectDivision(visibleDivisions[0].id) : undefined
-                  }
-                />
-                {visibleDivisions.length > 0 ? (
-                  <View style={styles.divisionGrid}>
-                    {visibleDivisions.map((div, index) => (
-                      <View key={div.id} style={styles.divisionGridItem}>
-                        <DivisionCard
-                          division={div}
-                          tintIndex={index}
-                          onPress={() => onSelectDivision(div.id)}
-                        />
-                      </View>
-                    ))}
-                  </View>
-                ) : (
-                  <EmptyState
-                    title={t('home.noDivisionsTitle')}
-                    description={t('home.noDivisionsDesc')}
-                  />
-                )}
-
-                <SectionHeader title={t('home.departments')} count={visibleDepartments.length} />
-                {visibleDepartments.length > 0 ? (
-                  <View style={styles.departmentGrid}>
-                    {visibleDepartments.map((dept) => (
-                      <DepartmentSummaryCard key={dept.id} department={dept} />
-                    ))}
-                  </View>
-                ) : (
-                  <EmptyState
-                    title={t('home.departmentsUnavailableTitle')}
-                    description={t('home.departmentsUnavailableDesc')}
-                  />
-                )}
-              </React.Fragment>
-            ) : null;
-
-          case 'peopleRail':
-            return recentEmployees.length > 0 ? (
-              <React.Fragment key="peopleRail">
-                <SectionHeader title={t('home.keyPersonnel')} count={recentEmployees.length} />
-                <HorizontalCardList
-                  data={recentEmployees}
-                  keyExtractor={(item) => item.id}
-                  renderItem={(item) => (
-                    <Pressable
-                      style={[
-                        styles.personCard,
-                        elevation.card,
-                        {
-                          backgroundColor: theme.surface,
-                          borderColor: theme.border,
-                          borderRadius: radius.card,
-                        },
-                      ]}
-                      onPress={() => onSelectEmployee?.(item.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${item.name}, ${item.designation}`}
-                    >
-                      <Avatar name={item.name} size={42} />
-                      <AppText variant="captionMedium" weight="700" numberOfLines={1}>
-                        {item.name}
-                      </AppText>
-                      <AppText variant="caption" tone="muted" numberOfLines={1}>
-                        {item.designation}
-                      </AppText>
-                    </Pressable>
-                  )}
-                />
-              </React.Fragment>
-            ) : null;
-
-          default:
-            return null;
-        }
-      })}
-
-      <OperationalOverviewSection
-        projects={projects}
-        teams={teams}
-        divisions={visibleDivisions}
-        performerCategories={performerCategories}
-        overallCompletionPct={kpis ? kpis.completionPercentage : 0}
-        projectsTitle={t('home.projectsOverview')}
-        teamsTitle={t('home.teamHighlights')}
-        trendTitle={t('home.trendPreview')}
-        onSelectDivision={canViewDivisions ? onSelectDivision : undefined}
-        onSelectEmployee={onSelectEmployee}
-      />
-
-      {canViewInsights ? (
-        <AIInsightsCard title={t('home.aiInsights')} insights={insightsData} />
-      ) : null}
-
-      <View style={styles.floatingBarSpacer} />
     </DashboardLayout>
   );
 };

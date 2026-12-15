@@ -5,7 +5,9 @@ import { LanguageToggle } from '@/design-system/components/LanguageToggle';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { AppButton } from '@/design-system/primitives/AppButton';
+import { AppIcon } from '@/design-system/primitives/AppIcon';
 import { Badge } from '@/design-system/primitives/Badge';
+import { Avatar } from '@/design-system/components/Avatar';
 import { FormSwitch } from '@/design-system/forms/FormSwitch';
 import { FormError } from '@/design-system/forms/FormError';
 import { SettingsLayout } from '@/design-system/layouts/SettingsLayout';
@@ -17,16 +19,15 @@ import { useFeedbackStore } from '@/engines/feedback/feedback.service';
 import { usePreferencesStore } from '@/engines/preferences/preferences.service';
 import { SECTION_LABELS } from '@/engines/preferences/preferences.types';
 import { devicePermissionsAdapter } from '@/native/adapters/permissions.adapter';
+import { NavigationPreferencesSection } from '../components/NavigationPreferencesSection';
 
 export interface ProfileSettingsScreenProps {
   onOpenPlayground?: () => void;
-  onOpenAdmin?: () => void;
   onOpenMasters?: () => void;
 }
 
 export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
   onOpenPlayground,
-  onOpenAdmin,
   onOpenMasters,
 }) => {
   const { theme, isDark, setMode } = useAppTheme();
@@ -34,13 +35,11 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
   const {
     user,
     profile,
-    organisationId,
     appLockEnabled,
     enableAppLockWithAuth,
     disableAppLock,
     signOut,
     lockApp,
-    canSee,
     isAuthenticated,
     sessionSource,
     roleAssignments,
@@ -51,18 +50,6 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
     sessionSource,
     roleAssignments,
   });
-  const canAccessAdmin =
-    canSee('roles.read') ||
-    canSee('roles.manage') ||
-    canSee('employees.manage') ||
-    canSee('org.units.manage') ||
-    canSee('delegations.read') ||
-    canSee('delegations.manage') ||
-    canSee('admins.manage_delegations') ||
-    canSee('audit.view') ||
-    canSee('config.manage') ||
-    canSee('admin.view') ||
-    canSee('admin.manage');
 
   const {
     soundEnabled,
@@ -92,13 +79,13 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
       if (!result.success) {
         setAppLockError(
           result.error ||
-            (nextValue ? t('onboarding.securityVerifyFailed') : t('errors.appLockStorageFailed'))
+          (nextValue ? t('onboarding.securityVerifyFailed') : t('errors.appLockStorageFailed'))
         );
       }
     } catch (err) {
       setAppLockError(
         getLocalizedErrorMessage(err, language) ||
-          (nextValue ? t('onboarding.securityVerifyFailed') : t('errors.appLockStorageFailed'))
+        (nextValue ? t('onboarding.securityVerifyFailed') : t('errors.appLockStorageFailed'))
       );
     } finally {
       setIsUpdatingAppLock(false);
@@ -108,16 +95,15 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
   const displayName = profile?.displayName || user?.name || t('common.unavailable');
   const primaryRole = roleAssignments[0]?.roleCode || roleAssignments[0]?.roleId || null;
   const contactParts = [
-    user?.phone || profile?.phone,
     profile?.designation,
-    organisationId ? `Org: ${organisationId}` : undefined,
+    user?.phone || profile?.phone,
   ].filter(Boolean);
 
   return (
     <SettingsLayout
       header={
         <View style={styles.header}>
-          <AppText variant="h1" weight="700">
+          <AppText variant="h1" weight="500">
             {t('settings.title')}
           </AppText>
           <AppText variant="body" tone="secondary">
@@ -128,26 +114,28 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
     >
       <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <View style={styles.identityHeader}>
-          <AppText variant="captionMedium" tone="muted">
-            {t('settings.signedInUser').toUpperCase()}
-          </AppText>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+            <Avatar name={displayName} size={44} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="h3" weight="500" numberOfLines={1}>
+                {displayName}
+              </AppText>
+              <AppText variant="caption" tone="secondary" numberOfLines={1}>
+                {contactParts.length > 0 ? contactParts.join(' · ') : t('common.unavailable')}
+              </AppText>
+            </View>
+          </View>
           <Badge
             label={primaryRole ?? t('common.unavailable')}
-            tone={canAccessMasters ? 'info' : 'default'}
+            tone={canAccessMasters ? 'lavender' : 'blue'}
             size="sm"
           />
         </View>
-        <AppText variant="h2" weight="700">
-          {displayName}
-        </AppText>
-        <AppText variant="caption" tone="secondary">
-          {contactParts.length > 0 ? contactParts.join(' · ') : t('common.unavailable')}
-        </AppText>
       </View>
 
       <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-        <AppText variant="captionMedium" tone="muted">
-          {t('settings.appearanceAndLanguage').toUpperCase()}
+        <AppText variant="captionMedium" tone="muted" weight="500">
+          {t('settings.appearanceAndLanguage')}
         </AppText>
         <FormSwitch
           label={t('settings.darkMode')}
@@ -157,7 +145,7 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
         />
         <View style={styles.langRow}>
           <View style={styles.flexOne}>
-            <AppText variant="bodyMedium" weight="600">
+            <AppText variant="bodyMedium" weight="500">
               {t('settings.language')}
             </AppText>
             <AppText variant="caption" tone="secondary">
@@ -169,8 +157,8 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
       </View>
 
       <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-        <AppText variant="captionMedium" tone="muted">
-          {t('settings.nativeFeedback').toUpperCase()}
+        <AppText variant="captionMedium" tone="muted" weight="500">
+          {t('settings.nativeFeedback')}
         </AppText>
         <FormSwitch label={t('settings.sound')} description={t('settings.soundDesc')} value={soundEnabled} onValueChange={setSoundEnabled} />
         <FormSwitch label={t('settings.interactionSounds')} description={t('settings.interactionSoundsDesc')} value={interactionSoundsEnabled} onValueChange={setInteractionSoundsEnabled} />
@@ -180,20 +168,20 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
       </View>
 
       <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-        <AppText variant="captionMedium" tone="muted">
-          {t('settings.homeSections').toUpperCase()}
+        <AppText variant="captionMedium" tone="muted" weight="500">
+          {t('settings.homeSections')}
         </AppText>
         {homeSectionOrder.map((key, idx) => (
           <View key={key} style={[styles.orderRow, { borderColor: theme.border }]}>
-            <AppText variant="captionMedium" weight="600" style={styles.flexOne}>
+            <AppText variant="captionMedium" weight="500" style={styles.flexOne}>
               {SECTION_LABELS[key]}
             </AppText>
             <View style={styles.arrowGroup}>
               <Pressable onPress={() => moveSectionUp(idx)} disabled={idx === 0} style={[styles.arrowBtn, { opacity: idx === 0 ? 0.3 : 1 }]} hitSlop={6}>
-                <AppText variant="caption">▲</AppText>
+                <AppIcon name="ChevronUp" size={16} color={theme.textSecondary} />
               </Pressable>
               <Pressable onPress={() => moveSectionDown(idx)} disabled={idx === homeSectionOrder.length - 1} style={[styles.arrowBtn, { opacity: idx === homeSectionOrder.length - 1 ? 0.3 : 1 }]} hitSlop={6}>
-                <AppText variant="caption">▼</AppText>
+                <AppIcon name="ChevronDown" size={16} color={theme.textSecondary} />
               </Pressable>
             </View>
           </View>
@@ -201,9 +189,11 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
         <AppButton label={t('settings.resetSections')} variant="ghost" size="sm" onPress={resetDefaultSections} style={styles.topGap} />
       </View>
 
+      <NavigationPreferencesSection />
+
       <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-        <AppText variant="captionMedium" tone="muted">
-          {t('settings.security').toUpperCase()}
+        <AppText variant="captionMedium" tone="muted" weight="500">
+          {t('settings.security')}
         </AppText>
         {Platform.OS !== 'web' && (
           <>
@@ -238,24 +228,19 @@ export const ProfileSettingsScreen: React.FC<ProfileSettingsScreenProps> = ({
         <AppButton label={t('settings.signOut')} variant="danger" onPress={() => void signOut()} />
       </View>
 
-      {(canAccessMasters || canAccessAdmin) && (
+      {canAccessMasters && onOpenMasters && (
         <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          <AppText variant="captionMedium" tone="muted">
-            {t('masters.hub.title').toUpperCase()}
+          <AppText variant="captionMedium" tone="muted" weight="500">
+            {t('masters.hub.title')}
           </AppText>
-          {canAccessMasters && onOpenMasters && (
-            <AppButton testID="settings-open-masters" label={t('masters.hub.openDirectory')} variant="primary" onPress={onOpenMasters} style={styles.topGap} />
-          )}
-          {canAccessAdmin && onOpenAdmin && (
-            <AppButton label={t('settings.adminConsole')} variant="secondary" onPress={onOpenAdmin} style={styles.topGap} />
-          )}
+          <AppButton testID="settings-open-masters" label={t('masters.hub.openDirectory')} variant="primary" onPress={onOpenMasters} style={styles.topGap} />
         </View>
       )}
 
       {__DEV__ && onOpenPlayground && (
         <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          <AppText variant="captionMedium" tone="muted">
-            DEVELOPER TOOLS
+          <AppText variant="captionMedium" tone="muted" weight="500">
+            Developer tools
           </AppText>
           <AppButton label="Open Component Playground" variant="secondary" onPress={onOpenPlayground} style={styles.topGap} />
         </View>

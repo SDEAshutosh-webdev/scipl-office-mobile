@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
 import { AppText } from '../primitives/AppText';
+import { AppIcon } from '../primitives/AppIcon';
 import { Badge } from '../primitives/Badge';
 import { useTranslation } from '@/i18n';
 
@@ -57,9 +58,9 @@ export const AttachmentList: React.FC<AttachmentListProps> = ({
             },
           ]}
         >
-          <AppText variant="bodyMedium" style={styles.icon}>
-            📎
-          </AppText>
+          <View style={styles.icon}>
+            <AppIcon name="Paperclip" size={16} color={theme.textMuted} />
+          </View>
           <View style={styles.fileInfo}>
             {(() => {
               const canOpen =
@@ -138,7 +139,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   icon: {
-    fontSize: 16,
+    width: 20,
+    alignItems: 'center',
   },
   fileInfo: {
     flex: 1,

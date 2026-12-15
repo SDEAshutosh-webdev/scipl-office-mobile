@@ -191,8 +191,9 @@ describe('Standard Token Lifecycle & Refresh Interceptor Closure Tests', () => {
 
     const res = await useSessionStore.getState().refreshAccessToken();
     expect(res).toBeNull();
-    expect(useSessionStore.getState().user?.accessToken).toBe('tok-init');
-    expect(useSessionStore.getState().isAuthenticated).toBe(true);
+    expect(useSessionStore.getState().isAuthenticated).toBe(false);
+    expect(useSessionStore.getState().startupStatus).toBe('recovery');
+    expect(useSessionStore.getState().restoreErrorKind).toBe('storage');
   });
 
   it('8. temporary Auth/me failure after successful OTP preserves pending tokens for retry without repeating verifyOtp', async () => {

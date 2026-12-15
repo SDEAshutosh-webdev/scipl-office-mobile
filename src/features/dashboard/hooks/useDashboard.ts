@@ -29,7 +29,10 @@ export const useDashboardHomeQuery = (
       normalized.teamId,
       normalized.projectId
     ),
-    queryFn: () => dashboardRepository.getHomeDashboard(period, undefined, normalized),
+    queryFn: () =>
+      dashboardRepository.getHomeDashboard(period, undefined, {
+        divisionId: normalized.divisionId,
+      }),
     enabled: enabled && Boolean(organisationId && accountId),
   });
 };

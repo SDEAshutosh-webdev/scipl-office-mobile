@@ -25,7 +25,7 @@ export const FormSwitch: React.FC<FormSwitchProps> = ({
   return (
     <View style={styles.container}>
       <View style={styles.textContainer}>
-        <AppText variant="bodyMedium" weight="600">
+        <AppText variant="bodyMedium" weight="500">
           {label}
         </AppText>
         {description && (
@@ -39,8 +39,9 @@ export const FormSwitch: React.FC<FormSwitchProps> = ({
         disabled={disabled}
         accessibilityLabel={accessibilityLabel || label}
         onValueChange={onValueChange}
-        trackColor={{ false: theme.border, true: theme.primaryLight }}
-        thumbColor={value ? theme.primary : '#F4F3EF'}
+        trackColor={{ false: theme.border, true: theme.primary }}
+        thumbColor="#FFFFFF"
+        {...({ activeThumbColor: '#FFFFFF' } as Record<string, unknown>)}
       />
     </View>
   );

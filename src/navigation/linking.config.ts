@@ -43,6 +43,23 @@ export const linkingConfig: LinkingOptions<RootStackParamList> = {
               TeamDetail: 'teams/:teamId',
             },
           },
+          TeamsTab: {
+            screens: {
+              TeamList: 'teams',
+              TeamDetail: 'teams/:teamId',
+            },
+          },
+          ProjectsTab: {
+            screens: {
+              ProjectList: 'projects',
+              ProjectDetail: 'projects/:projectId',
+            },
+          },
+          MastersTab: {
+            screens: {
+              MastersHub: 'masters-hub',
+            },
+          },
           ProfileTab: {
             screens: {
               ProfileSettings: 'profile',

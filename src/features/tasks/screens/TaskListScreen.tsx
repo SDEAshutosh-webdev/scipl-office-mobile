@@ -1,14 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { View, StyleSheet, FlatList, ScrollView, Pressable } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, StyleSheet, View } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { AppButton } from '@/design-system/primitives/AppButton';
-import { ProgressBar } from '@/design-system/primitives/ProgressBar';
-import { SearchBar } from '@/design-system/components/SearchBar';
+import { FilterTriggerBar } from '@/design-system/components/FilterTriggerBar';
+import { FilterBottomSheet, type FilterGroup } from '@/design-system/components/FilterBottomSheet';
+import { ListFooterStatus } from '@/design-system/components/ListFooterStatus';
 import { SegmentedTabs } from '@/design-system/components/SegmentedTabs';
 import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
 import { ListLayout } from '@/design-system/layouts/ListLayout';
+import { tabularNums } from '@/design-system/tokens/typography';
 import { TaskCard } from '../components/TaskCard';
 import {
   useInfiniteReviewQueueQuery,
@@ -17,8 +19,28 @@ import {
 } from '../hooks/useTasks';
 import { useDashboardHomeQuery } from '@/features/dashboard/hooks/useDashboard';
 import { useSessionStore } from '@/engines/session/session.service';
-import { TaskItem, TaskPriority, TaskStatus } from '@/contracts/models';
-import { TranslationKey, useTranslation } from '@/i18n';
+import { TaskItem, TaskStatus } from '@/contracts/models';
+import { useTranslation } from '@/i18n';
+import {
+  GROUP_LABEL_KEYS,
+  SORT_LABEL_KEYS,
+  STATUS_FILTER_OPTIONS,
+  computeTaskOverview,
+  groupTasksToRows,
+  sortTasks,
+  type TaskGroupOption,
+  type TaskListRow,
+  type TaskSortOption,
+} from '../hooks/taskListUtils';
+
+export {
+  computeTaskOverview,
+  groupTasksToRows,
+  sortTasks,
+  type TaskGroupOption,
+  type TaskListRow,
+  type TaskSortOption,
+};
 
 export interface TaskListScreenProps {
   initialTab?: 'all' | 'assignedByMe' | 'assignedToMe' | 'reviewQueue';
@@ -29,136 +51,6 @@ export interface TaskListScreenProps {
   onNavigateAssign?: () => void;
 }
 
-export type TaskSortOption = 'due' | 'priority' | 'newest';
-export type TaskGroupOption = 'none' | 'date' | 'division' | 'employee';
-
-export interface TaskListOverview {
-  total: number;
-  open: number;
-  closed: number;
-  hold: number;
-  reopened: number;
-  dueToday: number;
-  overdue: number;
-  completionPercentage: number;
-}
-
-const PRIORITY_RANK: Record<TaskPriority, number> = {
-  Urgent: 0,
-  High: 1,
-  Normal: 2,
-  Low: 3,
-};
-
-export function computeTaskOverview(tasks: readonly TaskItem[], nowMs = Date.now()): TaskListOverview {
-  const total = tasks.length;
-  const closed = tasks.filter((t) => t.status === 'Closed').length;
-  const open = total - closed;
-  const hold = tasks.filter((t) => t.status === 'Hold').length;
-  const reopened = tasks.filter((t) => t.status === 'Reopened').length;
-
-  const todayStr = new Date(nowMs).toISOString().split('T')[0];
-  let dueToday = 0;
-  let overdue = 0;
-  for (const t of tasks) {
-    if (t.status === 'Closed') continue;
-    const dueMs = new Date(t.dueAtUtc).getTime();
-    if (!Number.isNaN(dueMs)) {
-      if (dueMs < nowMs) {
-        overdue++;
-      } else if (new Date(dueMs).toISOString().split('T')[0] === todayStr) {
-        dueToday++;
-      }
-    }
-  }
-
-  return {
-    total,
-    open,
-    closed,
-    hold,
-    reopened,
-    dueToday,
-    overdue,
-    completionPercentage: total > 0 ? Math.round((closed / total) * 100) : 0,
-  };
-}
-
-export function sortTasks(tasks: readonly TaskItem[], sortBy: TaskSortOption): TaskItem[] {
-  const copy = [...tasks];
-  copy.sort((a, b) => {
-    if (sortBy === 'priority') {
-      return (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9);
-    }
-    if (sortBy === 'newest') {
-      return new Date(b.assignedAtUtc).getTime() - new Date(a.assignedAtUtc).getTime();
-    }
-    return new Date(a.dueAtUtc).getTime() - new Date(b.dueAtUtc).getTime();
-  });
-  return copy;
-}
-
-export type TaskListRow =
-  | { type: 'header'; id: string; title: string; count: number }
-  | { type: 'task'; id: string; task: TaskItem };
-
-export function groupTasksToRows(
-  tasks: readonly TaskItem[],
-  groupBy: TaskGroupOption
-): TaskListRow[] {
-  if (groupBy === 'none') {
-    return tasks.map((task) => ({ type: 'task', id: task.id, task }));
-  }
-
-  const groups = new Map<string, TaskItem[]>();
-  for (const task of tasks) {
-    let key = 'Other';
-    if (groupBy === 'date') {
-      key = task.dueAtUtc ? task.dueAtUtc.split('T')[0] : 'No due date';
-    } else if (groupBy === 'division') {
-      key = task.divisionName || 'Unassigned Division';
-    } else if (groupBy === 'employee') {
-      key = task.assignedTo.name || 'Unassigned';
-    }
-    const bucket = groups.get(key) ?? [];
-    bucket.push(task);
-    groups.set(key, bucket);
-  }
-
-  const rows: TaskListRow[] = [];
-  groups.forEach((items, title) => {
-    rows.push({ type: 'header', id: `grp_${title}`, title, count: items.length });
-    for (const task of items) {
-      rows.push({ type: 'task', id: task.id, task });
-    }
-  });
-  return rows;
-}
-
-const STATUS_FILTERS: { key: string; labelKey: TranslationKey }[] = [
-  { key: 'all', labelKey: 'tasks.statusAll' },
-  { key: 'open', labelKey: 'tasks.statusOpen' },
-  { key: 'InProgress', labelKey: 'tasks.statusInProgress' },
-  { key: 'InReview', labelKey: 'tasks.statusInReview' },
-  { key: 'QA', labelKey: 'tasks.statusQa' },
-  { key: 'Closed', labelKey: 'tasks.statusClosed' },
-  { key: 'Hold', labelKey: 'tasks.statusHold' },
-  { key: 'Reopened', labelKey: 'tasks.statusReopened' },
-];
-
-const SORT_LABEL_KEYS: Record<TaskSortOption, TranslationKey> = {
-  due: 'tasks.sortDue',
-  priority: 'tasks.sortPriority',
-  newest: 'tasks.sortNewest',
-};
-
-const GROUP_LABEL_KEYS: Record<TaskGroupOption, TranslationKey> = {
-  none: 'tasks.groupNone',
-  date: 'tasks.groupDate',
-  division: 'tasks.groupDivision',
-  employee: 'tasks.groupEmployee',
-};
-
 export const TaskListScreen: React.FC<TaskListScreenProps> = ({
   initialTab = 'all',
   initialStatus,
@@ -167,8 +59,9 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
   onSelectTask,
   onNavigateAssign,
 }) => {
-  const { theme, radius } = useAppTheme();
+  const { theme } = useAppTheme();
   const { t } = useTranslation();
+  const listRef = useRef<FlatList<TaskListRow>>(null);
   const userId = useSessionStore((s) => s.user?.userId);
   const canSee = useSessionStore((s) => s.canSee);
   const canReviewQueue =
@@ -177,6 +70,7 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
     canSee('tasks.qc') ||
     canSee('tasks.approve') ||
     canSee('tasks.verify');
+
   const [activeTab, setActiveTab] = useState<'all' | 'assignedByMe' | 'assignedToMe' | 'reviewQueue'>(initialTab);
   const [activeStatus, setActiveStatus] = useState<string>(initialStatus || 'all');
   const [divisionId, setDivisionId] = useState<string | null>(initialDivisionId ?? null);
@@ -184,25 +78,23 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<TaskSortOption>('due');
   const [groupBy, setGroupBy] = useState<TaskGroupOption>('none');
+  const [filterVisible, setFilterVisible] = useState(false);
+
+  useEffect(() => { setActiveTab(initialTab); }, [initialTab]);
+  useEffect(() => { setActiveStatus(initialStatus || 'all'); }, [initialStatus]);
+  useEffect(() => { setDivisionId(initialDivisionId ?? null); }, [initialDivisionId]);
+  useEffect(() => { setPeriod(initialPeriod); }, [initialPeriod]);
 
   useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab]);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [activeTab, activeStatus, divisionId, searchQuery]);
 
-  useEffect(() => {
-    setActiveStatus(initialStatus || 'all');
-  }, [initialStatus]);
-
-  useEffect(() => {
-    setDivisionId(initialDivisionId ?? null);
-  }, [initialDivisionId]);
-
-  useEffect(() => {
-    setPeriod(initialPeriod);
-  }, [initialPeriod]);
-
-  const { data: homeData } = useDashboardHomeQuery('today', null);
-  const authorisedDivisions = homeData?.divisions ?? [];
+  const { data: homeData, isLoading: isDivisionsLoading, isError: isDivisionsError, refetch: refetchDivisions } =
+    useDashboardHomeQuery('today', null);
+  const authorisedDivisions = useMemo(
+    () => homeData?.divisions ?? [],
+    [homeData?.divisions]
+  );
 
   const statusFilter =
     activeStatus === 'all' || activeStatus === 'open' ? undefined : activeStatus;
@@ -219,18 +111,10 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
     [activeTab, divisionId, period, searchQuery, statusFilter, userId]
   );
 
-  const {
-    data: summaryData,
-    isLoading: isSummaryLoading,
-    isError: isSummaryError,
-  } = useTaskSummaryQuery(taskQueryFilters);
-
+  const { data: summaryData } = useTaskSummaryQuery(taskQueryFilters);
   const standardQuery = useInfiniteTasksQuery(taskQueryFilters);
   const reviewQueueQuery = useInfiniteReviewQueueQuery(
-    {
-      query: searchQuery || undefined,
-      divisionId: divisionId || undefined,
-    },
+    { query: searchQuery || undefined, divisionId: divisionId || undefined },
     20,
     activeTab === 'reviewQueue' && canReviewQueue
   );
@@ -240,259 +124,165 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
   const {
     data,
     isLoading,
+    isFetching,
     isError,
     error,
     refetch,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     fetchNextPage,
   } = activeQuery;
 
-  const tasks: TaskItem[] = useMemo(
-    () => data?.pages.flatMap((p) => p.items) ?? [],
-    [data]
-  );
+  const tasks: TaskItem[] = useMemo(() => {
+    const seen = new Set<string>();
+    const out: TaskItem[] = [];
+    for (const page of data?.pages ?? []) {
+      for (const item of page.items) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          out.push(item);
+        }
+      }
+    }
+    return out;
+  }, [data?.pages]);
 
   const filteredTasks = useMemo(() => {
     const base =
       !isReviewQueueActive && activeStatus === 'open'
-        ? tasks.filter((t) => t.status !== 'Closed' && t.status !== 'Cancelled')
+        ? tasks.filter((item) => item.status !== 'Closed' && item.status !== 'Cancelled')
         : tasks;
     return sortTasks(base, sortBy);
   }, [activeStatus, isReviewQueueActive, sortBy, tasks]);
 
   const rows = useMemo(() => groupTasksToRows(filteredTasks, groupBy), [filteredTasks, groupBy]);
+  const overview = useMemo(() => computeTaskOverview(filteredTasks), [filteredTasks]);
+  const summaryPct =
+    summaryData?.completionPercentage ??
+    (filteredTasks.length > 0 ? overview.completionPercentage : null);
+
+  const activeFilterCount =
+    (activeStatus !== 'all' ? 1 : 0) +
+    (divisionId ? 1 : 0) +
+    (sortBy !== 'due' ? 1 : 0) +
+    (groupBy !== 'none' ? 1 : 0);
+
+  const filterGroups: FilterGroup[] = useMemo(
+    () => [
+      {
+        id: 'status',
+        label: t('tasks.statusLabel'),
+        options: STATUS_FILTER_OPTIONS.map((f) => ({ key: f.key, label: t(f.labelKey) })),
+      },
+      {
+        id: 'divisionId',
+        label: t('tasks.divisionLabel'),
+        isLoading: isDivisionsLoading,
+        error: isDivisionsError ? t('tasks.unableToLoad') : null,
+        onRetry: () => void refetchDivisions(),
+        options: [
+          { key: 'all', label: t('tasks.allAuthorised') },
+          ...authorisedDivisions.map((d) => ({ key: d.id, label: d.name || d.code })),
+        ],
+      },
+      {
+        id: 'sortBy',
+        label: t('tasks.sortMenuLabel'),
+        hint: t('tasks.clientSideSortHint'),
+        options: (['due', 'priority', 'newest'] as TaskSortOption[]).map((opt) => ({
+          key: opt,
+          label: t(SORT_LABEL_KEYS[opt]),
+        })),
+      },
+      {
+        id: 'groupBy',
+        label: t('tasks.groupMenuLabel'),
+        options: (['none', 'date', 'division', 'employee'] as TaskGroupOption[]).map((grp) => ({
+          key: grp,
+          label: t(GROUP_LABEL_KEYS[grp]),
+        })),
+      },
+    ],
+    [authorisedDivisions, isDivisionsError, isDivisionsLoading, refetchDivisions, t]
+  );
+
+  const appliedSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (activeStatus !== 'all') {
+      const opt = STATUS_FILTER_OPTIONS.find((s) => s.key === activeStatus);
+      if (opt) parts.push(t(opt.labelKey));
+    }
+    if (divisionId) {
+      const div = authorisedDivisions.find((d) => d.id === divisionId);
+      if (div) parts.push(div.code || div.name);
+    }
+    if (sortBy !== 'due') parts.push(t(SORT_LABEL_KEYS[sortBy]));
+    if (groupBy !== 'none') parts.push(t(GROUP_LABEL_KEYS[groupBy]));
+    return parts.length > 0 ? parts.join(' · ') : null;
+  }, [activeStatus, authorisedDivisions, divisionId, groupBy, sortBy, t]);
 
   return (
     <ListLayout
       header={
         <View style={styles.header}>
           <View style={styles.headerTop}>
-            <AppText variant="h1" weight="700">
-              {t('tasks.title')}
-            </AppText>
-            {onNavigateAssign && (
-              <AppButton
-                label={`+ ${t('tasks.assignTask')}`}
-                size="sm"
-                onPress={onNavigateAssign}
-              />
-            )}
+            <View style={styles.titleBlock}>
+              <AppText variant="h2" weight="500">
+                {t('tasks.title')}
+              </AppText>
+              <AppText variant="caption" tone="secondary" style={tabularNums}>
+                {summaryData
+                  ? `${summaryData.open} ${t('kpi.open')} · ${summaryData.closed} ${t('kpi.closed')} · ${summaryPct !== null ? `${summaryPct}%` : '—'}`
+                  : filteredTasks.length > 0
+                    ? `${overview.open} ${t('kpi.open')} · ${overview.closed} ${t('kpi.closed')} · ${summaryPct !== null ? `${summaryPct}%` : '—'}`
+                    : '—'}
+              </AppText>
+            </View>
+            {onNavigateAssign ? (
+              <AppButton label={t('tasks.assignTask')} size="sm" onPress={onNavigateAssign} />
+            ) : null}
           </View>
 
-          {/* Authoritative Task Summary (GET /tasks/summary — never displays misleading zeros when unavailable) */}
-          <View
-            style={[
-              styles.overviewCard,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                borderRadius: radius.md,
-              },
-            ]}
-          >
-            {isSummaryLoading && !summaryData ? (
-              <AppText variant="caption" tone="muted">
-                {t('tasks.loadingSummary')}
-              </AppText>
-            ) : isSummaryError || !summaryData ? (
-              <AppText variant="caption" color={theme.warning} weight="600">
-                {t('tasks.summaryUnavailable')}
-              </AppText>
-            ) : (
-              <>
-                <View style={styles.overviewTop}>
-                  <AppText variant="captionMedium" weight="700">
-                    {t('tasks.summaryMetrics', {
-                      total: summaryData.total,
-                      open: summaryData.open,
-                      closed: summaryData.closed,
-                      hold: summaryData.hold,
-                      reopened: summaryData.reopened,
-                    })}
-                  </AppText>
-                  <AppText variant="captionMedium" color={theme.accent} weight="800">
-                    {summaryData.completionPercentage}%
-                  </AppText>
-                </View>
-                <ProgressBar progress={summaryData.completionPercentage} height={4} color={theme.accent} />
-                <View style={styles.dueBadgeRow}>
-                  <AppText variant="caption" color={summaryData.dueToday > 0 ? theme.warning : theme.textMuted} weight="600">
-                    {t('tasks.dueTodayCount', { count: summaryData.dueToday })}
-                  </AppText>
-                  <AppText variant="caption" color={summaryData.overdue > 0 ? theme.danger : theme.textMuted} weight="700">
-                    {t('tasks.overdueCount', { count: summaryData.overdue })}
-                  </AppText>
-                </View>
-              </>
-            )}
-          </View>
-
-          <SearchBar
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder={t('tasks.searchPlaceholder')}
+          <FilterTriggerBar
+            searchValue={searchQuery}
+            onChangeSearch={setSearchQuery}
+            searchPlaceholder={t('tasks.searchPlaceholder')}
+            activeFilterCount={activeFilterCount}
+            onPressFilter={() => setFilterVisible(true)}
+            appliedSummary={appliedSummary}
+            onResetFilters={() => {
+              setActiveStatus('all');
+              setDivisionId(null);
+              setSortBy('due');
+              setGroupBy('none');
+            }}
           />
         </View>
       }
       filterBar={
-        <View style={styles.filterBarContainer}>
-          <SegmentedTabs
-            tabs={[
-              { key: 'all', label: t('home.allDivisions'), count: tasks.length },
-              { key: 'assignedByMe', label: t('tasks.assignedByMe') },
-              { key: 'assignedToMe', label: t('tasks.assignedToMe') },
-              ...(canReviewQueue ? [{ key: 'reviewQueue', label: t('tasks.reviewQueue') }] : []),
-            ]}
-            activeKey={activeTab}
-            onChange={(k) =>
-              setActiveTab(k as 'all' | 'assignedByMe' | 'assignedToMe' | 'reviewQueue')
-            }
-          />
-
-          {authorisedDivisions.length > 0 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.statusChipsContainer}
-            >
-              <Pressable
-                onPress={() => setDivisionId(null)}
-                style={[
-                  styles.statusChip,
-                  {
-                    backgroundColor: !divisionId ? theme.accent : theme.surface,
-                    borderColor: !divisionId ? theme.accent : theme.border,
-                    borderRadius: radius.full,
-                  },
-                ]}
-              >
-                <AppText
-                  variant="caption"
-                  weight={!divisionId ? '700' : '500'}
-                  style={{ color: !divisionId ? '#FFFFFF' : theme.textSecondary }}
-                >
-                  {t('tasks.allAuthorised')}
-                </AppText>
-              </Pressable>
-              {authorisedDivisions.map((div) => {
-                const selected = divisionId === div.id;
-                return (
-                  <Pressable
-                    key={div.id}
-                    onPress={() => setDivisionId(div.id)}
-                    style={[
-                      styles.statusChip,
-                      {
-                        backgroundColor: selected ? theme.accent : theme.surface,
-                        borderColor: selected ? theme.accent : theme.border,
-                        borderRadius: radius.full,
-                      },
-                    ]}
-                  >
-                    <AppText
-                      variant="caption"
-                      weight={selected ? '700' : '500'}
-                      style={{ color: selected ? '#FFFFFF' : theme.textSecondary }}
-                    >
-                      {div.code || div.name}
-                    </AppText>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          ) : null}
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.statusChipsContainer}
-          >
-            {STATUS_FILTERS.map((f) => {
-              const isSelected = activeStatus === f.key;
-              return (
-                <Pressable
-                  key={f.key}
-                  onPress={() => setActiveStatus(f.key)}
-                  style={[
-                    styles.statusChip,
-                    {
-                      backgroundColor: isSelected ? theme.primary : theme.surface,
-                      borderColor: isSelected ? theme.primary : theme.border,
-                      borderRadius: radius.full,
-                    },
-                  ]}
-                >
-                  <AppText
-                    variant="caption"
-                    weight={isSelected ? '700' : '500'}
-                    style={{ color: isSelected ? '#FFFFFF' : theme.textSecondary }}
-                  >
-                    {t(f.labelKey)}
-                  </AppText>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.statusChipsContainer}
-          >
-            {(['due', 'priority', 'newest'] as TaskSortOption[]).map((opt) => {
-              const active = sortBy === opt;
-              return (
-                <Pressable
-                  key={`sort_${opt}`}
-                  onPress={() => setSortBy(opt)}
-                  style={[
-                    styles.statusChip,
-                    {
-                      backgroundColor: active ? theme.accentLight : theme.surface,
-                      borderColor: active ? theme.accent : theme.border,
-                      borderRadius: radius.full,
-                    },
-                  ]}
-                >
-                  <AppText variant="caption" color={active ? theme.accentDark : theme.textSecondary} weight="600">
-                    {t('tasks.sortLabel', { value: t(SORT_LABEL_KEYS[opt]) })}
-                  </AppText>
-                </Pressable>
-              );
-            })}
-            {(['none', 'date', 'division', 'employee'] as TaskGroupOption[]).map((grp) => {
-              const active = groupBy === grp;
-              return (
-                <Pressable
-                  key={`grp_${grp}`}
-                  onPress={() => setGroupBy(grp)}
-                  style={[
-                    styles.statusChip,
-                    {
-                      backgroundColor: active ? theme.accentLight : theme.surface,
-                      borderColor: active ? theme.accent : theme.border,
-                      borderRadius: radius.full,
-                    },
-                  ]}
-                >
-                  <AppText variant="caption" color={active ? theme.accentDark : theme.textSecondary} weight="600">
-                    {t('tasks.groupLabel', { value: t(GROUP_LABEL_KEYS[grp]) })}
-                  </AppText>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
+        <SegmentedTabs
+          tabs={[
+            { key: 'all', label: t('home.allDivisions'), count: tasks.length },
+            { key: 'assignedByMe', label: t('tasks.assignedByMe') },
+            { key: 'assignedToMe', label: t('tasks.assignedToMe') },
+            ...(canReviewQueue ? [{ key: 'reviewQueue', label: t('tasks.reviewQueue') }] : []),
+          ]}
+          activeKey={activeTab}
+          onChange={(k) =>
+            setActiveTab(k as 'all' | 'assignedByMe' | 'assignedToMe' | 'reviewQueue')
+          }
+        />
       }
     >
       <FlatList
+        ref={listRef}
         data={rows}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) =>
           item.type === 'header' ? (
             <View style={styles.groupHeader}>
-              <AppText variant="captionMedium" color={theme.accent} weight="700">
+              <AppText variant="captionMedium" color={theme.primary} weight="600">
                 {item.title} ({item.count})
               </AppText>
             </View>
@@ -506,21 +296,26 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
         removeClippedSubviews
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
-        refreshing={isLoading}
-        onRefresh={refetch}
+        refreshing={isFetching && !isFetchingNextPage}
+        onRefresh={() => void refetch()}
         onEndReached={() => {
-          if (hasNextPage && !isFetchingNextPage) {
+          if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) {
             void fetchNextPage();
           }
         }}
         onEndReachedThreshold={0.4}
+        ListFooterComponent={
+          <ListFooterStatus
+            isFetchingNextPage={isFetchingNextPage}
+            hasNextPage={Boolean(hasNextPage)}
+            isFetchNextPageError={isFetchNextPageError}
+            onRetryNextPage={() => void fetchNextPage()}
+            itemCount={tasks.length}
+          />
+        }
         ListEmptyComponent={
-          isError ? (
-            <ErrorState
-              title={t('tasks.unableToLoad')}
-              error={error}
-              onRetry={refetch}
-            />
+          isError && tasks.length === 0 ? (
+            <ErrorState title={t('tasks.unableToLoad')} error={error} onRetry={refetch} />
           ) : !isLoading ? (
             <EmptyState
               title={t('tasks.noTasksTitle')}
@@ -531,56 +326,38 @@ export const TaskListScreen: React.FC<TaskListScreenProps> = ({
           ) : undefined
         }
       />
+
+      <FilterBottomSheet
+        visible={filterVisible}
+        groups={filterGroups}
+        appliedValues={{
+          status: activeStatus,
+          divisionId: divisionId ?? 'all',
+          sortBy,
+          groupBy,
+        }}
+        defaultValues={{
+          status: 'all',
+          divisionId: 'all',
+          sortBy: 'due',
+          groupBy: 'none',
+        }}
+        onApply={(vals) => {
+          setActiveStatus(vals.status || 'all');
+          setDivisionId(vals.divisionId && vals.divisionId !== 'all' ? vals.divisionId : null);
+          setSortBy((vals.sortBy as TaskSortOption) || 'due');
+          setGroupBy((vals.groupBy as TaskGroupOption) || 'none');
+        }}
+        onClose={() => setFilterVisible(false)}
+      />
     </ListLayout>
   );
 };
 
 const styles = StyleSheet.create({
-  header: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 6,
-    gap: 8,
-  },
-  headerTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  overviewCard: {
-    borderWidth: 1,
-    padding: 10,
-    gap: 6,
-  },
-  overviewTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-  },
-  dueBadgeRow: {
-    flexDirection: 'row',
-    gap: 14,
-  },
-  filterBarContainer: {
-    gap: 8,
-    paddingBottom: 8,
-  },
-  statusChipsContainer: {
-    paddingHorizontal: 16,
-    gap: 6,
-  },
-  statusChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderWidth: 1,
-  },
-  groupHeader: {
-    paddingVertical: 6,
-    paddingHorizontal: 4,
-  },
-  listContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 96,
-  },
+  header: { paddingTop: 12, paddingBottom: 8, gap: 12 },
+  headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  titleBlock: { flex: 1, gap: 2 },
+  groupHeader: { paddingVertical: 8, paddingHorizontal: 4 },
+  listContent: { paddingTop: 8, paddingBottom: 96, gap: 8 },
 });

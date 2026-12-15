@@ -1,13 +1,13 @@
 export const radius = {
   none: 0,
   xs: 4,
-  sm: 8,
-  md: 11,
-  lg: 13,
-  xl: 17,
-  card: 18,
-  hero: 22,
-  sheet: 24,
+  sm: 6,
+  md: 8,
+  lg: 12,
+  xl: 16,
+  card: 12,
+  hero: 16,
+  sheet: 20,
   full: 9999,
 } as const;
 

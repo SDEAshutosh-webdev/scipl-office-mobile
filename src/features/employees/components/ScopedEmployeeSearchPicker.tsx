@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View, StyleSheet, FlatList, Pressable, ActivityIndicator } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
+import { AppIcon } from '@/design-system/primitives/AppIcon';
 import { Badge } from '@/design-system/primitives/Badge';
 import { SearchBar } from '@/design-system/components/SearchBar';
 import { Avatar } from '@/design-system/components/Avatar';
@@ -126,17 +127,18 @@ export const ScopedEmployeeSearchPicker: React.FC<ScopedEmployeeSearchPickerProp
               style={[
                 styles.selectedChip,
                 {
-                  backgroundColor: theme.accentLight,
-                  borderColor: theme.accentBorder,
-                  borderRadius: radius.full,
+                  backgroundColor: theme.expressiveLavender,
+                  borderColor: theme.border,
+                  borderRadius: radius.sm,
                 },
               ]}
               accessibilityRole="button"
               accessibilityLabel={`Remove ${emp.name}`}
             >
-              <AppText variant="captionMedium" color={theme.accentDark} weight="700">
-                {emp.name} ({emp.employeeCode}) ✕
-              </AppText>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <AppText variant="captionMedium" color={theme.onExpressiveLavender} weight="500">{emp.name} ({emp.employeeCode})</AppText>
+                <AppIcon name="X" size={12} color={theme.onExpressiveLavender} />
+              </View>
             </Pressable>
           ))}
         </View>
@@ -228,13 +230,7 @@ export const ScopedEmployeeSearchPicker: React.FC<ScopedEmployeeSearchPickerProp
                     </Pressable>
                   ) : null}
                   {selectionMode ? (
-                    <AppText
-                      variant="bodyMedium"
-                      color={isSelected ? theme.accent : theme.textMuted}
-                      weight="700"
-                    >
-                      {isSelected ? '✓' : '+'}
-                    </AppText>
+                    <AppIcon name={isSelected ? 'Check' : 'Plus'} size={16} color={isSelected ? theme.primary : theme.textMuted} />
                   ) : null}
                 </View>
               </Pressable>

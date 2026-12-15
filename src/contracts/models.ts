@@ -83,11 +83,11 @@ export interface Workspace {
 }
 
 export interface TaskKpis {
-  total: number;
+  total: number | null;
   open: number;
   closed: number;
-  hold: number;
-  reopened: number;
+  hold: number | null;
+  reopened: number | null;
   completionPercentage: number;
 }
 
@@ -328,10 +328,10 @@ export interface DivisionItem {
   nameLocal?: string | null;
   code: string;
   peopleCount: number;
-  teamsCount: number;
-  projectsCount: number;
+  teamsCount: number | null;
+  projectsCount: number | null;
   taskKpis: TaskKpis;
-  attendanceKpis: AttendanceKpis;
+  attendanceKpis: AttendanceKpis | null;
   leader: TaskActor;
   isActive?: boolean;
 }
@@ -355,7 +355,7 @@ export interface ProjectItem {
   divisionId: string;
   divisionName: string;
   manager: TaskActor;
-  memberCount: number;
+  memberCount?: number | null;
   completionPercentage: number;
   isActive?: boolean;
 }
@@ -518,14 +518,14 @@ export interface DashboardResponse {
   period: 'today' | 'week' | 'month' | 'custom';
   asOfUtc: string;
   taskSummary: TaskKpis;
-  attendanceSummary: AttendanceKpis;
+  attendanceSummary: AttendanceKpis | null;
   dailySummary: DailySummary;
   divisions: DivisionItem[];
   departments?: DepartmentSummaryDto[];
-  teams: TeamItem[];
-  projects: ProjectItem[];
-  people: EmployeeItem[];
-  needsAttention: TaskItem[];
+  teams: TeamItem[] | null;
+  projects: ProjectItem[] | null;
+  people: EmployeeItem[] | null;
+  needsAttention: TaskItem[] | null;
   performerCategories?: PerformerCategoryItem[];
   workforceSummary?: ExecutiveWorkforceSummaryDto;
   surveyQcSummary?: SurveyQcSummaryDto;

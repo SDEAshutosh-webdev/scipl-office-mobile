@@ -6,8 +6,10 @@ import { i18n } from '@/i18n';
 import {
   isAuthLifecycleUrl,
   isJwtExpiringSoon,
+  isMatchingSessionOwnership,
   mapAxiosError,
   normalizeApiRequestUrl,
+  sessionChangedError,
 } from './backendEnvelope';
 
 type TrackedRequestConfig = AxiosRequestConfig & {
@@ -15,6 +17,7 @@ type TrackedRequestConfig = AxiosRequestConfig & {
   _skipRefresh?: boolean;
   _requestSessionGeneration?: number;
   _requestAccountId?: string | null;
+  _requestOrganisationId?: string | null;
   _requestAccessToken?: string | null;
 };
 
@@ -124,35 +127,58 @@ class ApiClient {
         );
       }
       config.url = normalizeApiRequestUrl(config.url, config.baseURL);
-      if (tracked._requestSessionGeneration === undefined) {
+      const isRetry = Boolean(tracked._retry);
+      if (!isRetry) {
         tracked._requestSessionGeneration = this.sessionGeneration;
         tracked._requestAccountId = this.activeUserId;
+        tracked._requestOrganisationId = this.organisationId;
+      }
+
+      const isSameSession = () =>
+        isMatchingSessionOwnership(tracked, this.sessionGeneration, this.activeUserId, this.organisationId, true);
+
+      if (!isSameSession()) {
+        return Promise.reject(sessionChangedError('Request aborted because active session changed.'));
       }
 
       const isAuthRoute = isAuthLifecycleUrl(config.url);
-      const hasExplicitAuth = Boolean(config.headers?.Authorization || config.headers?.authorization);
-      if (hasExplicitAuth) {
+      const hasCallerAuth = !isRetry && Boolean(config.headers?.Authorization || config.headers?.authorization);
+      if (hasCallerAuth) {
         tracked._skipRefresh = true;
         tracked._requestAccessToken = null;
-      } else {
+      } else if (!isRetry) {
         let activeToken = this.token && !isSyntheticMockToken(this.token) ? this.token : null;
-        if (activeToken && !tracked._retry && !isAuthRoute && isJwtExpiringSoon(activeToken, 30) && this.unauthorizedHandler) {
+        if (activeToken && !isAuthRoute && isJwtExpiringSoon(activeToken, 30) && this.unauthorizedHandler) {
           try {
             const refreshed = await this.unauthorizedHandler();
-            if (refreshed && tracked._requestSessionGeneration === this.sessionGeneration && (!tracked._requestAccountId || tracked._requestAccountId === this.activeUserId)) {
-              activeToken = refreshed;
+            if (!isSameSession()) {
+              return Promise.reject(sessionChangedError('Request aborted after session change during refresh.'));
             }
-          } catch {
-            // Fall back to existing token / HTTP 401 handling
+            if (refreshed) {
+              activeToken = refreshed;
+            } else if (isJwtExpiringSoon(activeToken, 0)) {
+              tracked._retry = true;
+              return Promise.reject(
+                new AppError({ title: 'Session Expired', status: 401, detail: 'Unable to refresh expired access token.' })
+              );
+            }
+          } catch (refreshErr) {
+            if (!isSameSession()) {
+              return Promise.reject(sessionChangedError('Request aborted after session change during refresh.'));
+            }
+            tracked._retry = true;
+            return Promise.reject(mapAxiosError(refreshErr));
           }
         }
         tracked._requestAccessToken = activeToken;
-        if (activeToken) {
-          config.headers.Authorization = `Bearer ${activeToken}`;
-        }
-        if (this.organisationId) {
-          config.headers['x-organisation-id'] = this.organisationId;
-        }
+        if (activeToken) config.headers.Authorization = `Bearer ${activeToken}`;
+        if (tracked._requestOrganisationId) config.headers['x-organisation-id'] = tracked._requestOrganisationId;
+      } else if (tracked._requestOrganisationId) {
+        config.headers['x-organisation-id'] = tracked._requestOrganisationId;
+      }
+
+      if (!isSameSession()) {
+        return Promise.reject(sessionChangedError('Request aborted before dispatch because session changed.'));
       }
       config.headers['x-correlation-id'] = `cor_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
       config.headers['Accept-Language'] = i18n.getLocale();
@@ -162,21 +188,10 @@ class ApiClient {
     this.instance.interceptors.response.use(
       (response) => {
         const tracked = response.config as TrackedRequestConfig | undefined;
-        if (tracked && !tracked._skipRefresh && tracked._requestAccessToken) {
-          const sameGeneration =
-            tracked._requestSessionGeneration === undefined ||
-            tracked._requestSessionGeneration === this.sessionGeneration;
-          const sameAccount =
-            !tracked._requestAccountId ||
-            tracked._requestAccountId === this.activeUserId;
-          if (!sameGeneration || !sameAccount) {
-            return Promise.reject(
-              new AppError({
-                title: 'Session Changed',
-                status: 401,
-                detail: 'Discarded stale response from a previous session.',
-              })
-            );
+        const hasAuthHeader = Boolean(tracked?.headers?.Authorization || tracked?.headers?.authorization);
+        if (tracked && !isAuthLifecycleUrl(tracked.url) && (tracked._requestAccessToken || tracked._retry || hasAuthHeader)) {
+          if (!isMatchingSessionOwnership(tracked, this.sessionGeneration, this.activeUserId, this.organisationId, true)) {
+            return Promise.reject(sessionChangedError('Discarded stale response from a previous session.'));
           }
         }
         return response;
@@ -195,14 +210,7 @@ class ApiClient {
           !isAuthLifecycleUrl(originalRequest.url) &&
           this.unauthorizedHandler
         ) {
-          const sameGeneration =
-            originalRequest._requestSessionGeneration === undefined ||
-            originalRequest._requestSessionGeneration === this.sessionGeneration;
-          const sameAccount =
-            !originalRequest._requestAccountId ||
-            originalRequest._requestAccountId === this.activeUserId;
-
-          if (!sameGeneration || !sameAccount) {
+          if (!isMatchingSessionOwnership(originalRequest, this.sessionGeneration, this.activeUserId)) {
             return Promise.reject(mapAxiosError(error, status));
           }
 
@@ -246,54 +254,37 @@ class ApiClient {
     );
   }
 
-  public async get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
-    const { signal, cleanup } = this.registerRequestController(config?.signal as AbortSignal | undefined);
+  private async execute<T>(
+    run: (signal: AbortSignal) => Promise<AxiosResponse<T>>,
+    externalSignal?: AbortSignal
+  ): Promise<T> {
+    const { signal, cleanup } = this.registerRequestController(externalSignal);
     try {
-      const res: AxiosResponse<T> = await this.instance.get(url, { ...config, signal });
+      const res = await run(signal);
       return res.data;
     } finally {
       cleanup();
     }
   }
 
-  public async post<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
-    const { signal, cleanup } = this.registerRequestController(config?.signal as AbortSignal | undefined);
-    try {
-      const res: AxiosResponse<T> = await this.instance.post(url, data, { ...config, signal });
-      return res.data;
-    } finally {
-      cleanup();
-    }
+  public get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
+    return this.execute((signal) => this.instance.get<T>(url, { ...config, signal }), config?.signal as AbortSignal | undefined);
   }
 
-  public async patch<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
-    const { signal, cleanup } = this.registerRequestController(config?.signal as AbortSignal | undefined);
-    try {
-      const res: AxiosResponse<T> = await this.instance.patch(url, data, { ...config, signal });
-      return res.data;
-    } finally {
-      cleanup();
-    }
+  public post<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
+    return this.execute((signal) => this.instance.post<T>(url, data, { ...config, signal }), config?.signal as AbortSignal | undefined);
   }
 
-  public async put<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
-    const { signal, cleanup } = this.registerRequestController(config?.signal as AbortSignal | undefined);
-    try {
-      const res: AxiosResponse<T> = await this.instance.put(url, data, { ...config, signal });
-      return res.data;
-    } finally {
-      cleanup();
-    }
+  public patch<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
+    return this.execute((signal) => this.instance.patch<T>(url, data, { ...config, signal }), config?.signal as AbortSignal | undefined);
   }
 
-  public async delete<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
-    const { signal, cleanup } = this.registerRequestController(config?.signal as AbortSignal | undefined);
-    try {
-      const res: AxiosResponse<T> = await this.instance.delete(url, { ...config, signal });
-      return res.data;
-    } finally {
-      cleanup();
-    }
+  public put<T>(url: string, data?: any, config?: AxiosRequestConfig): Promise<T> {
+    return this.execute((signal) => this.instance.put<T>(url, data, { ...config, signal }), config?.signal as AbortSignal | undefined);
+  }
+
+  public delete<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
+    return this.execute((signal) => this.instance.delete<T>(url, { ...config, signal }), config?.signal as AbortSignal | undefined);
   }
 }
 

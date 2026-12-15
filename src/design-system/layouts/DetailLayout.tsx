@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppTheme } from '../themes/ThemeContext';
+import { useDockScrollHandler } from '@/navigation/dockVisibility';
 
 export interface DetailLayoutProps {
   header: React.ReactNode;
@@ -17,6 +18,7 @@ export const DetailLayout: React.FC<DetailLayoutProps> = ({
   footer,
 }) => {
   const { theme } = useAppTheme();
+  const dockScrollProps = useDockScrollHandler();
 
   return (
     <SafeAreaView
@@ -29,6 +31,7 @@ export const DetailLayout: React.FC<DetailLayoutProps> = ({
         style={styles.scroll}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        {...dockScrollProps}
       >
         {children}
       </ScrollView>

@@ -10,6 +10,7 @@ const KEYS = {
   LOGOUT_TOMBSTONE: 'scipl_logout_tombstone',
   APP_LOCK_ENABLED: 'scipl_app_lock_enabled',
   FEEDBACK_PREFS: 'scipl_feedback_prefs',
+  DEVICE_UUID: 'scipl_device_uuid',
 };
 
 export type SessionSource = 'real';
@@ -239,5 +240,32 @@ export const secureStorage = {
 
   async clearAll(): Promise<void> {
     await secureStorageAdapter.clear();
+  },
+
+  async getOrCreateDeviceUuid(): Promise<string> {
+    try {
+      const existing = await secureStorageAdapter.getItem(KEYS.DEVICE_UUID);
+      if (existing && existing.trim()) {
+        return existing.trim();
+      }
+    } catch {
+      // Fall through to generate a fresh device UUID if storage read fails
+    }
+
+    const randomUuid =
+      typeof globalThis.crypto?.randomUUID === 'function'
+        ? globalThis.crypto.randomUUID()
+        : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+            const r = (Math.random() * 16) | 0;
+            const v = c === 'x' ? r : (r & 0x3) | 0x8;
+            return v.toString(16);
+          });
+
+    try {
+      await secureStorageAdapter.setItem(KEYS.DEVICE_UUID, randomUuid);
+    } catch {
+      // Best-effort persistence; still return generated UUID for this session
+    }
+    return randomUuid;
   },
 };

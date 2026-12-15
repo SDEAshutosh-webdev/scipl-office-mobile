@@ -3,6 +3,7 @@ import { View, StyleSheet, Pressable } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
 import { AppText } from '../primitives/AppText';
 import { AppButton } from '../primitives/AppButton';
+import { AppIcon } from '../primitives/AppIcon';
 
 export interface FormVoiceRecorderProps {
   label?: string;
@@ -56,7 +57,10 @@ export const FormVoiceRecorder: React.FC<FormVoiceRecorderProps> = ({
             },
           ]}
         >
-          <AppText variant="bodyMedium">🎙 Voice note recorded</AppText>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <AppIcon name="Mic" size={16} color={theme.primary} />
+            <AppText variant="bodyMedium">Voice note recorded</AppText>
+          </View>
           <AppText variant="caption" tone="muted">
             {recordedDuration ? `${recordedDuration}s` : ''}
           </AppText>
@@ -103,9 +107,12 @@ export const FormVoiceRecorder: React.FC<FormVoiceRecorderProps> = ({
           ]}
           onPress={startRecord}
         >
-          <AppText variant="label" color={theme.primary} weight="600">
-            🎙 Record Voice Note
-          </AppText>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <AppIcon name="Mic" size={16} color={theme.primary} />
+            <AppText variant="label" color={theme.primary} weight="600">
+              Record voice note
+            </AppText>
+          </View>
         </Pressable>
       )}
     </View>

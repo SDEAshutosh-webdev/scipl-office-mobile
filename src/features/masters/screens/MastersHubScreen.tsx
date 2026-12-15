@@ -20,6 +20,8 @@ export type MastersDestinationRoute =
   | 'RoleMaster'
   | 'ScreenMaster'
   | 'RoleScreenPermissions'
+  | 'TeamMemberRoleMaster'
+  | 'TeamRolePermissions'
   | 'WorkStatusMaster'
   | 'WorkItemTypeMaster'
   | 'WorkPriorityMaster'
@@ -109,11 +111,20 @@ const MASTER_GROUPS: MasterDirectoryGroup[] = [
         available: true,
       },
       {
-        id: 'usersAccess',
-        titleKey: 'masters.hub.upcoming.usersAccess',
-        subtitleKey: 'masters.hub.upcoming.milestoneM4',
+        id: 'teamMemberRoles',
+        titleKey: 'masters.teamRole.title',
+        subtitleKey: 'masters.teamRole.subtitle',
         icon: 'Users',
-        available: false,
+        route: 'TeamMemberRoleMaster',
+        available: true,
+      },
+      {
+        id: 'teamRolePermissions',
+        titleKey: 'masters.teamPermissions.title',
+        subtitleKey: 'masters.teamPermissions.subtitle',
+        icon: 'Shield',
+        route: 'TeamRolePermissions',
+        available: true,
       },
     ],
   },
@@ -254,11 +265,11 @@ export const MastersHubScreen: React.FC<MastersHubScreenProps> = ({
         ) : (
           filteredGroups.map((group) => (
             <View key={group.id} style={styles.group}>
-              <AppText variant="label" weight="700" tone="secondary" style={styles.groupTitle}>
+              <AppText variant="captionMedium" weight="500" tone="muted" style={styles.groupTitle}>
                 {t(group.titleKey)}
               </AppText>
-              <View style={styles.groupList}>
-                {group.items.map((item) => {
+              <View style={[styles.groupList, { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: radius.card }]}>
+                {group.items.map((item, idx) => {
                   const isInteractive = item.available && Boolean(item.route);
                   return (
                     <AppPressable
@@ -272,12 +283,8 @@ export const MastersHubScreen: React.FC<MastersHubScreenProps> = ({
                       }}
                       style={[
                         styles.row,
-                        {
-                          backgroundColor: theme.surface,
-                          borderColor: theme.border,
-                          borderRadius: radius.md,
-                          opacity: isInteractive ? 1 : 0.65,
-                        },
+                        idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.borderSubtle },
+                        { opacity: isInteractive ? 1 : 0.65 },
                       ]}
                       accessibilityLabel={t(item.titleKey)}
                     >
@@ -325,54 +332,14 @@ export const MastersHubScreen: React.FC<MastersHubScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 8,
-  },
-  headerText: {
-    flex: 1,
-  },
-  searchBox: {
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 4,
-  },
-  content: {
-    padding: 14,
-    gap: 18,
-    paddingBottom: 28,
-  },
-  group: {
-    gap: 8,
-  },
-  groupTitle: {
-    paddingHorizontal: 2,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  groupList: {
-    gap: 8,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: 12,
-    minHeight: 56,
-  },
-  iconWrap: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rowText: {
-    flex: 1,
-    gap: 2,
-  },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 8 },
+  headerText: { flex: 1 },
+  searchBox: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4 },
+  content: { padding: 14, gap: 18, paddingBottom: 28 },
+  group: { gap: 8 },
+  groupTitle: { paddingHorizontal: 4 },
+  groupList: { borderWidth: 1, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12, gap: 12, minHeight: 56 },
+  iconWrap: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  rowText: { flex: 1, gap: 2 },
 });

@@ -1,7 +1,7 @@
-import { Platform } from 'react-native';
 import { apiClient } from '@/core/api/client';
 import { appConfig } from '@/core/config';
 import { isApiResponseEnvelope, unwrapApiResponse } from '@/core/api/backendEnvelope';
+import { secureStorage } from '@/core/storage/secureStorage';
 import {
   LoginResponseDto,
   mapBackendUserToUnifiedProfile,
@@ -24,10 +24,12 @@ export class AuthRepository {
     otp: string,
     deviceUuid?: string
   ): Promise<LoginResponseDto> {
+    const resolvedDeviceUuid =
+      deviceUuid?.trim() || (await secureStorage.getOrCreateDeviceUuid());
     const raw = await apiClient.post<unknown>('/api/Auth/verify-otp', {
       mobileNo: mobileNo.trim(),
       otp: otp.trim(),
-      deviceUuid: deviceUuid || `${Platform.OS}-client`,
+      deviceUuid: resolvedDeviceUuid,
       appVersion: appConfig.version,
     });
     return unwrapApiResponse<LoginResponseDto>(raw);
@@ -38,32 +40,6 @@ export class AuthRepository {
       refreshToken,
       appVersion: appConfig.version,
     });
-    if (isApiResponseEnvelope(raw)) {
-      return unwrapApiResponse<LoginResponseDto>(raw);
-    }
-    const legacy = raw as { accessToken?: string; token?: string; refreshToken?: string };
-    if (legacy && (legacy.token || legacy.accessToken) && legacy.refreshToken) {
-      return {
-        token: legacy.token || legacy.accessToken || '',
-        tokenType: 'Bearer',
-        expiresAt: '',
-        refreshToken: legacy.refreshToken,
-        refreshTokenExpiresAt: '',
-        user: {
-          id: 0,
-          employeeCode: '',
-          fullName: '',
-          mobileNo: '',
-          role: 'EMPLOYEE',
-          divisionId: 1,
-          sourceSystem: 'LOCAL',
-          activeCompanies: [],
-          permissions: [],
-          teams: [],
-        },
-        permissions: [],
-      };
-    }
     return unwrapApiResponse<LoginResponseDto>(raw);
   }
 

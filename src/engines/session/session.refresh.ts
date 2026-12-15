@@ -1,6 +1,7 @@
 import { apiClient } from '@/core/api/client';
 import { AppError } from '@/core/errors/AppError';
 import { isSyntheticMockToken, secureStorage } from '@/core/storage/secureStorage';
+import { i18n } from '@/i18n';
 import { authRepository } from '@/features/auth/repositories/auth.repository';
 import { isDefinitiveSessionRejection } from './session.errors';
 import { enqueuePersistence } from './session.persistence';
@@ -97,13 +98,41 @@ export async function runRefreshAccessToken(ctx: SessionRuntimeContext): Promise
       }
 
       let persisted = false;
+      let persistenceErr: unknown = null;
       await enqueuePersistence(async () => {
         if (gen !== ctx.getSessionGeneration()) {
           return;
         }
-        await secureStorage.saveTokens(newAccessToken, newRefreshToken);
-        persisted = true;
+        try {
+          await secureStorage.saveTokens(newAccessToken, newRefreshToken);
+          persisted = true;
+        } catch (storageErr) {
+          persistenceErr = storageErr;
+        }
       });
+
+      if (persistenceErr) {
+        if (gen === ctx.getSessionGeneration()) {
+          const storageAppError = new AppError({
+            title: 'Secure Storage Error',
+            status: 500,
+            detail: i18n.t('errors.tokenPersistenceFailed'),
+          });
+          if (isActiveRestore) {
+            setLastRestoreRefreshError(storageAppError, gen);
+          } else {
+            lastActiveRefreshError = { generation: gen, error: storageAppError };
+            await ctx.invalidateSessionImmediate(gen, {
+              hasRestoredCredentials: false,
+              isRestoring: false,
+              startupStatus: 'recovery',
+              restoreErrorKind: 'storage',
+              restoreErrorMessage: i18n.t('errors.tokenPersistenceFailed'),
+            });
+          }
+        }
+        return null;
+      }
 
       const stateAfterPersist = ctx.getState();
       const afterActive = Boolean(stateAfterPersist.isAuthenticated && stateAfterPersist.user);
@@ -139,7 +168,7 @@ export async function runRefreshAccessToken(ctx: SessionRuntimeContext): Promise
         }
       }
 
-      setLastRestoreRefreshError(null);
+      setLastRestoreRefreshError(null, gen);
       const currentRefreshErr = lastActiveRefreshError as { generation: number; error: unknown } | null;
       if (currentRefreshErr?.generation === gen) {
         lastActiveRefreshError = null;
@@ -147,7 +176,7 @@ export async function runRefreshAccessToken(ctx: SessionRuntimeContext): Promise
       return newAccessToken;
     } catch (err) {
       if (isActiveRestore) {
-        setLastRestoreRefreshError(err);
+        setLastRestoreRefreshError(err, gen);
         return null;
       }
       if (isDefinitiveSessionRejection(err)) {

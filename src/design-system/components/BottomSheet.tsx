@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View, StyleSheet, Modal, Pressable } from 'react-native';
+import { useDockVisibilityStore } from '@/navigation/dockVisibility';
 import { useAppTheme } from '../themes/ThemeContext';
 import { AppText } from '../primitives/AppText';
 import { AppIconButton } from '../primitives/AppIconButton';
@@ -18,6 +19,16 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   children,
 }) => {
   const { theme, radius, spacing } = useAppTheme();
+  const incrementOverlay = useDockVisibilityStore((s) => s.incrementOverlay);
+  const decrementOverlay = useDockVisibilityStore((s) => s.decrementOverlay);
+
+  useEffect(() => {
+    if (!visible) return;
+    incrementOverlay();
+    return () => {
+      decrementOverlay();
+    };
+  }, [decrementOverlay, incrementOverlay, visible]);
 
   return (
     <Modal

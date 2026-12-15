@@ -95,11 +95,11 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
   const division = overview.resource;
   const kpis = overview.taskSummary;
   const taskKpiItems: KpiItem[] = [
-    { key: 'total', label: 'Total', value: kpis ? kpis.total : '--' },
+    { key: 'total', label: 'Total', value: kpis?.total ?? '--' },
     { key: 'open', label: 'Open', value: kpis ? kpis.open : '--', tone: 'info' },
     { key: 'closed', label: 'Closed', value: kpis ? kpis.closed : '--', tone: 'success' },
-    { key: 'hold', label: 'Hold', value: kpis ? kpis.hold : '--', tone: 'danger' },
-    { key: 'reopen', label: 'Reopen', value: kpis ? kpis.reopened : '--', tone: 'warning' },
+    { key: 'hold', label: 'Hold', value: kpis?.hold ?? '--', tone: 'danger' },
+    { key: 'reopen', label: 'Reopen', value: kpis?.reopened ?? '--', tone: 'warning' },
     { key: 'done', label: 'Done %', value: kpis ? `${kpis.completionPercentage}%` : '--', tone: 'success' },
   ];
 
@@ -129,7 +129,7 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
                 {division.name}
               </AppText>
               <AppText variant="caption" tone="muted">
-                {division.peopleCount} Staff · {division.teamsCount} Teams · {division.projectsCount} Projects
+                {division.peopleCount} Staff · {division.teamsCount ?? '—'} Teams · {division.projectsCount ?? '—'} Projects
               </AppText>
             </View>
             {onAssignToDivision && canAssign && (
@@ -371,7 +371,7 @@ export const DivisionDetailScreen: React.FC<DivisionDetailScreenProps> = ({
               {proj.name}
             </AppText>
             <AppText variant="caption" tone="muted">
-              Manager: {proj.manager.name} · {proj.memberCount} personnel
+              Manager: {proj.manager.name}{proj.memberCount != null ? ` · ${proj.memberCount} personnel` : ''}
             </AppText>
           </View>
           <AppText variant="captionMedium" color={theme.primary} weight="700">

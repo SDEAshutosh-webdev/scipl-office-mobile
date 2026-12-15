@@ -1,11 +1,16 @@
 import React from 'react';
+import { Platform, useWindowDimensions } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MainTabParamList } from './navigation.types';
 import { HomeNavigator } from './HomeNavigator';
 import { TaskNavigator } from './TaskNavigator';
+import { TeamsNavigator } from './TeamsNavigator';
+import { ProjectsNavigator } from './ProjectsNavigator';
+import { MastersNavigator } from './MastersNavigator';
 import { PeopleNavigator } from './PeopleNavigator';
 import { ProfileNavigator } from './ProfileNavigator';
 import { AdaptiveDockBar } from './AdaptiveDockBar';
+import { DesktopSidebar } from './DesktopSidebar';
 import { RouteGuard } from './RouteGuard';
 import { AttendanceScreen } from '@/features/attendance/screens/AttendanceScreen';
 import { NotificationInboxScreen } from '@/features/notifications/screens/NotificationInboxScreen';
@@ -32,12 +37,15 @@ const TrendsRoute: React.FC = () => (
 export const MainTabNavigator: React.FC = () => {
   const { t } = useTranslation();
   const unreadCount = useNotificationStore((s) => s.unreadCount);
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= 900;
 
   return (
     <Tab.Navigator
-      tabBar={(props) => <AdaptiveDockBar {...props} />}
+      tabBar={(props) => (isDesktop ? <DesktopSidebar {...props} /> : <AdaptiveDockBar {...props} />)}
       screenOptions={{
         headerShown: false,
+        tabBarPosition: isDesktop ? 'left' : 'bottom',
       }}
     >
       <Tab.Screen
@@ -117,6 +125,40 @@ export const MainTabNavigator: React.FC = () => {
       </Tab.Screen>
 
       <Tab.Screen
+        name="TeamsTab"
+        options={{
+          tabBarLabel: t('nav.teams'),
+          tabBarIcon: ({ color, size }) => <AppIcon name="UsersRound" color={color} size={size} />,
+        }}
+      >
+        {(props) => (
+          <RouteGuard
+            routeName="TeamsTab"
+            onGoHome={() => props.navigation.navigate('HomeTab', { screen: 'Home' })}
+          >
+            <TeamsNavigator />
+          </RouteGuard>
+        )}
+      </Tab.Screen>
+
+      <Tab.Screen
+        name="ProjectsTab"
+        options={{
+          tabBarLabel: t('nav.projects'),
+          tabBarIcon: ({ color, size }) => <AppIcon name="FolderKanban" color={color} size={size} />,
+        }}
+      >
+        {(props) => (
+          <RouteGuard
+            routeName="ProjectsTab"
+            onGoHome={() => props.navigation.navigate('HomeTab', { screen: 'Home' })}
+          >
+            <ProjectsNavigator />
+          </RouteGuard>
+        )}
+      </Tab.Screen>
+
+      <Tab.Screen
         name="PeopleTab"
         options={{
           tabBarLabel: t('nav.people'),
@@ -150,6 +192,23 @@ export const MainTabNavigator: React.FC = () => {
               initialDivisionId={props.route?.params?.divisionId}
               initialStatusFilter={props.route?.params?.statusFilter}
             />
+          </RouteGuard>
+        )}
+      </Tab.Screen>
+
+      <Tab.Screen
+        name="MastersTab"
+        options={{
+          tabBarLabel: t('nav.masters'),
+          tabBarIcon: ({ color, size }) => <AppIcon name="SlidersHorizontal" color={color} size={size} />,
+        }}
+      >
+        {(props) => (
+          <RouteGuard
+            routeName="MastersTab"
+            onGoHome={() => props.navigation.navigate('HomeTab', { screen: 'Home' })}
+          >
+            <MastersNavigator />
           </RouteGuard>
         )}
       </Tab.Screen>

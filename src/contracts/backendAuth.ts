@@ -118,17 +118,32 @@ export function mapScreenPermissionsToCapabilities(
     if (perm.canExport) caps.add(`screen.${code}.export`);
 
     if (perm.canView) {
-      if (mod === 'TASKS' || rawCode === 'TASKS_PROJECTS') {
+      if (rawCode === 'DASHBOARD' || rawCode === 'HOME' || rawCode === 'OVERVIEW' || mod === 'DASHBOARD') {
+        caps.add('dashboard.view');
+      }
+      if (mod === 'TASKS' || rawCode === 'TASKS' || rawCode === 'TASKS_PROJECTS' || rawCode === 'MY_TASKS') {
         caps.add('tasks.read');
       }
-      if (mod === 'ATTENDANCE' || rawCode === 'ATTENDANCE_PULSE') {
+      if (mod === 'ATTENDANCE' || rawCode === 'ATTENDANCE' || rawCode === 'ATTENDANCE_PULSE') {
         caps.add('attendance.view');
       }
       if (rawCode === 'TEAMS_STAFF') {
         caps.add('employees.read');
         caps.add('teams.view');
       }
-      if (rawCode === 'REPORTS_ANALYTICS' || mod === 'ANALYTICS') {
+      if (rawCode === 'TEAMS' || mod === 'TEAMS') {
+        caps.add('teams.view');
+      }
+      if (rawCode === 'PROJECTS' || mod === 'PROJECTS') {
+        caps.add('projects.view');
+      }
+      if (rawCode === 'PEOPLE' || rawCode === 'EMPLOYEES' || rawCode === 'DIRECTORY' || mod === 'PEOPLE') {
+        caps.add('employees.read');
+      }
+      if (rawCode === 'NOTIFICATIONS' || rawCode === 'ALERTS' || mod === 'NOTIFICATIONS') {
+        caps.add('notifications.view');
+      }
+      if (rawCode === 'REPORTS' || rawCode === 'REPORTS_ANALYTICS' || mod === 'ANALYTICS' || mod === 'REPORTS') {
         caps.add('analytics.compare');
         caps.add('analytics.trends');
       }
@@ -137,6 +152,7 @@ export function mapScreenPermissionsToCapabilities(
       }
       if (rawCode === 'SECURITY_RBAC') {
         caps.add('roles.read');
+        caps.add('masters.view');
         if (perm.canCreate || perm.canEdit || perm.canDelete) {
           caps.add('roles.manage');
         }
@@ -144,11 +160,17 @@ export function mapScreenPermissionsToCapabilities(
       if (rawCode === 'USER_MANAGEMENT' && (perm.canCreate || perm.canEdit || perm.canDelete)) {
         caps.add('employees.manage');
       }
-      if (rawCode === 'SYSTEM_CONFIG' && (perm.canCreate || perm.canEdit || perm.canDelete)) {
-        caps.add('config.manage');
-      }
-      if (mod === 'MASTERS') {
+      if (rawCode === 'SYSTEM_CONFIG') {
         caps.add('masters.view');
+        if (perm.canCreate || perm.canEdit || perm.canDelete) {
+          caps.add('config.manage');
+        }
+      }
+      if (mod === 'MASTERS' || rawCode === 'MASTERS' || rawCode === 'MASTERS_HUB') {
+        caps.add('masters.view');
+      }
+      if (rawCode === 'PROFILE' || rawCode === 'SETTINGS' || mod === 'PROFILE') {
+        caps.add('profile.view');
       }
     }
   }
@@ -208,6 +230,8 @@ export function mapBackendUserToUnifiedProfile(
       projectIds: [],
     },
     effectiveCapabilities: capabilities,
+    screenPermissions: permissions.map((p) => ({ ...p })),
+    activeCompanies: (user.activeCompanies ?? []).filter((c) => c.trim().length > 0),
     permissionVersion: 'backend-v1',
   };
 }

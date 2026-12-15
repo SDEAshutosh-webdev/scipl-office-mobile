@@ -66,7 +66,7 @@ export const FilterChips: React.FC<FilterChipsProps> = ({
               {
                 backgroundColor: colors.bg,
                 borderColor: colors.border,
-                borderRadius: radius.full,
+                borderRadius: radius.md,
                 opacity: pressed ? 0.78 : 1,
               },
             ]}
@@ -77,7 +77,7 @@ export const FilterChips: React.FC<FilterChipsProps> = ({
               option.count !== undefined ? `${option.label} (${option.count})` : option.label
             }
           >
-            <AppText variant="label" color={colors.fg} weight="700" numberOfLines={1}>
+            <AppText variant="label" color={colors.fg} weight="600" numberOfLines={1}>
               {option.label}
             </AppText>
             {option.count !== undefined && (
@@ -86,14 +86,14 @@ export const FilterChips: React.FC<FilterChipsProps> = ({
                   styles.countPill,
                   {
                     backgroundColor: isSelected ? 'rgba(255,255,255,0.18)' : theme.surfaceMuted,
-                    borderRadius: radius.full,
+                    borderRadius: radius.xs,
                   },
                 ]}
               >
                 <AppText
                   variant="captionMedium"
                   color={isSelected ? theme.onNavy : colors.fg}
-                  weight="800"
+                  weight="600"
                 >
                   {option.count}
                 </AppText>

@@ -17,6 +17,8 @@ import {
   RoleMasterScreen,
   RoleScreenPermissionsScreen,
   ScreenMasterScreen,
+  TeamMemberRoleMasterScreen,
+  TeamRolePermissionsScreen,
   WorkDependencyTypeMasterScreen,
   WorkHistoryChangeTypeMasterScreen,
   WorkItemTypeMasterScreen,
@@ -42,7 +44,6 @@ export const ProfileNavigator: React.FC = () => {
             onOpenPlayground={
               __DEV__ ? () => props.navigation.navigate('ComponentPlayground') : undefined
             }
-            onOpenAdmin={() => props.navigation.navigate('AdminMatrix')}
             onOpenMasters={() => props.navigation.navigate('MastersHub')}
           />
         )}
@@ -237,6 +238,34 @@ export const ProfileNavigator: React.FC = () => {
             onGoHome={() => props.navigation.goBack()}
           >
             <WorkHistoryChangeTypeMasterScreen onBack={() => props.navigation.goBack()} />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="TeamMemberRoleMaster">
+        {(props) => (
+          <RouteGuard
+            routeName="TeamMemberRoleMaster"
+            onGoHome={() => props.navigation.goBack()}
+          >
+            <TeamMemberRoleMasterScreen
+              onBack={() => props.navigation.goBack()}
+              onOpenRolePermissions={(roleId) =>
+                props.navigation.navigate('TeamRolePermissions', { roleId })
+              }
+            />
+          </RouteGuard>
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="TeamRolePermissions">
+        {(props: NativeStackScreenProps<ProfileStackParamList, 'TeamRolePermissions'>) => (
+          <RouteGuard
+            routeName="TeamRolePermissions"
+            onGoHome={() => props.navigation.goBack()}
+          >
+            <TeamRolePermissionsScreen
+              onBack={() => props.navigation.goBack()}
+              initialRoleId={props.route.params?.roleId}
+            />
           </RouteGuard>
         )}
       </Stack.Screen>

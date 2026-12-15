@@ -73,46 +73,39 @@ describe('API-Driven Executive Home, Filters & Unavailable States', () => {
 
   it('propagates unified filters to dashboardRepository and queryKeys.home', async () => {
     const getSpy = jest.spyOn(apiClient, 'get').mockResolvedValue({
-      period: 'month',
-      asOfUtc: '2026-12-14T00:00:00Z',
-      taskSummary: { total: 0, open: 0, closed: 0, hold: 0, reopened: 0, completionPercentage: 0 },
-      attendanceSummary: {
-        totalRecords: 0,
-        uniqueEmployeeCount: 0,
-        present: 0,
-        late: 0,
-        absent: 0,
-        leave: 0,
-        off: 0,
-        unknown: 0,
-        unit: 'employees',
+      success: true,
+      statusCode: 200,
+      data: {
+        asOf: '2026-12-14T00:00:00Z',
+        period: 'month',
+        fromDate: '2026-12-01',
+        toDate: '2026-12-14',
+        taskKpis: { total: 0, open: 0, closed: 0, hold: 0, reopened: 0, completionPercentage: 0 },
+        dailySummary: { assignedToday: 0, dueToday: 0, myActions: 0 },
+        divisions: [],
       },
-      dailySummary: { assignedToday: 0, dueToday: 0, myActions: 0 },
-      divisions: [],
-      teams: [],
-      projects: [],
-      people: [],
-      needsAttention: [],
     });
 
     await dashboardRepository.getHomeDashboard('month', undefined, {
-      divisionId: 'div-1',
-      departmentId: 'dept-gis',
-      teamId: 'team-1',
-      projectId: 'proj-1',
+      divisionId: '4',
     });
 
     expect(getSpy).toHaveBeenCalledWith(
-      '/dashboard/home',
+      '/api/Dashboard/home',
       expect.objectContaining({
         params: expect.objectContaining({
-          divisionId: 'div-1',
-          departmentId: 'dept-gis',
-          teamId: 'team-1',
-          projectId: 'proj-1',
+          period: 'month',
+          divisionId: 4,
         }),
       })
     );
+
+    await expect(
+      dashboardRepository.getHomeDashboard('month', undefined, {
+        divisionId: '4',
+        departmentId: 'dept-gis',
+      })
+    ).rejects.toMatchObject({ status: 400 });
 
     const key = queryKeys.home('org-1', 'month', 'acc-1', 1, 'div-1', 'dept-gis', 'team-1', 'proj-1');
     expect(key[key.length - 1]).toEqual({

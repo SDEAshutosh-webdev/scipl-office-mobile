@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { View, StyleSheet, Pressable, Animated, AccessibilityInfo } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
 import { AppText } from '../primitives/AppText';
+import { AppIcon } from '../primitives/AppIcon';
 
 export interface ToastProps {
   message: string;
@@ -95,9 +96,19 @@ export const Toast: React.FC<ToastProps> = ({
     >
       {showMascot && (
         <View style={styles.mascotBadge}>
-          <AppText variant="captionMedium" color="#FFFFFF">
-            🌟 Sathi
-          </AppText>
+          <AppIcon
+            name={
+              tone === 'danger'
+                ? 'AlertCircle'
+                : tone === 'warning'
+                  ? 'AlertTriangle'
+                  : tone === 'info'
+                    ? 'Info'
+                    : 'CheckCircle2'
+            }
+            size={16}
+            color="#FFFFFF"
+          />
         </View>
       )}
       <AppText
@@ -110,7 +121,7 @@ export const Toast: React.FC<ToastProps> = ({
       </AppText>
       {actionLabel && onAction && (
         <Pressable onPress={onAction} hitSlop={6} style={styles.actionBtn}>
-          <AppText variant="label" color="#FFFFFF" weight="700">
+          <AppText variant="label" color="#FFFFFF" weight="600">
             {actionLabel}
           </AppText>
         </Pressable>

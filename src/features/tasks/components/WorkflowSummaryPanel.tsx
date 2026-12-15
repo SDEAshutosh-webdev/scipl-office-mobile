@@ -2,8 +2,8 @@ import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
+import { AppIcon } from '@/design-system/primitives/AppIcon';
 import { Badge } from '@/design-system/primitives/Badge';
-import { ProgressBar } from '@/design-system/primitives/ProgressBar';
 import { StageTracker, StageStepItem } from '@/design-system/components/StageTracker';
 import { i18n } from '@/i18n';
 import {
@@ -92,18 +92,6 @@ export const WorkflowSummaryPanel: React.FC<WorkflowSummaryPanelProps> = ({
         </AppText>
       ) : null}
 
-      <View style={styles.progressSection}>
-        <View style={styles.progressHeader}>
-          <AppText variant="caption" tone="secondary">
-            {i18n.t('workflow.executionProgress')}
-          </AppText>
-          <AppText variant="captionMedium" weight="700">
-            {snapshot.executionProgress}%
-          </AppText>
-        </View>
-        <ProgressBar progress={snapshot.executionProgress} />
-      </View>
-
       {snapshot.checklistItems && snapshot.checklistItems.length > 0 ? (
         <View testID="workflow-checklist-section" style={styles.checklistSection}>
           <AppText variant="captionMedium" weight="700" tone="muted">
@@ -118,9 +106,16 @@ export const WorkflowSummaryPanel: React.FC<WorkflowSummaryPanelProps> = ({
               onPress={() => onToggleChecklistItem?.(item.id, !item.completed)}
               style={styles.checklistRow}
             >
-              <AppText variant="caption" weight={item.completed ? '700' : '400'}>
-                {item.completed ? '☑' : '☐'} {item.label}
-              </AppText>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <AppIcon
+                  name={item.completed ? 'CheckSquare' : 'Square'}
+                  size={15}
+                  color={item.completed ? theme.primary : theme.textMuted}
+                />
+                <AppText variant="caption" weight={item.completed ? '600' : '400'}>
+                  {item.label}
+                </AppText>
+              </View>
             </Pressable>
           ))}
         </View>

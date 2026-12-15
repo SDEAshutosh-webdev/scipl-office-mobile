@@ -66,7 +66,11 @@ export interface SessionState {
   user: UserSession | null;
   capabilities: string[];
   lastSignOutPersistenceError: string | null;
-  activateSession: (credentials: SessionCredentials, profile: UnifiedUserProfile) => Promise<void>;
+  activateSession: (
+    credentials: SessionCredentials,
+    profile: UnifiedUserProfile,
+    shouldCommit?: () => boolean
+  ) => Promise<boolean>;
   restoreSession: () => Promise<boolean>;
   refreshAccessToken: () => Promise<string | null>;
   enableAppLockWithAuth: (promptMessage?: string) => Promise<{ success: boolean; error?: string }>;

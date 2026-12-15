@@ -161,9 +161,12 @@ describe('Gate 7 — Adaptive Dock Navigation Pill (15 Acceptance Scenarios)', (
     expect(res.primaryItems).toHaveLength(4);
     expect(res.hasOverflow).toBe(true);
     expect(res.overflowItems.map((i) => i.id)).toEqual([
+      'TeamsTab',
+      'ProjectsTab',
       'AlertsTab',
       'CompareTab',
       'TrendsTab',
+      'MastersTab',
       'ProfileTab',
     ]);
   });

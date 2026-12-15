@@ -43,7 +43,7 @@ export const QuickActionCard: React.FC<QuickActionCardProps> = ({
   myTasksCount = 0,
   searchPlaceholder,
 }) => {
-  const { theme, radius, elevation } = useAppTheme();
+  const { theme, radius } = useAppTheme();
   const { t } = useTranslation();
   const resolvedAssignLabel = assignLabel ?? t('home.assignTask');
   const resolvedMyTasksLabel = myTasksLabel ?? t('home.myTasks');
@@ -73,17 +73,16 @@ export const QuickActionCard: React.FC<QuickActionCardProps> = ({
     <View
       style={[
         styles.card,
-        elevation.hero,
         {
           backgroundColor: theme.surface,
-          borderColor: theme.accentBorder,
+          borderColor: theme.border,
           borderRadius: radius.hero,
         },
       ]}
       accessibilityLabel={resolvedAssignLabel}
     >
       <View style={styles.headerRow}>
-        <AppText variant="title" weight="700">
+        <AppText variant="title" weight="600">
           {resolvedAssignLabel}
         </AppText>
         <Pressable
@@ -91,24 +90,24 @@ export const QuickActionCard: React.FC<QuickActionCardProps> = ({
           style={({ pressed }) => [
             styles.myTasksPill,
             {
-              backgroundColor: theme.accentLight,
-              borderRadius: radius.full,
-              opacity: pressed ? 0.78 : 1,
+              backgroundColor: theme.expressiveLavender,
+              borderRadius: radius.sm,
+              opacity: pressed ? 0.85 : 1,
             },
           ]}
           accessibilityRole="button"
           accessibilityLabel={`${resolvedMyTasksLabel} (${myTasksCount})`}
         >
-          <AppText variant="label" color={theme.accentDark} weight="700">
+          <AppText variant="label" color={theme.onExpressiveLavender} weight="500">
             {resolvedMyTasksLabel}
           </AppText>
           <View
             style={[
               styles.countBadge,
-              { backgroundColor: theme.badgeSuccess, borderRadius: radius.full },
+              { backgroundColor: theme.primary, borderRadius: radius.xs },
             ]}
           >
-            <AppText variant="captionMedium" color={theme.onPrimary} weight="800">
+            <AppText variant="captionMedium" color={theme.onPrimary} weight="600">
               {myTasksCount}
             </AppText>
           </View>

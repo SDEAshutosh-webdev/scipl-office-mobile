@@ -34,17 +34,40 @@ export function buildStoredSessionPayload(profile: UnifiedUserProfile) {
 export async function persistNewRealSession(
   credentials: SessionCredentials,
   profile: UnifiedUserProfile,
-  isCurrentGeneration: () => boolean
-): Promise<void> {
-  await enqueuePersistence(async () => {
-    if (!isCurrentGeneration()) {
-      return;
+  isCurrentGeneration: () => boolean,
+  shouldCommit?: () => boolean,
+  onCommit?: () => void
+): Promise<boolean> {
+  return enqueuePersistence(async () => {
+    const canCommit = () => isCurrentGeneration() && (!shouldCommit || shouldCommit());
+    if (!canCommit()) {
+      return false;
     }
     await secureStorage.markLoggedOut();
     await secureStorage.clearCredentials();
-    await secureStorage.saveTokens(credentials.accessToken, credentials.refreshToken);
-    await secureStorage.saveSessionData(buildStoredSessionPayload(profile));
-    await secureStorage.clearLogoutMarker();
+    try {
+      await secureStorage.saveTokens(credentials.accessToken, credentials.refreshToken);
+      await secureStorage.saveSessionData(buildStoredSessionPayload(profile));
+      if (!canCommit()) {
+        await secureStorage.markLoggedOut();
+        await secureStorage.clearCredentials();
+        return false;
+      }
+      await secureStorage.clearLogoutMarker();
+    } catch (error) {
+      await secureStorage.markLoggedOut().catch(() => undefined);
+      await secureStorage.clearCredentials().catch(() => undefined);
+      throw error;
+    }
+
+    if (!canCommit()) {
+      await secureStorage.markLoggedOut();
+      await secureStorage.clearCredentials();
+      return false;
+    }
+
+    onCommit?.();
+    return true;
   });
 }
 

@@ -59,11 +59,11 @@ ios/.xcode.env.local
 coverage/
 web/dist/
 diagnostics/
+artifacts/
 PHASE-*.zip
 
 # External reference repositories for concurrent development
 DirectorDashboard-BackEnd/
 DirectorDashboard-Database/
-
 
 

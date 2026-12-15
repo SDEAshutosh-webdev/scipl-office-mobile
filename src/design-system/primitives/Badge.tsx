@@ -5,7 +5,18 @@ import { AppText } from './AppText';
 
 export interface BadgeProps {
   label: string;
-  tone?: 'default' | 'success' | 'danger' | 'warning' | 'info';
+  tone?:
+    | 'default'
+    | 'success'
+    | 'danger'
+    | 'warning'
+    | 'info'
+    | 'blue'
+    | 'coral'
+    | 'lime'
+    | 'lavender'
+    | 'yellow'
+    | 'aqua';
   size?: 'sm' | 'md';
   style?: ViewStyle;
 }
@@ -20,6 +31,18 @@ export const Badge: React.FC<BadgeProps> = ({
 
   const getColors = () => {
     switch (tone) {
+      case 'blue':
+        return { bg: theme.expressiveBlueSoft, text: theme.expressiveBlue };
+      case 'coral':
+        return { bg: theme.expressiveCoral, text: theme.onExpressiveCoral };
+      case 'lime':
+        return { bg: theme.expressiveLime, text: theme.onExpressiveLime };
+      case 'lavender':
+        return { bg: theme.expressiveLavender, text: theme.onExpressiveLavender };
+      case 'yellow':
+        return { bg: theme.expressiveYellow, text: theme.onExpressiveYellow };
+      case 'aqua':
+        return { bg: theme.expressiveAqua, text: theme.onExpressiveAqua };
       case 'success':
         return { bg: theme.successLight, text: theme.success };
       case 'danger':
@@ -30,7 +53,7 @@ export const Badge: React.FC<BadgeProps> = ({
         return { bg: theme.infoLight, text: theme.info };
       case 'default':
       default:
-        return { bg: theme.borderSubtle, text: theme.textSecondary };
+        return { bg: theme.surfaceMuted, text: theme.textSecondary };
     }
   };
 
@@ -41,7 +64,7 @@ export const Badge: React.FC<BadgeProps> = ({
       style={[
         {
           backgroundColor: colors.bg,
-          borderRadius: radius.full,
+          borderRadius: size === 'sm' ? radius.xs : radius.sm,
           paddingHorizontal: size === 'sm' ? 6 : 8,
           paddingVertical: size === 'sm' ? 2 : 4,
           alignSelf: 'flex-start',

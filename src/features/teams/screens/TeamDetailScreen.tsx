@@ -1,61 +1,66 @@
-import React from 'react';
-import { View, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
-import { useRoute, useNavigation } from '@react-navigation/native';
-import { useTeamDetailQuery } from '../hooks/useTeams';
-import { useEmployeesQuery } from '@/features/employees/hooks/useEmployees';
-import { useTaskSummaryQuery, useTasksQuery } from '@/features/tasks/hooks/useTasks';
-import { useSessionStore } from '@/engines/session/session.service';
-import { useAppTheme } from '@/design-system/themes/ThemeContext';
-import { AppText } from '@/design-system/primitives/AppText';
-import { Badge } from '@/design-system/primitives/Badge';
-import { AppButton } from '@/design-system/primitives/AppButton';
-import { AppIcon } from '@/design-system/primitives/AppIcon';
-import { KpiStrip, KpiItem } from '@/design-system/components/KpiStrip';
-import { TaskSummaryCard } from '@/features/tasks/components/TaskSummaryCard';
+﻿import React, { useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import { isAuthorizedMasterAdmin } from '@/contracts/backendAuth';
+import type { TeamMemberDto } from '@/contracts/teams';
+import { getLocalizedErrorMessage } from '@/core/errors/AppError';
+import { ConfirmationDialog } from '@/design-system/components/ConfirmationDialog';
 import { EmptyState } from '@/design-system/components/EmptyState';
-import { TaskItem } from '@/contracts/models';
-import { useTranslation } from '@/i18n';
+import { ErrorState } from '@/design-system/components/ErrorState';
+import { useAppTheme } from '@/design-system/themes/ThemeContext';
+import { useSessionStore } from '@/engines/session/session.service';
+import { useLanguageStore, useTranslation } from '@/i18n';
+import { TeamDetailHeaderCard } from '../components/TeamDetailHeaderCard';
+import { TeamFormSheet } from '../components/TeamFormSheet';
+import { TeamMemberAssignSheet } from '../components/TeamMemberAssignSheet';
+import { TeamMemberRoleSheet } from '../components/TeamMemberRoleSheet';
+import { TeamRosterSection } from '../components/TeamRosterSection';
+import {
+  useDeleteTeamMutation,
+  useTeamDetailQuery,
+  useUpdateTeamMutation,
+} from '../hooks/useTeams';
+import {
+  useAddTeamMemberMutation,
+  useRemoveTeamMemberMutation,
+  useTeamMembersQuery,
+  useUpdateTeamMemberRoleMutation,
+} from '../hooks/useTeamMembers';
 
 export const TeamDetailScreen: React.FC = () => {
-  const { theme, radius } = useAppTheme();
+  const { theme } = useAppTheme();
   const { t } = useTranslation();
+  const language = useLanguageStore((s) => s.language);
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
-  const canSee = useSessionStore((s) => s.canSee);
-  const canAssign = canSee('tasks.assign');
-  const canViewPeople = canSee('employees.read') || canSee('employees.view');
   const teamId = route.params?.teamId;
 
-  const { data: team, isLoading } = useTeamDetailQuery(teamId);
-  const { data: members } = useEmployeesQuery(
-    canViewPeople && teamId ? { teamId } : undefined,
-    Boolean(canViewPeople && teamId)
-  );
-  const { data: teamTasks = [] } = useTasksQuery(
-    teamId ? { teamId } : undefined,
-    Boolean(teamId)
-  );
-  const { data: teamSummary, isLoading: isSummaryLoading, isError: isSummaryError } = useTaskSummaryQuery(
-    teamId ? { teamId } : undefined,
-    Boolean(teamId)
-  );
+  const isAuthenticated = useSessionStore((s) => s.isAuthenticated);
+  const sessionSource = useSessionStore((s) => s.sessionSource);
+  const roleAssignments = useSessionStore((s) => s.roleAssignments);
+  const canSee = useSessionStore((s) => s.canSee);
 
-  const summaryAvailable = Boolean(teamSummary) && !isSummaryError;
-  const teamKpiItems: KpiItem[] = [
-    { key: 'total', label: t('kpi.total'), value: summaryAvailable ? teamSummary!.total : '--' },
-    { key: 'open', label: t('kpi.open'), value: summaryAvailable ? teamSummary!.open : '--', tone: 'info' },
-    { key: 'closed', label: t('kpi.closed'), value: summaryAvailable ? teamSummary!.closed : '--', tone: 'success' },
-    { key: 'hold', label: t('kpi.hold'), value: summaryAvailable ? teamSummary!.hold : '--', tone: 'danger' },
-    { key: 'reopen', label: t('kpi.reopen'), value: summaryAvailable ? teamSummary!.reopened : '--', tone: 'warning' },
-    {
-      key: 'done',
-      label: t('kpi.donePct'),
-      value: summaryAvailable ? `${teamSummary!.completionPercentage}%` : '--',
-      tone: 'success',
-    },
-  ];
+  const isAdmin = isAuthorizedMasterAdmin({ isAuthenticated, sessionSource, roleAssignments });
+  const canEditTeam = isAdmin || canSee('teams.edit') || canSee('teams.manage');
+  const canDeleteTeam = isAdmin || canSee('teams.delete') || canSee('teams.manage');
+  const canAssignTask = canSee('tasks.assign');
 
-  if (isLoading) {
+  const teamQuery = useTeamDetailQuery(teamId);
+  const membersQuery = useTeamMembersQuery(teamId);
+  const updateTeamMutation = useUpdateTeamMutation();
+  const deleteTeamMutation = useDeleteTeamMutation();
+  const addMemberMutation = useAddTeamMemberMutation();
+  const updateRoleMutation = useUpdateTeamMemberRoleMutation();
+  const removeMemberMutation = useRemoveTeamMemberMutation();
+
+  const [editVisible, setEditVisible] = useState(false);
+  const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
+  const [lifecycleAction, setLifecycleAction] = useState<'ACTIVE' | 'ARCHIVED' | null>(null);
+  const [assignMemberVisible, setAssignMemberVisible] = useState(false);
+  const [editingMember, setEditingMember] = useState<TeamMemberDto | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  if (teamQuery.isLoading) {
     return (
       <View style={styles.centered}>
         <ActivityIndicator color={theme.primary} size="large" />
@@ -63,187 +68,147 @@ export const TeamDetailScreen: React.FC = () => {
     );
   }
 
+  if (teamQuery.isError) {
+    return (
+      <ErrorState
+        message={getLocalizedErrorMessage(teamQuery.error, language)}
+        onRetry={() => void teamQuery.refetch()}
+      />
+    );
+  }
+
+  const team = teamQuery.data;
   if (!team) {
     return <EmptyState title={t('org.teamNotFound')} description={t('org.teamNotFoundDesc')} />;
   }
 
+  const members = membersQuery.data ?? team.members ?? [];
+  const isMutatingMembers =
+    addMemberMutation.isPending || updateRoleMutation.isPending || removeMemberMutation.isPending;
+
+  const handleDeleteConfirm = async () => {
+    setActionError(null);
+    try {
+      await deleteTeamMutation.mutateAsync(team.id);
+      setDeleteDialogVisible(false);
+      navigation.goBack();
+    } catch (err) {
+      setActionError(getLocalizedErrorMessage(err, language));
+    }
+  };
+
+  const handleLifecycleConfirm = async () => {
+    if (!lifecycleAction) return;
+    setActionError(null);
+    try {
+      await updateTeamMutation.mutateAsync({ id: team.id, dto: { status: lifecycleAction } });
+      setLifecycleAction(null);
+    } catch (err) {
+      setActionError(getLocalizedErrorMessage(err, language));
+    }
+  };
+
   return (
     <ScrollView style={[styles.container, { backgroundColor: theme.background }]}>
-      <View
-        style={[
-          styles.headerCard,
-          {
-            backgroundColor: theme.surface,
-            borderColor: theme.border,
-            borderRadius: radius.md,
-          },
-        ]}
-      >
-        <AppText variant="h3" weight="700">
-          {team.name}
-        </AppText>
-        <AppText variant="body" tone="secondary" style={{ marginTop: 4 }}>
-          {team.divisionName}
-        </AppText>
+      <View style={styles.content}>
+        <TeamDetailHeaderCard
+          team={team}
+          canEditTeam={canEditTeam}
+          canDeleteTeam={canDeleteTeam}
+          canAssignTask={canAssignTask}
+          actionError={actionError}
+          onPressEdit={() => setEditVisible(true)}
+          onPressToggleStatus={(next) => setLifecycleAction(next)}
+          onPressDelete={() => setDeleteDialogVisible(true)}
+          onPressAssignTask={() =>
+            navigation.navigate('AssignTask', {
+              divisionId: String(team.divisionId),
+              teamId: String(team.id),
+            })
+          }
+        />
 
-        <View style={[styles.metaRow, { borderTopColor: theme.border }]}>
-          <View style={styles.metaItem}>
-            <AppIcon name="User" size={16} color={theme.textMuted} />
-            <View style={{ marginLeft: 8 }}>
-              <AppText variant="caption" tone="muted">Team Lead</AppText>
-              <AppText variant="label" weight="700">
-                {team.lead.name}
-              </AppText>
-            </View>
-          </View>
-
-          <View style={styles.metaItem}>
-            <AppIcon name="Users" size={16} color={theme.textMuted} />
-            <View style={{ marginLeft: 8 }}>
-              <AppText variant="caption" tone="muted">Members</AppText>
-              <AppText variant="label" weight="700">
-                {team.memberCount}
-              </AppText>
-            </View>
-          </View>
-        </View>
-
-        {canAssign ? (
-          <View style={styles.actionRow}>
-            <AppButton
-              label="Assign Task to Team"
-              onPress={() =>
-                navigation.navigate('AssignTask', {
-                  divisionId: team.divisionId,
-                  teamId: team.id,
-                })
-              }
-              variant="primary"
-            />
-          </View>
-        ) : null}
+        <TeamRosterSection
+          members={members}
+          isLoading={membersQuery.isLoading}
+          isError={membersQuery.isError}
+          error={membersQuery.error}
+          canManageMembers={canEditTeam}
+          isMutating={isMutatingMembers}
+          onRetry={() => void membersQuery.refetch()}
+          onPressAddMember={() => setAssignMemberVisible(true)}
+          onPressChangeRole={(member) => setEditingMember(member)}
+          onConfirmRemoveMember={async (member) => {
+            await removeMemberMutation.mutateAsync({ teamId: team.id, userId: member.userId });
+          }}
+        />
       </View>
 
-      <View style={styles.section}>
-        {isSummaryError ? (
-          <AppText variant="caption" tone="muted">
-            Team task summary unavailable or restricted.
-          </AppText>
-        ) : isSummaryLoading && !teamSummary ? (
-          <ActivityIndicator color={theme.primary} size="small" />
-        ) : (
-          <KpiStrip items={teamKpiItems} variant="grid" />
-        )}
-      </View>
+      <TeamFormSheet
+        visible={editVisible}
+        initialTeam={team}
+        submitting={updateTeamMutation.isPending}
+        onClose={() => setEditVisible(false)}
+        onSubmitCreate={async () => {}}
+        onSubmitUpdate={async (id, dto) => {
+          await updateTeamMutation.mutateAsync({ id, dto });
+        }}
+      />
 
-      {/* Members Section */}
-      {canViewPeople ? (
-        <View style={styles.section}>
-          <AppText variant="label" weight="700" style={styles.sectionTitle}>
-            Team Members ({members?.length || 0})
-          </AppText>
-        {members && members.length > 0 ? (
-          members.map((emp) => (
-            <Pressable
-              key={emp.id}
-              onPress={() => navigation.navigate('EmployeeDetail', { employeeId: emp.id })}
-              style={({ pressed }) => [{ opacity: pressed ? 0.8 : 1, marginBottom: 8 }]}
-            >
-              <View
-                style={[
-                  styles.memberCard,
-                  {
-                    backgroundColor: theme.surface,
-                    borderColor: theme.border,
-                    borderRadius: radius.md,
-                  },
-                ]}
-              >
-                <View style={{ flex: 1 }}>
-                  <AppText variant="label" weight="700">
-                    {emp.name}
-                  </AppText>
-                  <AppText variant="caption" tone="muted">
-                    {emp.designation} • {emp.employeeCode}
-                  </AppText>
-                </View>
-                <Badge
-                  label={emp.todayAttendance ?? 'Unknown'}
-                  tone={emp.todayAttendance === 'Present' ? 'success' : 'warning'}
-                  size="sm"
-                />
-              </View>
-            </Pressable>
-          ))
-          ) : (
-            <EmptyState title="No members listed" description="No employees assigned to this team" />
-          )}
-        </View>
-      ) : null}
+      <TeamMemberAssignSheet
+        visible={assignMemberVisible}
+        divisionId={team.divisionId}
+        existingMemberUserIds={members.map((m) => m.userId)}
+        submitting={addMemberMutation.isPending}
+        onClose={() => setAssignMemberVisible(false)}
+        onAssign={async (dto) => {
+          await addMemberMutation.mutateAsync({ teamId: team.id, dto });
+        }}
+      />
 
-      {/* Tasks Section */}
-      <View style={styles.section}>
-        <AppText variant="label" weight="700" style={styles.sectionTitle}>
-          Team Tasks ({teamTasks.length})
-        </AppText>
-        {teamTasks.length > 0 ? (
-          teamTasks.map((task: TaskItem) => (
-            <Pressable
-              key={task.id}
-              onPress={() => navigation.navigate('TaskDetail', { taskId: task.id })}
-              style={{ marginBottom: 10 }}
-            >
-              <TaskSummaryCard task={task} />
-            </Pressable>
-          ))
-        ) : (
-          <EmptyState title="No active tasks" description="No tasks currently in progress for this team" />
-        )}
-      </View>
+      <TeamMemberRoleSheet
+        visible={editingMember !== null}
+        member={editingMember}
+        submitting={updateRoleMutation.isPending}
+        onClose={() => setEditingMember(null)}
+        onSaveRole={async (userId, dto) => {
+          await updateRoleMutation.mutateAsync({ teamId: team.id, userId, dto });
+        }}
+      />
+
+      <ConfirmationDialog
+        visible={deleteDialogVisible}
+        title={t('workspace.teams.deleteTitle')}
+        message={t('workspace.teams.deleteMessage', { name: team.teamName, code: team.teamCode })}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        isDestructive
+        loading={deleteTeamMutation.isPending}
+        onConfirm={() => void handleDeleteConfirm()}
+        onCancel={() => !deleteTeamMutation.isPending && setDeleteDialogVisible(false)}
+      />
+
+      <ConfirmationDialog
+        visible={lifecycleAction !== null}
+        title={lifecycleAction === 'ARCHIVED' ? t('workspace.teams.archiveTitle') : t('workspace.teams.activateTitle')}
+        message={
+          lifecycleAction === 'ARCHIVED'
+            ? t('workspace.teams.archiveMessage', { name: team.teamName })
+            : t('workspace.teams.activateMessage', { name: team.teamName })
+        }
+        confirmLabel={lifecycleAction === 'ARCHIVED' ? t('workspace.teams.archiveAction') : t('workspace.teams.activateAction')}
+        cancelLabel={t('common.cancel')}
+        isDestructive={lifecycleAction === 'ARCHIVED'}
+        loading={updateTeamMutation.isPending}
+        onConfirm={() => void handleLifecycleConfirm()}
+        onCancel={() => !updateTeamMutation.isPending && setLifecycleAction(null)}
+      />
     </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  headerCard: {
-    margin: 16,
-    padding: 16,
-    borderWidth: 1,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    borderTopWidth: 1,
-    marginTop: 14,
-    paddingTop: 12,
-  },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  actionRow: {
-    marginTop: 16,
-  },
-  section: {
-    paddingHorizontal: 16,
-    marginBottom: 20,
-  },
-  sectionTitle: {
-    marginBottom: 8,
-  },
-  memberCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 12,
-    borderWidth: 1,
-  },
-  centered: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
+  container: { flex: 1 },
+  content: { padding: 16, gap: 16 },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
 });

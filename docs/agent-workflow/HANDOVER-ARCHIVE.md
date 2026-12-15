@@ -546,3 +546,8 @@ Product owner will provide ZIP at Phase 6. Do not assume its contents, implement
   - Physical Android & iOS Device: **BLOCKED** (`adb devices -l` empty in `diagnostics/m0-m1/adb-devices.txt`; Windows host for iOS)
 - **Next Authorised Action:** Technical Lead review of `SCIPL-OFFICE-SUPERADMIN-M1-ORGANISATION-MASTERS.zip` before authorising M2.
 - **External Technical Lead Approval Status:** **PENDING REVIEW**
+
+
+### Archived M0/M1 Submission & Verification Summary (2026-12-14)
+- **M0/M1 Scope:** Auth foundation (`backendAuth.ts`, `client.ts`, `session.service.ts`) and Organisation Masters (`DivisionMasterScreen`, `DepartmentMasterScreen`, `MunicipalCorporationMasterScreen`), submitted as `SCIPL-OFFICE-SUPERADMIN-M1-ORGANISATION-MASTERS.zip` (`SHA-256: 75631e7377a7338406774ab763a8f0ca4f80e06cb763e0443e368b89c511ddaa`, 24/24 suites, 135/135 tests PASS).
+- **M1-F01..M1-F03:** Resolved; `DirectorDashboard-BackEnd` `feature/v1` (`3b5714e`) verified `18/18` security & Masters readiness tests PASS.

@@ -4,6 +4,7 @@ import { queryClient } from '@/core/query/client';
 import { secureStorage } from '@/core/storage/secureStorage';
 import { attachmentService } from '../attachments/attachment.service';
 import { useFeedbackStore } from '../feedback/feedback.service';
+import { usePreferencesStore } from '../preferences/preferences.service';
 import { notificationEngine, useNotificationStore } from '../notifications/notification.service';
 import { realtimeService } from '../realtime/realtime.service';
 import { useSyncStore } from '../sync/sync.service';
@@ -40,6 +41,7 @@ export async function runInvalidateSessionImmediate(
   useNotificationStore.getState().setUnreadCount(0);
   notificationEngine.resetForSessionChange();
   useFeedbackStore.getState().resetOnSessionChange();
+  usePreferencesStore.getState().syncScope(null, null);
   void voiceService.cancelAndCleanupOnLifecycleBoundary();
 
   setState({

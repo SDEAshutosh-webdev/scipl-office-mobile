@@ -32,14 +32,22 @@ export interface SessionRuntimeContext {
 
 let restorePromise: Promise<boolean> | null = null;
 let restoringGeneration: number | null = null;
-let lastRestoreRefreshError: unknown = null;
+let lastRestoreRefreshError: { generation: number; error: unknown } | null = null;
 
 export function getRestoringGeneration(): number | null {
   return restoringGeneration;
 }
 
-export function setLastRestoreRefreshError(err: unknown): void {
-  lastRestoreRefreshError = err;
+export function setLastRestoreRefreshError(err: unknown, generation: number | null): void {
+  if (err === null) {
+    if (generation === null || lastRestoreRefreshError?.generation === generation) {
+      lastRestoreRefreshError = null;
+    }
+    return;
+  }
+  if (generation !== null && generation === restoringGeneration) {
+    lastRestoreRefreshError = { generation, error: err };
+  }
 }
 
 export async function runRestoreSession(
@@ -228,7 +236,9 @@ export async function runRestoreSession(
           }
           return true;
         } catch (err) {
-          const effectiveErr = lastRestoreRefreshError ?? err;
+          const restoreErrState = lastRestoreRefreshError as { generation: number; error: unknown } | null;
+          const scopedErr = restoreErrState?.generation === gen ? restoreErrState.error : null;
+          const effectiveErr = scopedErr ?? err;
           if (isDefinitiveSessionRejection(effectiveErr)) {
             return await failClosed(false, true);
           }

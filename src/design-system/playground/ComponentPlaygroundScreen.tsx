@@ -50,7 +50,7 @@ export const ComponentPlaygroundScreen: React.FC = () => {
             <AppText variant="caption" tone="muted">Interactive Component Playground</AppText>
           </View>
           <AppButton
-            label={isDark ? '☀️ Light' : '🌙 Dark'}
+            label={isDark ? 'Light' : 'Dark'}
             variant="secondary"
             size="sm"
             onPress={() => setMode(isDark ? 'light' : 'dark')}

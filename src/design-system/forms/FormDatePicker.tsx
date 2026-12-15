@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
 import { AppText } from '../primitives/AppText';
+import { AppIcon } from '../primitives/AppIcon';
 
 export interface FormDatePickerProps {
   label: string;
@@ -49,9 +50,12 @@ export const FormDatePicker: React.FC<FormDatePickerProps> = ({
           },
         ]}
       >
-        <AppText variant="bodyMedium" weight="500">
-          📅 {value || 'Select date'}
-        </AppText>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <AppIcon name="Calendar" size={16} color={theme.textMuted} />
+          <AppText variant="bodyMedium" weight="500">
+            {value || 'Select date'}
+          </AppText>
+        </View>
         <View style={styles.quickShortcuts}>
           <Pressable
             style={[styles.shortcut, { backgroundColor: theme.primaryLight }]}

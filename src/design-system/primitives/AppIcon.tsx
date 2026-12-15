@@ -1,8 +1,10 @@
 import React from 'react';
 import { View, ViewProps, ViewStyle } from 'react-native';
 import {
+  AlertCircle,
   AlertTriangle,
   ArrowLeft,
+  ArrowUpDown,
   BarChart2,
   Bell,
   Briefcase,
@@ -12,22 +14,28 @@ import {
   Check,
   CheckCircle,
   CheckSquare,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Circle,
   Clock,
+  Compass,
   Edit2,
   Eye,
   EyeOff,
   FileText,
   Filter,
+  FolderKanban,
   Home,
   Info,
   Landmark,
+  Layers,
   ListChecks,
   Lock,
   LogOut,
   MapPin,
+  MessageSquare,
   Mic,
   MoreHorizontal,
   Paperclip,
@@ -38,6 +46,8 @@ import {
   Settings,
   Shield,
   Sliders,
+  SlidersHorizontal,
+  Sparkles,
   Trash2,
   TrendingUp,
   User,
@@ -48,8 +58,10 @@ import {
 import { useAppTheme } from '../themes/ThemeContext';
 
 const ICON_REGISTRY = {
+  alertcircle: AlertCircle,
   alerttriangle: AlertTriangle,
   arrowleft: ArrowLeft,
+  arrowupdown: ArrowUpDown,
   barchart2: BarChart2,
   bell: Bell,
   briefcase: Briefcase,
@@ -59,22 +71,28 @@ const ICON_REGISTRY = {
   check: Check,
   checkcircle: CheckCircle,
   checksquare: CheckSquare,
+  chevrondown: ChevronDown,
   chevronleft: ChevronLeft,
   chevronright: ChevronRight,
+  chevronup: ChevronUp,
   circle: Circle,
   clock: Clock,
+  compass: Compass,
   edit2: Edit2,
   eye: Eye,
   eyeoff: EyeOff,
   filetext: FileText,
   filter: Filter,
+  folderkanban: FolderKanban,
   home: Home,
   info: Info,
   landmark: Landmark,
+  layers: Layers,
   listchecks: ListChecks,
   lock: Lock,
   logout: LogOut,
   mappin: MapPin,
+  messagesquare: MessageSquare,
   mic: Mic,
   morehorizontal: MoreHorizontal,
   paperclip: Paperclip,
@@ -85,6 +103,8 @@ const ICON_REGISTRY = {
   settings: Settings,
   shield: Shield,
   sliders: Sliders,
+  slidershorizontal: SlidersHorizontal,
+  sparkles: Sparkles,
   trash2: Trash2,
   trendingup: TrendingUp,
   user: User,
@@ -94,8 +114,10 @@ const ICON_REGISTRY = {
 } as const;
 
 export type IconName =
+  | 'AlertCircle'
   | 'AlertTriangle'
   | 'ArrowLeft'
+  | 'ArrowUpDown'
   | 'BarChart2'
   | 'Bell'
   | 'Briefcase'
@@ -105,22 +127,28 @@ export type IconName =
   | 'Check'
   | 'CheckCircle'
   | 'CheckSquare'
+  | 'ChevronDown'
   | 'ChevronLeft'
   | 'ChevronRight'
+  | 'ChevronUp'
   | 'Circle'
   | 'Clock'
+  | 'Compass'
   | 'Edit2'
   | 'Eye'
   | 'EyeOff'
   | 'FileText'
   | 'Filter'
+  | 'FolderKanban'
   | 'Home'
   | 'Info'
   | 'Landmark'
+  | 'Layers'
   | 'ListChecks'
   | 'Lock'
   | 'LogOut'
   | 'MapPin'
+  | 'MessageSquare'
   | 'Mic'
   | 'MoreHorizontal'
   | 'Paperclip'
@@ -131,6 +159,8 @@ export type IconName =
   | 'Settings'
   | 'Shield'
   | 'Sliders'
+  | 'SlidersHorizontal'
+  | 'Sparkles'
   | 'Trash2'
   | 'TrendingUp'
   | 'User'

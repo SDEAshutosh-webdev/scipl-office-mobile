@@ -15,4 +15,7 @@ export * from './ErrorState';
 export * from './Toast';
 export * from './NotificationBadge';
 export * from './FilterChips';
+export * from './FilterTriggerBar';
+export * from './FilterBottomSheet';
+export * from './ListFooterStatus';
 export * from './BottomSheet';

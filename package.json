@@ -5,6 +5,7 @@
   "scripts": {
     "start": "react-native start",
     "start:reset": "react-native start --reset-cache",
+    "start:watch": "node scripts/watch-env-metro.js",
     "web": "node scripts/run-web.js",
     "web:build": "node scripts/run-web.js --build",
     "web:preview": "node scripts/run-web.js --preview",

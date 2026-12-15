@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { useAppTheme } from '../themes/ThemeContext';
 import { fontFamilies } from '../tokens/typography';
-import { AppText } from '../primitives/AppText';
+import { AppIcon } from '../primitives/AppIcon';
 import { useTranslation } from '@/i18n';
 
 export interface SearchBarProps {
@@ -49,6 +49,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         style,
       ]}
     >
+      <AppIcon name="Search" size={16} color={theme.textMuted} />
       <TextInput
         style={[
           styles.input,
@@ -73,9 +74,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           accessibilityRole="button"
           accessibilityLabel={t('common.clearSearch')}
         >
-          <AppText variant="label" tone="muted">
-            ✕
-          </AppText>
+          <AppIcon name="X" size={16} color={theme.textMuted} />
         </Pressable>
       )}
       {onMicPress && (
@@ -86,10 +85,10 @@ export const SearchBar: React.FC<SearchBarProps> = ({
               backgroundColor: isRecording
                 ? theme.danger
                 : isHero
-                  ? theme.accent
+                  ? theme.primary
                   : theme.primaryLight,
-              borderRadius: isHero ? radius.full : radius.sm,
-              opacity: pressed ? 0.7 : 1,
+              borderRadius: radius.sm,
+              opacity: pressed ? 0.75 : 1,
             },
           ]}
           onPress={onMicPress}
@@ -98,12 +97,11 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           accessibilityState={{ selected: isRecording }}
           accessibilityLabel={isRecording ? 'Stop voice recording' : 'Voice search'}
         >
-          <AppText
-            variant="captionMedium"
+          <AppIcon
+            name={isRecording ? 'Square' : 'Mic'}
+            size={15}
             color={isRecording || isHero ? theme.onPrimary : theme.primary}
-          >
-            {isRecording ? '■' : '🎙'}
-          </AppText>
+          />
         </Pressable>
       )}
     </View>
@@ -117,12 +115,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     minHeight: 46,
     paddingHorizontal: 12,
+    gap: 8,
   },
   input: {
     flex: 1,
     fontSize: 15,
     paddingVertical: 10,
-    paddingRight: 8,
+    paddingRight: 4,
   },
   actionBtn: {
     paddingHorizontal: 6,

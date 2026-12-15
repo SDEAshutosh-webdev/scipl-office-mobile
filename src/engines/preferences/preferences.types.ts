@@ -1,3 +1,5 @@
+import type { DockDestinationId } from '@/navigation/navigationRegistry';
+
 export type HomeSectionKey =
   | 'dailySummary'
   | 'attendance'
@@ -19,4 +21,20 @@ export const SECTION_LABELS: Record<HomeSectionKey, string> = {
   needsAttention: 'Needs Attention (Priority Tasks)',
   divisions: 'Divisions Catalogue',
   peopleRail: 'Key Personnel & Favourites',
+};
+
+export type DesktopSidebarMode = 'auto' | 'expanded' | 'collapsed';
+
+export interface ScopedNavigationPreferences {
+  autoCollapseDock: boolean;
+  alwaysShowDock: boolean;
+  preferredNavOrder: DockDestinationId[];
+  desktopSidebarMode: DesktopSidebarMode;
+}
+
+export const DEFAULT_NAVIGATION_PREFERENCES: ScopedNavigationPreferences = {
+  autoCollapseDock: true,
+  alwaysShowDock: false,
+  preferredNavOrder: [],
+  desktopSidebarMode: 'auto',
 };

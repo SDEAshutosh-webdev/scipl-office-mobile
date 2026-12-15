@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet, Pressable, TextInput, ScrollView } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
+import { AppIcon } from '@/design-system/primitives/AppIcon';
 import { DetailLayout } from '@/design-system/layouts/DetailLayout';
 import { SegmentedTabs } from '@/design-system/components/SegmentedTabs';
 import { AttachmentList, AttachmentItem } from '@/design-system/components/AttachmentList';
@@ -184,14 +185,11 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
       <DetailLayout
         header={
           <View style={styles.header}>
-            <Pressable onPress={onBack} hitSlop={10} style={styles.backBtn}>
-              <AppText variant="label" color={theme.primary} weight="600">
-                ← Back
-              </AppText>
+            <Pressable onPress={onBack} hitSlop={10} style={styles.backBtn} accessibilityRole="button" accessibilityLabel={t('common.back')}>
+              <AppIcon name="ArrowLeft" size={18} color={theme.primary} />
+              <AppText variant="bodyMedium" color={theme.primary} weight="500">{t('common.back')}</AppText>
             </Pressable>
-            <AppText variant="h3" weight="700">
-              {t('tasks.taskDetailsTitle')}
-            </AppText>
+            <AppText variant="h3" weight="500">{t('tasks.taskDetailsTitle')}</AppText>
           </View>
         }
       >
@@ -218,14 +216,11 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
     <DetailLayout
       header={
         <View style={styles.header}>
-          <Pressable onPress={onBack} hitSlop={10} style={styles.backBtn}>
-            <AppText variant="label" color={theme.primary} weight="600">
-              ← Back
-            </AppText>
+          <Pressable onPress={onBack} hitSlop={10} style={styles.backBtn} accessibilityRole="button" accessibilityLabel={t('common.back')}>
+            <AppIcon name="ArrowLeft" size={18} color={theme.primary} />
+            <AppText variant="bodyMedium" color={theme.primary} weight="500">{t('common.back')}</AppText>
           </Pressable>
-          <AppText variant="h3" weight="700">
-            Task Details
-          </AppText>
+          <AppText variant="h3" weight="500">{t('tasks.taskDetailsTitle')}</AppText>
         </View>
       }
       tabs={
@@ -274,8 +269,8 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
           ) : null}
 
           <View style={[styles.descSection, { borderColor: theme.border, backgroundColor: theme.surface }]}>
-            <AppText variant="h3" weight="700" style={styles.sectionTitle}>
-              Operational Description
+            <AppText variant="title" weight="500" style={styles.sectionTitle}>
+              {t('tasks.descriptionLabel')}
             </AppText>
             <AppText variant="body" tone="secondary" style={styles.descText}>
               {task.description}
@@ -283,8 +278,8 @@ export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
           </View>
 
           <View style={[styles.filesSection, { borderColor: theme.border, backgroundColor: theme.surface }]}>
-            <AppText variant="h3" weight="700" style={styles.sectionTitle}>
-              Attachments ({taskAttachments.length})
+            <AppText variant="title" weight="500" style={styles.sectionTitle}>
+              {t('tasks.attachmentsLabel')} ({taskAttachments.length})
             </AppText>
             {taskAttachments.length > 0 ? (
               <AttachmentList attachments={taskAttachments} />
@@ -595,6 +590,9 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingVertical: 6,
     paddingRight: 6,
   },

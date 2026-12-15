@@ -32,9 +32,11 @@ export const TrendsScreen: React.FC = () => {
     canViewFinanceTrends
   );
 
+  const unitLabel = data?.unit ?? '';
+  const metricTitle = data?.metricLabel ?? t('analytics.trendsTitle');
   const validValues = (data?.points ?? [])
     .map((p) => p.value)
-    .filter((v): v is number => v !== null && v !== undefined);
+    .filter((v): v is number => v !== null && v !== undefined && !Number.isNaN(v));
   const avgValue =
     validValues.length > 0
       ? Math.round(validValues.reduce((a, b) => a + b, 0) / validValues.length)
@@ -44,7 +46,7 @@ export const TrendsScreen: React.FC = () => {
     <ScreenLayout>
       <View style={styles.container}>
         <View style={styles.titleRow}>
-          <AppText variant="h1" weight="700">
+          <AppText variant="h1" weight="500">
             {t('analytics.trendsTitle')}
           </AppText>
         </View>
@@ -132,11 +134,11 @@ export const TrendsScreen: React.FC = () => {
             ]}
           >
             <View style={styles.cardHeader}>
-              <AppText variant="bodyMedium" weight="700">
-                {data.metricLabel} ({data.unit})
+              <AppText variant="bodyMedium" weight="600">
+                {unitLabel ? `${metricTitle} (${unitLabel})` : metricTitle}
               </AppText>
               <AppText variant="captionMedium" tone="secondary">
-                Avg: {avgValue !== null ? `${avgValue}${data.unit}` : '—'}
+                Avg: {avgValue !== null ? `${avgValue}${unitLabel}` : '—'}
               </AppText>
             </View>
             {data.targetLabel ? (
@@ -145,27 +147,30 @@ export const TrendsScreen: React.FC = () => {
               </AppText>
             ) : null}
             <View style={styles.seriesList}>
-              {data.points.map((pt) => (
-                <View
-                  key={pt.label}
-                  accessible
-                  accessibilityLabel={`${pt.label}: ${pt.value !== null ? `${pt.value}${data.unit}` : 'Unavailable'}`}
-                  style={styles.pointRow}
-                >
-                  <View style={styles.pointLabelRow}>
-                    <AppText variant="captionMedium" weight="600">
-                      {pt.label}
-                    </AppText>
-                    <AppText variant="captionMedium" weight="700">
-                      {pt.value !== null ? `${pt.value}${data.unit}` : '—'}
+              {data.points.map((pt) => {
+                const hasVal = pt.value !== null && pt.value !== undefined && !Number.isNaN(pt.value);
+                return (
+                  <View
+                    key={pt.label}
+                    accessible
+                    accessibilityLabel={`${pt.label}: ${hasVal ? `${pt.value}${unitLabel}` : 'Unavailable'}`}
+                    style={styles.pointRow}
+                  >
+                    <View style={styles.pointLabelRow}>
+                      <AppText variant="captionMedium" weight="500">
+                        {pt.label}
+                      </AppText>
+                      <AppText variant="captionMedium" weight="600">
+                        {hasVal ? `${pt.value}${unitLabel}` : '—'}
                     </AppText>
                   </View>
                   <ProgressBar
-                    progress={pt.value !== null ? Math.max(0, Math.min(100, pt.value)) : 0}
-                    color={pt.value !== null && pt.target && pt.value >= pt.target ? theme.success : theme.primary}
+                    progress={hasVal ? Math.max(0, Math.min(100, pt.value!)) : 0}
+                    color={hasVal && pt.target && pt.value! >= pt.target ? theme.success : theme.primary}
                   />
                 </View>
-              ))}
+                );
+              })}
             </View>
             <AppText variant="caption" tone="muted" style={{ marginTop: 6 }}>
               {data.sourceLabel}

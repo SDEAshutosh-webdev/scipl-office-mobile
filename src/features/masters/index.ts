@@ -5,6 +5,8 @@ export { MunicipalCorporationMasterScreen } from './screens/MunicipalCorporation
 export { RoleMasterScreen } from './screens/RoleMasterScreen';
 export { ScreenMasterScreen } from './screens/ScreenMasterScreen';
 export { RoleScreenPermissionsScreen } from './screens/RoleScreenPermissionsScreen';
+export { TeamMemberRoleMasterScreen } from './screens/TeamMemberRoleMasterScreen';
+export { TeamRolePermissionsScreen } from './screens/TeamRolePermissionsScreen';
 export { WorkStatusMasterScreen } from './screens/WorkStatusMasterScreen';
 export { WorkItemTypeMasterScreen } from './screens/WorkItemTypeMasterScreen';
 export { WorkPriorityMasterScreen } from './screens/WorkPriorityMasterScreen';
@@ -13,7 +15,9 @@ export { WorkDependencyTypeMasterScreen } from './screens/WorkDependencyTypeMast
 export { WorkHistoryChangeTypeMasterScreen } from './screens/WorkHistoryChangeTypeMasterScreen';
 export { mastersRepository } from './repositories/masters.repository';
 export { rbacRepository } from './repositories/rbac.repository';
+export { teamRbacRepository } from './repositories/teamRbac.repository';
 export { taskConfigRepository } from './repositories/taskConfig.repository';
 export * from './hooks/useMasters';
 export * from './hooks/useRbac';
+export * from './hooks/useTeamRbac';
 export * from './hooks/useTaskConfigMasters';

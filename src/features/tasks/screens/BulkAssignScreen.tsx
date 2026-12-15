@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
+import { AppIcon } from '@/design-system/primitives/AppIcon';
 import { FormLayout } from '@/design-system/layouts/FormLayout';
 import { FormTextInput } from '@/design-system/forms/FormTextInput';
 import { FormTextArea } from '@/design-system/forms/FormTextArea';
@@ -145,9 +146,16 @@ export const BulkAssignScreen: React.FC<BulkAssignScreenProps> = ({
               ]}
               onPress={() => toggleEmployee(emp.id)}
             >
-              <AppText variant="bodyMedium" weight={isSelected ? '700' : '500'}>
-                {isSelected ? '☑' : '☐'} {emp.name}
-              </AppText>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <AppIcon
+                  name={isSelected ? 'CheckSquare' : 'Square'}
+                  size={16}
+                  color={isSelected ? theme.primary : theme.textMuted}
+                />
+                <AppText variant="bodyMedium" weight={isSelected ? '600' : '500'}>
+                  {emp.name}
+                </AppText>
+              </View>
               <AppText variant="caption" tone="muted">
                 {emp.designation} · {emp.teamName}
               </AppText>

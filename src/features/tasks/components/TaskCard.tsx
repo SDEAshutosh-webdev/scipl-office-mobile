@@ -1,198 +1,263 @@
 import React from 'react';
 import { View, StyleSheet, Pressable } from 'react-native';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
+import { AppIcon } from '@/design-system/primitives/AppIcon';
 import { AppText } from '@/design-system/primitives/AppText';
-import { ProgressBar } from '@/design-system/primitives/ProgressBar';
 import { StatusBadge } from '@/design-system/components/StatusBadge';
+import { Avatar } from '@/design-system/components/Avatar';
+import { tabularNums } from '@/design-system/tokens/typography';
 import { TaskItem } from '@/contracts/models';
+import { useTranslation } from '@/i18n';
 
 export interface TaskCardProps {
   task: TaskItem;
+  showAssignee?: boolean;
   onPress: () => void;
 }
 
-export const TaskCard: React.FC<TaskCardProps> = ({ task, onPress }) => {
-  const { theme, radius } = useAppTheme();
+export const TaskCard: React.FC<TaskCardProps> = ({ task, showAssignee = true, onPress }) => {
+  const { theme, radius, motion } = useAppTheme();
+  const { t, language } = useTranslation();
+
+  const isTerminal = task.status === 'Closed' || task.status === 'Cancelled';
 
   const formatDue = (isoString: string) => {
     const d = new Date(isoString);
+    const locale = language === 'mr' ? 'mr-IN-u-nu-latn' : 'en-IN';
+    if (isTerminal) {
+      return {
+        text: d.toLocaleDateString(locale, { month: 'short', day: 'numeric' }),
+        isOverdue: false,
+        isSoon: false,
+      };
+    }
     const now = new Date();
     const diffHours = Math.round((d.getTime() - now.getTime()) / (3600 * 1000));
 
     if (diffHours < 0) {
-      return { text: `Overdue by ${Math.abs(diffHours)}h`, isOverdue: true };
+      return {
+        text: t('tasks.dueOverdueHours', { count: Math.abs(diffHours) }),
+        isOverdue: true,
+        isSoon: false,
+      };
     }
     if (diffHours < 24) {
-      return { text: `Due in ${diffHours}h`, isOverdue: false };
+      return {
+        text: t('tasks.dueInHours', { count: diffHours }),
+        isOverdue: false,
+        isSoon: true,
+      };
     }
     return {
-      text: `Due ${d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })}`,
+      text: d.toLocaleDateString(locale, { month: 'short', day: 'numeric' }),
       isOverdue: false,
+      isSoon: false,
     };
   };
 
   const dueInfo = formatDue(task.dueAtUtc);
+  const isClosed = task.status === 'Closed';
+  const isAttention = task.status === 'Hold' || task.status === 'Reopened';
+  const markerColor = isClosed
+    ? theme.success
+    : isAttention
+      ? theme.warning
+      : task.status === 'InProgress' || task.status === 'InReview'
+        ? theme.primary
+        : theme.border;
 
   return (
     <Pressable
       style={({ pressed }) => [
-        styles.card,
+        styles.row,
         {
           backgroundColor: theme.surface,
           borderColor: theme.border,
-          borderRadius: radius.md,
-          opacity: pressed ? 0.8 : 1,
+          borderRadius: radius.card,
+          opacity: pressed ? 0.9 : 1,
+          transform: [{ scale: pressed ? motion.pressScale : 1 }],
         },
       ]}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Task ${task.title}, status ${task.status}`}
+      accessibilityLabel={`${task.title}, ${task.status}`}
     >
-      <View style={styles.topRow}>
-        <StatusBadge status={task.status} size="sm" />
-        <AppText
-          variant="captionMedium"
-          color={
-            task.priority === 'Urgent'
-              ? theme.danger
-              : task.priority === 'High'
-              ? theme.warning
-              : theme.textMuted
-          }
-        >
-          {task.priority} Priority
-        </AppText>
-        <AppText
-          variant="caption"
-          color={dueInfo.isOverdue ? theme.danger : theme.textSecondary}
-          weight={dueInfo.isOverdue ? '700' : '500'}
-          style={styles.dueText}
-        >
-          {dueInfo.text}
-        </AppText>
+      {/* Status Marker */}
+      <View
+        style={[
+          styles.statusMarker,
+          {
+            borderColor: markerColor,
+            backgroundColor: isClosed ? theme.expressiveLime : 'transparent',
+          },
+        ]}
+      >
+        {isClosed ? <AppIcon name="Check" size={12} color={theme.onExpressiveLime} /> : null}
+        {!isClosed && task.status === 'InProgress' ? (
+          <View style={[styles.markerDot, { backgroundColor: theme.primary }]} />
+        ) : null}
       </View>
 
-      <AppText variant="title" weight="700" numberOfLines={2} style={styles.title}>
-        {task.title}
-      </AppText>
-
-      <View style={styles.assigneeRow}>
-        <AppText variant="caption" tone="muted">
-          To: <AppText variant="captionMedium" tone="default">{task.assignedTo.name}</AppText>
-          {task.teamName ? ` · ${task.teamName}` : ''}
-        </AppText>
-      </View>
-
-      <View style={styles.assignerRow}>
-        <AppText variant="caption" tone="muted">
-          By: <AppText variant="caption" tone="secondary">{task.assignedBy.name} ({task.assignedBy.designation || 'Lead'})</AppText>
-        </AppText>
-      </View>
-
-      <View style={styles.progressRow}>
-        <ProgressBar
-          progress={task.progressPercentage}
-          height={4}
-          color={
-            task.status === 'Closed'
-              ? theme.success
-              : task.status === 'Hold'
-              ? theme.danger
-              : theme.primary
-          }
-          style={styles.progressBar}
-        />
-        <AppText variant="captionMedium" tone="secondary">
-          {task.progressPercentage}%
-        </AppText>
-      </View>
-
-      {(task.attachmentsCount > 0 ||
-        task.commentsCount > 0 ||
-        task.recurrenceLabel ||
-        task.divisionName ||
-        task.workflowSnapshot?.currentStageCode ||
-        task.assignmentBatchId) ? (
-        <View style={styles.metaFooter}>
-          {task.workflowSnapshot?.currentStageCode ? (
-            <AppText variant="caption" color={theme.accent} weight="700">
-              ● {task.workflowSnapshot.currentStageCode.toUpperCase()}
-            </AppText>
-          ) : null}
-          {task.assignmentBatchId ? (
-            <AppText variant="caption" tone="muted">
-              [Batch]
-            </AppText>
-          ) : null}
-          {task.divisionName ? (
-            <AppText variant="caption" tone="muted" numberOfLines={1}>
-              {task.divisionName}
-            </AppText>
-          ) : null}
-          {task.recurrenceLabel ? (
-            <AppText variant="caption" color={theme.accent} weight="600">
-              ↻ {task.recurrenceLabel}
-            </AppText>
-          ) : null}
-          {task.attachmentsCount > 0 ? (
-            <AppText variant="caption" tone="muted">
-              📎 {task.attachmentsCount}
-            </AppText>
-          ) : null}
-          {task.commentsCount > 0 ? (
-            <AppText variant="caption" tone="muted">
-              💬 {task.commentsCount}
-            </AppText>
-          ) : null}
+      {/* Main Content — Title-First */}
+      <View style={styles.content}>
+        <View style={styles.titleRow}>
+          <AppText
+            variant="title"
+            weight="500"
+            numberOfLines={2}
+            style={[styles.title, isClosed && { color: theme.textMuted }]}
+          >
+            {task.title}
+          </AppText>
         </View>
-      ) : null}
+
+        <View style={styles.metaRow}>
+          {showAssignee ? (
+            <View style={styles.assigneeChip}>
+              <Avatar name={task.assignedTo.name} size={20} />
+              <AppText variant="caption" tone="secondary" numberOfLines={1}>
+                {task.assignedTo.name}
+              </AppText>
+            </View>
+          ) : null}
+
+          <AppText
+            variant="captionMedium"
+            color={
+              dueInfo.isOverdue
+                ? theme.danger
+                : dueInfo.isSoon
+                  ? theme.onExpressiveYellow
+                  : theme.textMuted
+            }
+            style={[
+              tabularNums,
+              dueInfo.isSoon && !dueInfo.isOverdue
+                ? {
+                    backgroundColor: theme.expressiveYellow,
+                    paddingHorizontal: 6,
+                    paddingVertical: 2,
+                    borderRadius: radius.xs,
+                  }
+                : undefined,
+            ]}
+          >
+            {dueInfo.text}
+          </AppText>
+
+          {task.priority === 'Urgent' || task.priority === 'High' ? (
+            <View style={styles.priorityInline}>
+              <View
+                style={[
+                  styles.priorityDot,
+                  {
+                    backgroundColor:
+                      task.priority === 'Urgent' ? theme.danger : theme.warning,
+                  },
+                ]}
+              />
+              <AppText
+                variant="captionMedium"
+                color={task.priority === 'Urgent' ? theme.danger : theme.warning}
+              >
+                {task.priority === 'Urgent' ? t('tasks.priorityUrgent') : t('tasks.priorityHigh')}
+              </AppText>
+            </View>
+          ) : null}
+
+          <View style={styles.trailingIcons}>
+            {task.attachmentsCount > 0 ? (
+              <View style={styles.iconCount}>
+                <AppIcon name="Paperclip" size={12} color={theme.textMuted} />
+                <AppText variant="caption" tone="muted" style={tabularNums}>
+                  {task.attachmentsCount}
+                </AppText>
+              </View>
+            ) : null}
+            {task.commentsCount > 0 ? (
+              <View style={styles.iconCount}>
+                <AppIcon name="MessageSquare" size={12} color={theme.textMuted} />
+                <AppText variant="caption" tone="muted" style={tabularNums}>
+                  {task.commentsCount}
+                </AppText>
+              </View>
+            ) : null}
+            <StatusBadge status={task.status} size="sm" />
+          </View>
+        </View>
+      </View>
     </Pressable>
   );
 };
 
 const styles = StyleSheet.create({
-  card: {
-    padding: 14,
+  row: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     borderWidth: 1,
-    marginBottom: 10,
-    gap: 4,
+    marginBottom: 6,
+    gap: 10,
   },
-  topRow: {
-    flexDirection: 'row',
+  statusMarker: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 2,
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
-  },
-  dueText: {
-    marginLeft: 'auto',
-  },
-  title: {
-    marginBottom: 4,
-    lineHeight: 20,
-  },
-  assigneeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  assignerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 2,
   },
-  progressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 6,
+  markerDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
-  progressBar: {
+  content: {
     flex: 1,
+    gap: 8,
   },
-  metaFooter: {
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  title: {
+    flex: 1,
+    lineHeight: 21,
+  },
+  metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 10,
-    marginTop: 4,
+    gap: 8,
+  },
+  assigneeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  priorityInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  priorityDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  trailingIcons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginLeft: 'auto',
+  },
+  iconCount: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
 });

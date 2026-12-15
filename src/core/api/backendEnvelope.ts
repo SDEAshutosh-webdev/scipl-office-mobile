@@ -268,3 +268,29 @@ export function normalizeApiRequestUrl(url: string | undefined, baseUrl: string)
   }
   return url;
 }
+
+export interface SessionOwnershipSnapshot {
+  _requestSessionGeneration?: number;
+  _requestAccountId?: string | null;
+  _requestOrganisationId?: string | null;
+}
+
+export function isMatchingSessionOwnership(
+  tracked: SessionOwnershipSnapshot | undefined,
+  currentGeneration: number,
+  currentUserId: string | null,
+  currentOrganisationId?: string | null,
+  checkOrganisation: boolean = false
+): boolean {
+  if (!tracked) return true;
+  const sameGen =
+    tracked._requestSessionGeneration === undefined ||
+    tracked._requestSessionGeneration === currentGeneration;
+  const sameAcc = !tracked._requestAccountId || tracked._requestAccountId === currentUserId;
+  const sameOrg = !checkOrganisation || tracked._requestOrganisationId === currentOrganisationId;
+  return sameGen && sameAcc && sameOrg;
+}
+
+export function sessionChangedError(detail: string): AppError {
+  return new AppError({ title: 'Session Changed', status: 401, detail });
+}

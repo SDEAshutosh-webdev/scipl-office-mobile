@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ScreenPermissionDto } from '@/contracts/backendAuth';
 import type {
   OrganisationalMemberships,
   ScopeType,
@@ -17,6 +18,8 @@ export interface UnifiedUserProfile {
   roleAssignments: ScopedRoleAssignment[];
   memberships: OrganisationalMemberships;
   effectiveCapabilities: string[];
+  screenPermissions?: ScreenPermissionDto[];
+  activeCompanies?: string[];
   permissionVersion: string;
   dashboardWidgets?: string[];
 }
@@ -39,6 +42,19 @@ export const organisationalMembershipsSchema = z.object({
   projectIds: z.array(z.string().min(1)),
 });
 
+export const screenPermissionDtoSchema = z.object({
+  screenCode: z.string().min(1),
+  screenName: z.string(),
+  module: z.string(),
+  routePath: z.string(),
+  displayOrder: z.number(),
+  canView: z.boolean(),
+  canCreate: z.boolean(),
+  canEdit: z.boolean(),
+  canDelete: z.boolean(),
+  canExport: z.boolean(),
+});
+
 export const unifiedUserProfileSchema = z
   .object({
     accountId: z.string().min(1),
@@ -52,6 +68,8 @@ export const unifiedUserProfileSchema = z
     roleAssignments: z.array(scopedRoleAssignmentSchema),
     memberships: organisationalMembershipsSchema,
     effectiveCapabilities: z.array(z.string().min(1)),
+    screenPermissions: z.array(screenPermissionDtoSchema).optional(),
+    activeCompanies: z.array(z.string()).optional(),
     permissionVersion: z.string().min(1),
     dashboardWidgets: z.array(z.string()).optional(),
   })

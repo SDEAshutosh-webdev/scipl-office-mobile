@@ -32,7 +32,7 @@ export const AppButton: React.FC<AppButtonProps> = ({
   onPress,
   ...rest
 }) => {
-  const { theme, radius } = useAppTheme();
+  const { theme, radius, motion } = useAppTheme();
 
   const getHeight = () => {
     switch (size) {
@@ -85,7 +85,8 @@ export const AppButton: React.FC<AppButtonProps> = ({
       alignItems: 'center',
       justifyContent: 'center',
       gap: 8,
-      opacity: disabled || loading ? 0.5 : pressed ? 0.8 : 1,
+      opacity: disabled || loading ? 0.5 : pressed ? 0.88 : 1,
+      transform: [{ scale: pressed && !disabled && !loading ? motion.pressScale : 1 }],
       ...(fullWidth && { width: '100%' }),
     };
   };

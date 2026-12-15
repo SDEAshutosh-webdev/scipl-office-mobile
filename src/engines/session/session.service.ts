@@ -10,6 +10,7 @@ import { authRepository } from '@/features/auth/repositories/auth.repository';
 import { attachmentService } from '../attachments/attachment.service';
 import { useSyncStore } from '../sync/sync.service';
 import { useFeedbackStore } from '../feedback/feedback.service';
+import { usePreferencesStore } from '../preferences/preferences.service';
 import { voiceService } from '../voice/voice.service';
 import { persistNewRealSession, persistSignOutCleanup } from './session.persistence';
 import {
@@ -100,7 +101,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
     capabilities: [],
     lastSignOutPersistenceError: null,
 
-    activateSession: async (credentials, rawProfile) => {
+    activateSession: async (credentials, rawProfile, shouldCommit) => {
       if (credentials.source && credentials.source !== 'real') {
         throw new Error('Runtime mock authentication is disabled.');
       }
@@ -112,6 +113,9 @@ export const useSessionStore = create<SessionState>((set, get) => {
       ) {
         throw new Error('Synthetic mock credentials are rejected.');
       }
+      if (shouldCommit && !shouldCommit()) {
+        return false;
+      }
       const profile = validateUnifiedUserProfile(rawProfile);
       const gen = ++sessionGeneration;
       apiClient.setSessionGeneration(gen);
@@ -121,53 +125,65 @@ export const useSessionStore = create<SessionState>((set, get) => {
         hasRestoredCredentials: false,
         resetLastSignOutError: true,
       });
-      if (!stillCurrent) return;
-
-      await persistNewRealSession(credentials, profile, () => gen === sessionGeneration);
-      if (gen !== sessionGeneration) return;
-      apiClient.setToken(credentials.accessToken);
-
-      apiClient.setActiveUserId(profile.accountId);
-      apiClient.setOrganisation(profile.organisationId);
+      if (!stillCurrent || (shouldCommit && !shouldCommit())) {
+        return false;
+      }
 
       let persistedAppLock = false;
       if (Platform.OS !== 'web') {
         persistedAppLock = await secureStorage.isAppLockEnabled(profile.accountId);
-        if (gen !== sessionGeneration) return;
+        if (gen !== sessionGeneration || (shouldCommit && !shouldCommit())) {
+          return false;
+        }
       }
 
-      set({
-        isAuthenticated: true,
-        sessionSource: 'real',
-        hasRestoredCredentials: true,
-        isLocked: false,
-        appLockEnabled: persistedAppLock,
-        onboardingStep: 'completed',
-        isRestoring: false,
-        startupStatus: 'authenticated',
-        restoreErrorKind: null,
-        restoreErrorMessage: null,
-        accountId: profile.accountId,
-        employeeId: profile.employeeId,
-        organisationId: profile.organisationId,
-        roleAssignments: profile.roleAssignments,
-        memberships: profile.memberships,
+      const persisted = await persistNewRealSession(
+        credentials,
         profile,
-        user: {
-          userId: profile.employeeId,
-          accountId: profile.accountId,
-          employeeId: profile.employeeId,
-          organisationId: profile.organisationId,
-          name: profile.displayName,
-          phone: profile.phone ?? '',
-          accessToken: credentials.accessToken,
-          refreshToken: credentials.refreshToken,
-        },
-        capabilities: profile.effectiveCapabilities,
-        lastSignOutPersistenceError: null,
-      });
+        () => gen === sessionGeneration,
+        shouldCommit,
+        () => {
+          apiClient.setToken(credentials.accessToken);
+          apiClient.setActiveUserId(profile.accountId);
+          apiClient.setOrganisation(profile.organisationId);
+          usePreferencesStore.getState().syncScope(profile.accountId, profile.organisationId);
+          set({
+            isAuthenticated: true,
+            sessionSource: 'real',
+            hasRestoredCredentials: true,
+            isLocked: false,
+            appLockEnabled: persistedAppLock,
+            onboardingStep: 'completed',
+            isRestoring: false,
+            startupStatus: 'authenticated',
+            restoreErrorKind: null,
+            restoreErrorMessage: null,
+            accountId: profile.accountId,
+            employeeId: profile.employeeId,
+            organisationId: profile.organisationId,
+            roleAssignments: profile.roleAssignments,
+            memberships: profile.memberships,
+            profile,
+            user: {
+              userId: profile.employeeId,
+              accountId: profile.accountId,
+              employeeId: profile.employeeId,
+              organisationId: profile.organisationId,
+              name: profile.displayName,
+              phone: profile.phone ?? '',
+              accessToken: credentials.accessToken,
+              refreshToken: credentials.refreshToken,
+            },
+            capabilities: profile.effectiveCapabilities,
+            lastSignOutPersistenceError: null,
+          });
+        }
+      );
+      if (!persisted) {
+        return false;
+      }
 
-      if (offlineDbAdapter.isNativeAvailable()) {
+      if (gen === sessionGeneration && offlineDbAdapter.isNativeAvailable()) {
         try {
           await useSyncStore.getState().restoreFromOfflineDb(profile.accountId, profile.organisationId);
           await attachmentService.cleanupAbandonedFiles();
@@ -175,6 +191,7 @@ export const useSessionStore = create<SessionState>((set, get) => {
           // Do not delete unrecovered attachments if offline DB recovery fails
         }
       }
+      return true;
     },
 
     restoreSession: () => runRestoreSession(runtimeCtx, clearRefreshPromise),

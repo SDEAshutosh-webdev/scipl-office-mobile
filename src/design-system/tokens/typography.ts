@@ -2,7 +2,7 @@ import { TextStyle, Platform } from 'react-native';
 
 /**
  * Primary font stack: Plus Jakarta Sans where installed/supported,
- * with automatic Devanagari (Marathi) system fallback on iOS & Android.
+ * with automatic Devanagari (Marathi) system fallback on iOS, Android & Web.
  */
 export const fontFamilies = {
   sans: Platform.select({
@@ -11,9 +11,9 @@ export const fontFamilies = {
     default: 'System',
   }),
   display: Platform.select({
-    ios: 'Playfair Display',
-    android: 'PlayfairDisplay-SemiBold',
-    default: 'serif',
+    ios: 'Plus Jakarta Sans',
+    android: 'PlusJakartaSans-SemiBold',
+    default: 'System',
   }),
   marathiFallback: Platform.select({
     ios: 'Kohinoor Devanagari',
@@ -37,51 +37,53 @@ export function resolveTypographyStyle(
     // Disable Latin letter-spacing and uppercase transforms so Devanagari matras and conjuncts shape cleanly
     letterSpacing: 0,
     ...(variantStyle.textTransform === 'uppercase' ? { textTransform: 'none' } : {}),
-    lineHeight: Math.ceil(baseLineHeight * 1.12),
+    lineHeight: Math.ceil(baseLineHeight * 1.15),
   };
 }
 
 const fontFamily = fontFamilies.sans;
-const displayFontFamily = fontFamilies.display;
 
 export const tabularNums: TextStyle = {
   fontVariant: ['tabular-nums'],
 };
 
+/**
+ * UX V3.0 — Expressive yet highly readable typography hierarchy (weights 400–600).
+ */
 export const typography: Record<string, TextStyle> = {
   displayTitle: {
-    fontFamily: displayFontFamily,
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: '700',
+    fontFamily,
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '600',
     letterSpacing: -0.4,
   },
   h1: {
     fontFamily,
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '700',
-    letterSpacing: -0.8,
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: '600',
+    letterSpacing: -0.3,
   },
   h2: {
     fontFamily,
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: '700',
-    letterSpacing: -0.4,
+    fontSize: 19,
+    lineHeight: 25,
+    fontWeight: '600',
+    letterSpacing: -0.2,
   },
   h3: {
     fontFamily,
     fontSize: 16,
     lineHeight: 22,
     fontWeight: '600',
-    letterSpacing: -0.2,
+    letterSpacing: -0.1,
   },
   title: {
     fontFamily,
     fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '650' as TextStyle['fontWeight'],
+    lineHeight: 21,
+    fontWeight: '500',
   },
   body: {
     fontFamily,
@@ -93,51 +95,49 @@ export const typography: Record<string, TextStyle> = {
     fontFamily,
     fontSize: 14,
     lineHeight: 20,
-    fontWeight: '550' as TextStyle['fontWeight'],
+    fontWeight: '500',
   },
   label: {
     fontFamily,
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '600',
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '500',
   },
   caption: {
     fontFamily,
-    fontSize: 11,
-    lineHeight: 15,
+    fontSize: 12,
+    lineHeight: 16,
     fontWeight: '400',
   },
   captionMedium: {
     fontFamily,
-    fontSize: 11,
-    lineHeight: 15,
-    fontWeight: '600',
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '500',
   },
   metric: {
     fontFamily,
-    fontSize: 22,
-    lineHeight: 26,
-    fontWeight: '700',
-    letterSpacing: -0.6,
+    fontSize: 32,
+    lineHeight: 36,
+    fontWeight: '600',
+    letterSpacing: -0.5,
   },
   metricSmall: {
     fontFamily,
-    fontSize: 18,
-    lineHeight: 22,
-    fontWeight: '650' as TextStyle['fontWeight'],
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: '600',
   },
   kpiNumber: {
     fontFamily,
-    fontSize: 16,
-    lineHeight: 20,
-    fontWeight: '700',
+    fontSize: 20,
+    lineHeight: 24,
+    fontWeight: '600',
   },
   kpiLabel: {
     fontFamily,
-    fontSize: 10,
-    lineHeight: 13,
-    fontWeight: '600',
-    letterSpacing: 0.2,
-    textTransform: 'uppercase',
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '500',
   },
 };
