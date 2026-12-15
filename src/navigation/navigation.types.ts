@@ -15,12 +15,12 @@ export type HomeStackParamList = {
   Home: undefined;
   DivisionDetail: { divisionId: string };
   TaskDetail: { taskId: string };
-  AssignTask: { recipientId?: string; divisionId?: string; teamId?: string; projectId?: string };
+  AssignTask: { recipientId?: string; divisionId?: string; teamId?: string; projectId?: string; parentWorkItemId?: number };
   BulkAssign: undefined;
   RecurringAssign: undefined;
   NotificationInbox: undefined;
   EmployeeDirectory: undefined;
-  EmployeeDetail: { employeeId: string };
+  EmployeeDetail: { employeeId: string; employeeCode?: string };
   TeamList: undefined;
   TeamDetail: { teamId: string };
   ProjectList: undefined;
@@ -35,16 +35,16 @@ export type TasksStackParamList = {
     period?: string;
   };
   TaskDetail: { taskId: string };
-  AssignTask: { recipientId?: string; divisionId?: string; teamId?: string; projectId?: string };
+  AssignTask: { recipientId?: string; divisionId?: string; teamId?: string; projectId?: string; parentWorkItemId?: number };
   BulkAssign: undefined;
   RecurringAssign: undefined;
 };
 
 export type PeopleStackParamList = {
   EmployeeDirectory: undefined;
-  EmployeeDetail: { employeeId: string };
+  EmployeeDetail: { employeeId: string; employeeCode?: string };
   TeamDetail: { teamId: string };
-  AssignTask: { recipientId?: string; divisionId?: string; teamId?: string; projectId?: string };
+  AssignTask: { recipientId?: string; divisionId?: string; teamId?: string; projectId?: string; parentWorkItemId?: number };
 };
 
 export type AttendanceStackParamList = {
@@ -64,34 +64,19 @@ export type ProfileStackParamList = {
   EmployeeManagement: undefined;
   RoleManagement: undefined;
   DelegationManagement: undefined;
-  MastersHub: undefined;
-  DivisionMaster: undefined;
-  DepartmentMaster: undefined;
-  MunicipalCorporationMaster: undefined;
-  RoleMaster: undefined;
-  ScreenMaster: undefined;
-  RoleScreenPermissions: { roleId?: number } | undefined;
-  TeamMemberRoleMaster: undefined;
-  TeamRolePermissions: { roleId?: number } | undefined;
-  WorkStatusMaster: undefined;
-  WorkItemTypeMaster: undefined;
-  WorkPriorityMaster: undefined;
-  WorkSeverityMaster: undefined;
-  WorkDependencyTypeMaster: undefined;
-  WorkHistoryChangeTypeMaster: undefined;
 };
 
 export type TeamsStackParamList = {
   TeamList: undefined;
   TeamDetail: { teamId: string };
-  AssignTask: { recipientId?: string; divisionId?: string; teamId?: string; projectId?: string };
+  AssignTask: { recipientId?: string; divisionId?: string; teamId?: string; projectId?: string; parentWorkItemId?: number };
   TaskDetail: { taskId: string };
 };
 
 export type ProjectsStackParamList = {
   ProjectList: undefined;
   ProjectDetail: { projectId: string };
-  AssignTask: { recipientId?: string; divisionId?: string; teamId?: string; projectId?: string };
+  AssignTask: { recipientId?: string; divisionId?: string; teamId?: string; projectId?: string; parentWorkItemId?: number };
   TaskDetail: { taskId: string };
 };
 

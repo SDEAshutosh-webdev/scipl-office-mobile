@@ -649,11 +649,6 @@ describe('Final Runtime Defect Closure Tests', () => {
       error: null,
       refetch: jest.fn(),
     });
-    const insightsSpy = jest.spyOn(useDashboardHooks, 'useDashboardInsightsQuery').mockReturnValue({
-      data: [],
-      isLoading: false,
-      isError: false,
-    });
     const reviewQueueSpy = jest.spyOn(tasksHooks, 'useReviewQueueSummaryQuery').mockReturnValue({
       data: undefined,
     });
@@ -715,7 +710,6 @@ describe('Final Runtime Defect Closure Tests', () => {
     expect(emptyStatesEmpty.some((e) => e.props.title === en.home.needsAttentionUnavailableTitle)).toBe(false);
 
     homeQuerySpy.mockRestore();
-    insightsSpy.mockRestore();
     reviewQueueSpy.mockRestore();
     getHomeSpy.mockRestore();
   });

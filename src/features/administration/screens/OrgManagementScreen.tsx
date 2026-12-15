@@ -91,8 +91,8 @@ export const OrgManagementScreen: React.FC = () => {
       ? divisions.map((d) => ({
           id: d.id,
           title: d.name,
-          subtitle: `Code: ${d.code} · Lead: ${d.leader.name}`,
-          badge: `${d.peopleCount} staff`,
+          subtitle: d.code,
+          badge: '',
         }))
       : activeTab === 'department'
         ? departments.map((d) => ({

@@ -1,7 +1,7 @@
 # SCIPL Office | Technical Lead Handover
 
-**Updated:** 2026-12-15 | **Active Milestone:** M7 — System Configuration & Dynamic Adaptive Navigation Dock (Pending Technical Lead Review)
-**External Approval Status:** **M7 IMPLEMENTED — PENDING TECHNICAL LEAD REVIEW** | **Production Release:** **NOT APPROVED**
+**Updated:** 2026-12-15 | **Active Milestone:** M8 — Core Task Management Integration (Pending Technical Lead Review)
+**External Approval Status:** **M8 IMPLEMENTED — PENDING TECHNICAL LEAD REVIEW** | **Production Release:** **NOT APPROVED**
 
 > This is the active decision and handover ledger. Historical Phase 1–6 progress entries are preserved in [HANDOVER-ARCHIVE.md](./HANDOVER-ARCHIVE.md) and do not need to be re-read on every new session.
 
@@ -28,8 +28,8 @@
 
 ## 4. Current Authorized Milestone & Next Action
 
-- **Current State:** **Final Acceptance Delta** implemented (`c22baeb` + working-tree delta); **M0–M3** implemented and submitted for runtime acceptance.
-- **Next Authorized Action:** Product Owner / Technical Lead runtime acceptance using an authorized employee account. Do NOT start `M4` until explicitly authorized.
+- **Current State:** **M9 Task Execution & Workflow Lifecycle** implemented; **45/45 Jest suites, 292/292 tests PASS**.
+- **Next Authorized Action:** Technical Lead / Product Owner review of `SCIPL-OFFICE-M9-TASK-WORKFLOW-LIFECYCLE.zip` before authorizing `M10`.
 - **Historical M0/M1 Submission & Verification Details:** Archived in [HANDOVER-ARCHIVE.md](./HANDOVER-ARCHIVE.md).
 
 ## 5. Historical Progress Ledger

@@ -1,56 +1,45 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query/keys';
 import { useSessionStore } from '@/engines/session/session.service';
-import { attendanceRepository, AttendanceRecordsParams } from '../repositories/attendance.repository';
+import {
+  attendanceRepository,
+  type AttendanceRecordsParams,
+  type AttendanceSummaryParams,
+} from '../repositories/attendance.repository';
 
-export const useAttendanceSummaryQuery = (
-  period: string = 'today',
-  filters?: {
-    divisionId?: string;
-    teamId?: string;
-    projectId?: string;
-    employeeId?: string;
-    status?: string;
-    query?: string;
-  }
-) => {
+function useAttendanceAuthScope() {
   const organisationId = useSessionStore((s) => s.organisationId);
-  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const accountId = useSessionStore((s) => s.accountId || 'anon');
   const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
+  return { organisationId, accountId, permissionGeneration };
+}
+
+export const useAttendanceSummaryQuery = (params: AttendanceSummaryParams, enabled = true) => {
+  const { organisationId, accountId, permissionGeneration } = useAttendanceAuthScope();
+  const { period = 'today', ...filters } = params;
   return useQuery({
-    queryKey: queryKeys.attendanceSummary(
-      organisationId,
-      period,
-      filters,
-      accountId,
-      permissionGeneration
-    ),
-    queryFn: () => attendanceRepository.getSummary(period, filters),
+    queryKey: queryKeys.attendanceSummary(organisationId, period, filters, accountId, permissionGeneration),
+    queryFn: () => attendanceRepository.getSummary(params),
+    enabled: enabled && Boolean(organisationId),
   });
 };
 
 export const useInfiniteAttendanceRecordsQuery = (
-  filters?: string | Omit<AttendanceRecordsParams, 'cursor' | 'limit'>,
+  filters: Omit<AttendanceRecordsParams, 'page' | 'pageSize'>,
   pageSize: number = 20
 ) => {
-  const organisationId = useSessionStore((s) => s.organisationId);
-  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
-  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
-  const resolved = typeof filters === 'string' ? { status: filters } : (filters ?? {});
+  const { organisationId, accountId, permissionGeneration } = useAttendanceAuthScope();
   return useInfiniteQuery({
     queryKey: queryKeys.attendanceRecords(
       organisationId,
-      { ...resolved, paginated: true, pageSize },
+      { ...filters, paginated: true, pageSize },
       accountId,
       permissionGeneration
     ),
     queryFn: ({ pageParam }) =>
-      attendanceRepository.getRecordsPage({
-        ...resolved,
-        cursor: pageParam as string | undefined,
-        pageSize,
-      }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+      attendanceRepository.getRecordsPage({ ...filters, page: pageParam, pageSize }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) => lastPage.nextPage ?? undefined,
+    enabled: Boolean(organisationId),
   });
 };

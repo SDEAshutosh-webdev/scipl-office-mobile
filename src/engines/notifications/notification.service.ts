@@ -1,7 +1,5 @@
 import { Platform } from 'react-native';
 import { create } from 'zustand';
-import { TaskActionCode } from '@/contracts/models';
-import { apiClient } from '@/core/api/client';
 import { useSessionStore, sessionService } from '@/engines/session/session.service';
 import {
   notificationAdapter,
@@ -21,48 +19,18 @@ export interface NotificationState {
   registeredDeviceToken: string | null;
   pendingDeepLink: SafeDeepLinkTarget | null;
   setUnreadCount: (count: number) => void;
-  decrementUnread: () => void;
-  markAsRead: (id: string) => Promise<void>;
-  markAllAsRead: () => Promise<void>;
-  executeAction: (id: string, actionCode: TaskActionCode) => Promise<void>;
   refreshPermissionStatus: () => Promise<NotificationPermissionStatus>;
   requestPermission: () => Promise<NotificationPermissionStatus>;
   clearPendingDeepLink: () => void;
 }
 
-export const useNotificationStore = create<NotificationState>((set, get) => ({
+export const useNotificationStore = create<NotificationState>((set) => ({
   unreadCount: 0,
   permissionStatus: 'denied',
   registeredDeviceToken: null,
   pendingDeepLink: null,
 
   setUnreadCount: (count: number) => set({ unreadCount: Math.max(0, count) }),
-
-  decrementUnread: () =>
-    set((state) => ({ unreadCount: Math.max(0, state.unreadCount - 1) })),
-
-  markAsRead: async (id: string) => {
-    try {
-      await apiClient.patch(`/notifications/${id}/read`);
-      get().decrementUnread();
-    } catch {
-      // Best-effort optimistic UI
-    }
-  },
-
-  markAllAsRead: async () => {
-    try {
-      await apiClient.post('/notifications/read-all');
-      set({ unreadCount: 0 });
-    } catch {
-      // Best effort
-    }
-  },
-
-  executeAction: async (id: string, actionCode: TaskActionCode) => {
-    await apiClient.post(`/notifications/${id}/action`, { actionCode });
-    get().decrementUnread();
-  },
 
   refreshPermissionStatus: async () => {
     const status = await notificationAdapter.getPermissionStatus();

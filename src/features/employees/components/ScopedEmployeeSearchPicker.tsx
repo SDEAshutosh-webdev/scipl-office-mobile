@@ -3,7 +3,6 @@ import { View, StyleSheet, FlatList, Pressable, ActivityIndicator } from 'react-
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { AppText } from '@/design-system/primitives/AppText';
 import { AppIcon } from '@/design-system/primitives/AppIcon';
-import { Badge } from '@/design-system/primitives/Badge';
 import { SearchBar } from '@/design-system/components/SearchBar';
 import { Avatar } from '@/design-system/components/Avatar';
 import { EmptyState } from '@/design-system/components/EmptyState';
@@ -18,9 +17,7 @@ export interface ScopedEmployeeSearchPickerProps {
   selectedRecipients?: EmployeeItem[];
   onToggleRecipient?: (employee: EmployeeItem) => void;
   onRemoveRecipient?: (employeeId: string) => void;
-  onViewEmployeeTasks?: (employee: EmployeeItem) => void;
   onPressEmployee?: (employee: EmployeeItem) => void;
-  statusFilter?: string;
   divisionId?: string;
   pageSize?: number;
   debounceMs?: number;
@@ -33,15 +30,13 @@ export const ScopedEmployeeSearchPicker: React.FC<ScopedEmployeeSearchPickerProp
   selectedRecipients = [],
   onToggleRecipient,
   onRemoveRecipient,
-  onViewEmployeeTasks,
   onPressEmployee,
-  statusFilter,
   divisionId,
   pageSize = 20,
   debounceMs = 250,
   maxHeight,
   selectionMode = false,
-  placeholder = 'Search by name, initials, or ID (e.g. SC-101)...',
+  placeholder,
 }) => {
   const { theme, radius } = useAppTheme();
   const { t } = useTranslation();
@@ -68,7 +63,6 @@ export const ScopedEmployeeSearchPicker: React.FC<ScopedEmployeeSearchPickerProp
   } = useInfiniteEmployeesQuery(
     {
       query: debouncedQuery || undefined,
-      status: statusFilter,
       divisionId,
     },
     pageSize
@@ -84,19 +78,6 @@ export const ScopedEmployeeSearchPicker: React.FC<ScopedEmployeeSearchPickerProp
     [selectedRecipients]
   );
 
-  const getAttendanceTone = (status: string): 'success' | 'warning' | 'danger' | 'default' => {
-    switch (status) {
-      case 'Present':
-        return 'success';
-      case 'Late':
-        return 'warning';
-      case 'Absent':
-        return 'danger';
-      default:
-        return 'default';
-    }
-  };
-
   return (
     <View style={[styles.container, maxHeight ? { maxHeight } : undefined]}>
       {!isOnline ? (
@@ -107,7 +88,7 @@ export const ScopedEmployeeSearchPicker: React.FC<ScopedEmployeeSearchPickerProp
           ]}
         >
           <AppText variant="captionMedium" color={theme.warning} weight="700">
-            Offline mode — showing cached employee directory
+            {t('org.offlineDirectory')}
           </AppText>
         </View>
       ) : null}
@@ -115,7 +96,7 @@ export const ScopedEmployeeSearchPicker: React.FC<ScopedEmployeeSearchPickerProp
       <SearchBar
         value={rawQuery}
         onChangeText={setRawQuery}
-        placeholder={placeholder}
+        placeholder={placeholder ?? t('org.employeeSearchPlaceholder')}
       />
 
       {selectionMode && selectedRecipients.length > 0 ? (
@@ -190,45 +171,21 @@ export const ScopedEmployeeSearchPicker: React.FC<ScopedEmployeeSearchPickerProp
                 ]}
                 accessibilityRole="button"
                 accessibilityState={selectionMode ? { selected: isSelected } : undefined}
-                accessibilityLabel={`${item.name}, ${item.employeeCode}, ${item.designation}, ${item.openTasksCount} open tasks`}
+                accessibilityLabel={`${item.name}, ${item.employeeCode}, ${item.designation}`}
               >
                 <Avatar name={item.name} size={38} />
                 <View style={styles.infoCol}>
-                  <View style={styles.topRow}>
-                    <AppText variant="bodyMedium" weight="700" numberOfLines={1} style={styles.nameText}>
-                      {item.name}
-                    </AppText>
-                    <Badge
-                      label={item.todayAttendance ?? 'Unknown'}
-                      tone={getAttendanceTone(item.todayAttendance ?? 'Unknown')}
-                      size="sm"
-                    />
-                  </View>
+                  <AppText variant="bodyMedium" weight="700" numberOfLines={1}>
+                    {item.name}
+                  </AppText>
                   <AppText variant="caption" tone="muted" numberOfLines={1}>
                     {item.employeeCode} · {item.designation}
                   </AppText>
                   <AppText variant="caption" tone="muted" numberOfLines={1}>
                     {item.divisionName}
-                    {item.teamName ? ` · ${item.teamName}` : ''} · {item.openTasksCount} open /{' '}
-                    {item.closedTasksCount} closed
                   </AppText>
                 </View>
                 <View style={styles.actionsCol}>
-                  {onViewEmployeeTasks ? (
-                    <Pressable
-                      onPress={() => onViewEmployeeTasks(item)}
-                      style={[
-                        styles.miniAction,
-                        { borderColor: theme.border, borderRadius: radius.full },
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel={`View tasks for ${item.name}`}
-                    >
-                      <AppText variant="captionMedium" color={theme.accent} weight="700">
-                        Tasks
-                      </AppText>
-                    </Pressable>
-                  ) : null}
                   {selectionMode ? (
                     <AppIcon name={isSelected ? 'Check' : 'Plus'} size={16} color={isSelected ? theme.primary : theme.textMuted} />
                   ) : null}
@@ -237,14 +194,7 @@ export const ScopedEmployeeSearchPicker: React.FC<ScopedEmployeeSearchPickerProp
             );
           }}
           ListEmptyComponent={
-            <EmptyState
-              title="No matching employees"
-              description={
-                debouncedQuery
-                  ? `No scoped employees match "${debouncedQuery}".`
-                  : 'No employees are visible in your current scope.'
-              }
-            />
+            <EmptyState title={t('org.noEmployeesTitle')} description={t('org.noEmployeesDesc')} />
           }
           ListFooterComponent={
             isFetchingNextPage ? (
@@ -293,24 +243,10 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: 2,
   },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 6,
-  },
-  nameText: {
-    flex: 1,
-  },
   actionsCol: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  miniAction: {
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
   },
   footerLoader: {
     paddingVertical: 12,

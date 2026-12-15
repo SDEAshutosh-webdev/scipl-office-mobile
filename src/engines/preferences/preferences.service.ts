@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { create } from 'zustand';
+import { secureStorage } from '@/core/storage/secureStorage';
 import type { DockDestinationId } from '@/navigation/navigationRegistry';
 import {
   DEFAULT_HOME_SECTIONS,
@@ -18,11 +19,9 @@ function makeScopeKey(accountId?: string | null, organisationId?: string | null)
   return `${acc}::${org}`;
 }
 
-function readPersistedNavPrefs(scopeKey: string): ScopedNavigationPreferences | null {
-  if (scopeKey === 'anonymous' || Platform.OS !== 'web') return null;
+function parseNavPrefs(raw: string | null): ScopedNavigationPreferences | null {
+  if (!raw) return null;
   try {
-    const raw = globalThis?.localStorage?.getItem(`${STORAGE_PREFIX}${scopeKey}`);
-    if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<ScopedNavigationPreferences>;
     return {
       autoCollapseDock:
@@ -48,13 +47,27 @@ function readPersistedNavPrefs(scopeKey: string): ScopedNavigationPreferences | 
   }
 }
 
-function writePersistedNavPrefs(scopeKey: string, prefs: ScopedNavigationPreferences): void {
-  if (scopeKey === 'anonymous' || Platform.OS !== 'web') return;
+function readPersistedWebNavPrefs(scopeKey: string): ScopedNavigationPreferences | null {
+  if (scopeKey === 'anonymous' || Platform.OS !== 'web') return null;
   try {
-    globalThis?.localStorage?.setItem(`${STORAGE_PREFIX}${scopeKey}`, JSON.stringify(prefs));
+    return parseNavPrefs(globalThis?.localStorage?.getItem(`${STORAGE_PREFIX}${scopeKey}`) ?? null);
   } catch {
-    // Ignore web storage quota/privacy mode failures
+    return null;
   }
+}
+
+function writePersistedNavPrefs(scopeKey: string, prefs: ScopedNavigationPreferences): void {
+  if (scopeKey === 'anonymous') return;
+  const serialized = JSON.stringify(prefs);
+  if (Platform.OS === 'web') {
+    try {
+      globalThis?.localStorage?.setItem(`${STORAGE_PREFIX}${scopeKey}`, serialized);
+    } catch {
+      // Ignore web storage quota/privacy mode failures
+    }
+    return;
+  }
+  void secureStorage.saveNavPreferences(scopeKey, serialized);
 }
 
 const memoryScopedPrefs = new Map<string, ScopedNavigationPreferences>();
@@ -71,6 +84,7 @@ interface PreferencesState {
   resetDefaultSections: () => void;
   setSectionOrder: (order: HomeSectionKey[]) => void;
   syncScope: (accountId?: string | null, organisationId?: string | null) => void;
+  restoreScopedPreferences: (accountId?: string | null, organisationId?: string | null) => Promise<void>;
   setAutoCollapseDock: (enabled: boolean) => void;
   setAlwaysShowDock: (alwaysShow: boolean) => void;
   setPreferredNavOrder: (order: DockDestinationId[]) => void;
@@ -137,7 +151,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => {
       }
       const existing =
         memoryScopedPrefs.get(scopeKey) ??
-        readPersistedNavPrefs(scopeKey) ?? {
+        readPersistedWebNavPrefs(scopeKey) ?? {
           ...DEFAULT_NAVIGATION_PREFERENCES,
         };
       memoryScopedPrefs.set(scopeKey, existing);
@@ -145,19 +159,33 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => {
         activeScopeKey: scopeKey,
         ...existing,
       });
+      if (Platform.OS !== 'web') {
+        void get().restoreScopedPreferences(accountId, organisationId);
+      }
+    },
+
+    restoreScopedPreferences: async (accountId, organisationId) => {
+      const scopeKey = makeScopeKey(accountId, organisationId);
+      if (scopeKey === 'anonymous' || Platform.OS === 'web') return;
+      const raw = await secureStorage.getNavPreferences(scopeKey);
+      const parsed = parseNavPrefs(raw);
+      if (parsed && get().activeScopeKey === scopeKey) {
+        memoryScopedPrefs.set(scopeKey, parsed);
+        set(parsed);
+      }
     },
 
     setAutoCollapseDock: (enabled: boolean) => {
       persistCurrent({
         autoCollapseDock: enabled,
-        alwaysShowDock: enabled ? get().alwaysShowDock : true,
+        alwaysShowDock: !enabled,
       });
     },
 
     setAlwaysShowDock: (alwaysShow: boolean) => {
       persistCurrent({
         alwaysShowDock: alwaysShow,
-        autoCollapseDock: alwaysShow ? false : true,
+        autoCollapseDock: !alwaysShow,
       });
     },
 
@@ -192,3 +220,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => {
     },
   };
 });
+
+export function clearMemoryNavPreferencesForTesting(): void {
+  memoryScopedPrefs.clear();
+}

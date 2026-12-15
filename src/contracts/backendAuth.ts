@@ -95,6 +95,14 @@ export function normalizeRoleIdentifier(role: string | undefined | null): string
 }
 
 /**
+ * A screen the user can only view is self-service; edit or export rights mean the
+ * server granted them oversight of other people's records on that screen.
+ */
+function hasOversight(perm: ScreenPermissionDto): boolean {
+  return perm.canView && (perm.canEdit || perm.canExport);
+}
+
+/**
  * Maps backend `ScreenPermissionDto[]` into granular frontend capability keys.
  * M1-F01: Never manufacture CRUD capability strings from role names on the frontend;
  * only server-issued ScreenPermissionDto flags produce capability entries.
@@ -120,16 +128,31 @@ export function mapScreenPermissionsToCapabilities(
     if (perm.canView) {
       if (rawCode === 'DASHBOARD' || rawCode === 'HOME' || rawCode === 'OVERVIEW' || mod === 'DASHBOARD') {
         caps.add('dashboard.view');
+        if (hasOversight(perm)) caps.add('divisions.view');
       }
       if (mod === 'TASKS' || rawCode === 'TASKS' || rawCode === 'TASKS_PROJECTS' || rawCode === 'MY_TASKS') {
         caps.add('tasks.read');
       }
+      if (rawCode === 'TASKS_PROJECTS') {
+        caps.add('projects.view');
+        if (perm.canCreate) {
+          caps.add('tasks.create');
+          caps.add('projects.create');
+          // Employees hold the edit flag for their own tasks, so editing a project also needs create.
+          if (perm.canEdit) caps.add('projects.edit');
+        }
+        if (perm.canDelete) caps.add('projects.delete');
+      }
       if (mod === 'ATTENDANCE' || rawCode === 'ATTENDANCE' || rawCode === 'ATTENDANCE_PULSE') {
         caps.add('attendance.view');
+        if (hasOversight(perm)) caps.add('attendance.read_scope');
       }
       if (rawCode === 'TEAMS_STAFF') {
         caps.add('employees.read');
         caps.add('teams.view');
+        if (perm.canCreate) caps.add('teams.create');
+        if (perm.canEdit) caps.add('teams.edit');
+        if (perm.canDelete) caps.add('teams.delete');
       }
       if (rawCode === 'TEAMS' || mod === 'TEAMS') {
         caps.add('teams.view');
@@ -149,6 +172,8 @@ export function mapScreenPermissionsToCapabilities(
       }
       if (rawCode === 'FINANCE_BUDGET' || mod === 'FINANCE') {
         caps.add('finance.view');
+        caps.add('finance.compare');
+        caps.add('finance.trends');
       }
       if (rawCode === 'SECURITY_RBAC') {
         caps.add('roles.read');
@@ -190,7 +215,7 @@ export function mapBackendUserToUnifiedProfile(
   explicitPermissions?: readonly ScreenPermissionDto[]
 ): UnifiedUserProfile {
   const permissions =
-    explicitPermissions && explicitPermissions.length > 0
+    explicitPermissions !== undefined
       ? explicitPermissions
       : user.permissions ?? [];
 

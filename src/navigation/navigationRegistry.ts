@@ -6,6 +6,7 @@ import {
   DockScopeType,
   ROUTE_CAPABILITY_MATRIX,
 } from './routeCapabilities';
+import { SCREEN_CODES } from './screenCodes';
 
 export { canAccessRoute, ROUTE_CAPABILITY_MATRIX };
 export type { DockAuthSnapshot, DockDestinationId, DockScopeType };
@@ -44,7 +45,7 @@ export interface ResolvedDockNavigation {
   primaryItems: ResolvedDockItem[];
   overflowItems: ResolvedDockItem[];
   hasOverflow: boolean;
-  safeFallbackRoute: DockDestinationId;
+  safeFallbackRoute: DockDestinationId | null;
 }
 
 export const MAX_PRIMARY_DOCK_SLOTS = 5;
@@ -58,7 +59,7 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
     group: 'workspace',
     availableInCurrentBuild: true,
     alwaysVisible: true,
-    screenCodes: ['DASHBOARD', 'HOME', 'OVERVIEW'],
+    screenCodes: SCREEN_CODES.home,
     modules: ['DASHBOARD'],
   },
   {
@@ -68,7 +69,7 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
     priority: 20,
     group: 'workspace',
     availableInCurrentBuild: true,
-    screenCodes: ['TASKS', 'TASKS_PROJECTS', 'MY_TASKS'],
+    screenCodes: SCREEN_CODES.tasks,
     modules: ['TASKS'],
     anyCapability: [
       'tasks.read.self',
@@ -86,7 +87,7 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
     priority: 30,
     group: 'workspace',
     availableInCurrentBuild: true,
-    screenCodes: ['ATTENDANCE', 'ATTENDANCE_PULSE'],
+    screenCodes: SCREEN_CODES.attendance,
     modules: ['ATTENDANCE'],
     anyCapability: [
       'attendance.view',
@@ -102,7 +103,7 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
     priority: 40,
     group: 'workspace',
     availableInCurrentBuild: true,
-    screenCodes: ['TEAMS_STAFF', 'PEOPLE', 'EMPLOYEES', 'DIRECTORY'],
+    screenCodes: SCREEN_CODES.people,
     modules: ['PEOPLE'],
     anyCapability: ['employees.read', 'employees.view'],
   },
@@ -113,7 +114,7 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
     priority: 45,
     group: 'workspace',
     availableInCurrentBuild: true,
-    screenCodes: ['TEAMS', 'TEAMS_STAFF'],
+    screenCodes: SCREEN_CODES.teams,
     modules: ['TEAMS'],
     anyCapability: ['teams.view', 'teams.read', 'teams.manage'],
   },
@@ -124,7 +125,7 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
     priority: 48,
     group: 'workspace',
     availableInCurrentBuild: true,
-    screenCodes: ['PROJECTS'],
+    screenCodes: SCREEN_CODES.projects,
     modules: ['PROJECTS'],
     anyCapability: ['projects.view', 'projects.read', 'projects.manage'],
   },
@@ -135,7 +136,7 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
     priority: 50,
     group: 'insights',
     availableInCurrentBuild: true,
-    screenCodes: ['NOTIFICATIONS', 'ALERTS'],
+    screenCodes: SCREEN_CODES.alerts,
     modules: ['NOTIFICATIONS'],
     anyCapability: ['notifications.view', 'notifications.read', 'alerts.view'],
     badgeSource: 'alerts',
@@ -147,7 +148,7 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
     priority: 60,
     group: 'insights',
     availableInCurrentBuild: true,
-    screenCodes: ['REPORTS', 'REPORTS_ANALYTICS', 'COMPARE'],
+    screenCodes: SCREEN_CODES.compare,
     modules: ['ANALYTICS', 'REPORTS'],
     anyCapability: ['analytics.compare', 'analytics.view'],
   },
@@ -158,7 +159,7 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
     priority: 70,
     group: 'insights',
     availableInCurrentBuild: true,
-    screenCodes: ['REPORTS_ANALYTICS', 'TRENDS'],
+    screenCodes: SCREEN_CODES.trends,
     modules: ['ANALYTICS', 'REPORTS'],
     anyCapability: ['analytics.trends', 'analytics.view'],
   },
@@ -169,7 +170,7 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
     priority: 75,
     group: 'administration',
     availableInCurrentBuild: true,
-    screenCodes: ['MASTERS', 'SYSTEM_CONFIG', 'SECURITY_RBAC', 'MASTERS_HUB'],
+    screenCodes: SCREEN_CODES.masters,
     modules: ['MASTERS'],
     anyCapability: ['masters.super_admin', 'masters.view', 'roles.read', 'config.manage'],
   },
@@ -181,7 +182,7 @@ export const DOCK_DESTINATION_REGISTRY: DockDestinationDefinition[] = [
     group: 'profile',
     availableInCurrentBuild: true,
     alwaysVisible: true,
-    screenCodes: ['PROFILE', 'SETTINGS'],
+    screenCodes: SCREEN_CODES.profile,
     modules: ['PROFILE'],
   },
 ];
@@ -204,7 +205,7 @@ function isDestinationAuthorised(
   auth: DockAuthSnapshot
 ): { permitted: boolean; backendOrder?: number } {
   const screenPerms = auth.screenPermissions;
-  if (screenPerms && screenPerms.length > 0) {
+  if (screenPerms !== undefined) {
     const matches = findMatchingScreenPermissions(def, screenPerms);
     const viewable = matches.filter((m) => m.canView);
     const backendOrder =
@@ -249,7 +250,7 @@ export function resolveDockNavigation(
       primaryItems: [],
       overflowItems: [],
       hasOverflow: false,
-      safeFallbackRoute: 'HomeTab',
+      safeFallbackRoute: null,
     };
   }
 
@@ -292,6 +293,6 @@ export function resolveDockNavigation(
     primaryItems,
     overflowItems,
     hasOverflow,
-    safeFallbackRoute: primaryItems[0]?.id || 'ProfileTab',
+    safeFallbackRoute: primaryItems[0]?.id ?? null,
   };
 }

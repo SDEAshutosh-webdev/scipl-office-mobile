@@ -77,6 +77,12 @@ const LEGACY_STATUS_MAP: Record<
     lifecycle: 'Active',
     isStageUnresolved: false,
   },
+  Unknown: {
+    template: 'general',
+    stage: null,
+    lifecycle: 'Active',
+    isStageUnresolved: true,
+  },
 };
 
 /**
@@ -102,7 +108,7 @@ export function mapLegacyTaskToWorkflowSnapshot(
         currentStageCode: null,
         priorStageCode: null,
         lifecycleStatus: 'Active',
-        executionProgress: task.progressPercentage,
+        executionProgress: task.progressPercentage ?? 0,
         pendingRequests: {},
         allowedActions: [],
         checklistIncompleteCount: 0,
@@ -133,7 +139,7 @@ export function mapLegacyTaskToWorkflowSnapshot(
       currentStageCode: mapping.stage,
       priorStageCode: null,
       lifecycleStatus: mapping.lifecycle,
-      executionProgress: task.progressPercentage,
+      executionProgress: task.progressPercentage ?? 0,
       pendingRequests: {},
       allowedActions: [],
       checklistIncompleteCount: 0,

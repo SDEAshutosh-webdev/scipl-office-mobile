@@ -268,4 +268,22 @@ export const secureStorage = {
     }
     return randomUuid;
   },
+
+  async getNavPreferences(scopeKey: string): Promise<string | null> {
+    if (!scopeKey || scopeKey === 'anonymous') return null;
+    try {
+      return await secureStorageAdapter.getItem(`scipl_nav_prefs_${scopeKey}`);
+    } catch {
+      return null;
+    }
+  },
+
+  async saveNavPreferences(scopeKey: string, serialized: string): Promise<void> {
+    if (!scopeKey || scopeKey === 'anonymous') return;
+    try {
+      await secureStorageAdapter.setItem(`scipl_nav_prefs_${scopeKey}`, serialized);
+    } catch {
+      // Best-effort preference persistence
+    }
+  },
 };

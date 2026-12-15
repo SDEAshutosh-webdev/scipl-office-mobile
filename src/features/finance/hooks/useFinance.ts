@@ -1,84 +1,31 @@
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query/keys';
 import { useSessionStore } from '@/engines/session/session.service';
-import type { FinanceScopeType } from '@/contracts/finance';
 import { financeRepository } from '../repositories/finance.repository';
 
-export function useFinancialSummaryQuery(
-  scopeType: FinanceScopeType = 'organisation',
-  scopeId?: string,
-  period: string = 'month',
-  enabled: boolean = true
-) {
-  const { organisationId, user, permissionGeneration, canSee } = useSessionStore();
-  const hasPermission = canSee('finance.view');
-  const resolvedScopeId = scopeId ?? organisationId ?? 'org-scipl';
-
+export function useFinancialCompareQuery(period: string) {
+  const { organisationId, accountId, permissionGeneration, canSee } = useSessionStore();
   return useQuery({
-    queryKey: queryKeys.financeSummary(
-      organisationId || 'org-scipl',
-      scopeType,
-      resolvedScopeId,
-      period,
-      user?.accountId || user?.employeeId,
-      permissionGeneration
-    ),
-    queryFn: () =>
-      financeRepository.getFinancialSummary({
-        scopeType,
-        scopeId: scopeId || undefined,
-        period,
-      }),
-    enabled: enabled && Boolean(organisationId) && hasPermission,
+    queryKey: queryKeys.financeCompare(organisationId, 'all', period, accountId, permissionGeneration),
+    queryFn: () => financeRepository.getComparison(period),
+    enabled: Boolean(organisationId) && canSee('finance.compare'),
   });
 }
 
-export function useFinancialCompareQuery(
-  dimension: 'division' | 'team' | 'project' = 'division',
-  period: string = 'month',
-  enabled: boolean = true
-) {
-  const { organisationId, user, permissionGeneration, canSee } = useSessionStore();
-  const hasPermission = canSee('finance.compare');
-
-  return useQuery({
-    queryKey: queryKeys.financeCompare(
-      organisationId || 'org-scipl',
-      dimension,
-      period,
-      user?.accountId || user?.employeeId,
-      permissionGeneration
-    ),
-    queryFn: () => financeRepository.getFinancialComparison({ dimension, period }),
-    enabled: enabled && Boolean(organisationId) && hasPermission,
-  });
-}
-
-export function useFinancialTrendsQuery(
-  scopeType: FinanceScopeType = 'organisation',
-  scopeId?: string,
-  period: string = 'month',
-  enabled: boolean = true
-) {
-  const { organisationId, user, permissionGeneration, canSee } = useSessionStore();
-  const hasPermission = canSee('finance.trends');
-  const resolvedScopeId = scopeId ?? organisationId ?? 'org-scipl';
-
+/** The trends endpoint has no period filter, so the series is the same for every period. */
+export function useFinancialTrendsQuery(divisionId?: string) {
+  const { organisationId, accountId, permissionGeneration, canSee } = useSessionStore();
+  const scopeType = divisionId ? 'division' : 'organisation';
   return useQuery({
     queryKey: queryKeys.financeTrends(
-      organisationId || 'org-scipl',
+      organisationId,
       scopeType,
-      resolvedScopeId,
-      period,
-      user?.accountId || user?.employeeId,
+      divisionId ?? organisationId,
+      'all',
+      accountId,
       permissionGeneration
     ),
-    queryFn: () =>
-      financeRepository.getFinancialTrends({
-        scopeType,
-        scopeId: scopeId || undefined,
-        period,
-      }),
-    enabled: enabled && Boolean(organisationId) && hasPermission,
+    queryFn: () => financeRepository.getTrends(scopeType, divisionId),
+    enabled: Boolean(organisationId) && canSee('finance.trends'),
   });
 }

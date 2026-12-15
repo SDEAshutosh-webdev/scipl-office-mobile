@@ -1,304 +1,177 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, FlatList, Pressable } from 'react-native';
-import { useAppTheme } from '@/design-system/themes/ThemeContext';
-import { AppText } from '@/design-system/primitives/AppText';
-import { AppButton } from '@/design-system/primitives/AppButton';
-import { Badge } from '@/design-system/primitives/Badge';
-import { SegmentedTabs } from '@/design-system/components/SegmentedTabs';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import type { NotificationItem } from '@/contracts/models';
+import { getLocalizedErrorMessage } from '@/core/errors/AppError';
 import { EmptyState } from '@/design-system/components/EmptyState';
+import { ErrorState } from '@/design-system/components/ErrorState';
+import { SegmentedTabs } from '@/design-system/components/SegmentedTabs';
 import { Skeleton } from '@/design-system/components/Skeleton';
-import { ConfirmationDialog } from '@/design-system/components/ConfirmationDialog';
-import {
-  useMarkAllNotificationsReadMutation,
-  useNotificationActionMutation,
-  useNotificationsQuery,
-} from '../hooks/useNotifications';
+import { AppText } from '@/design-system/primitives/AppText';
+import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { useFeedbackStore } from '@/engines/feedback/feedback.service';
-import { NotificationItem, TaskActionCode } from '@/contracts/models';
 import { useTranslation } from '@/i18n';
+import { useDockScrollHandler } from '@/navigation/dockVisibility';
+import { useMarkNotificationsReadMutation, useNotificationInboxQuery } from '../hooks/useNotifications';
 
 export interface NotificationInboxScreenProps {
   onBack: () => void;
   onSelectTask: (taskId: string) => void;
 }
 
+type InboxTab = 'all' | 'unread';
+
 export const NotificationInboxScreen: React.FC<NotificationInboxScreenProps> = ({
   onBack,
   onSelectTask,
 }) => {
   const { theme, radius } = useAppTheme();
-  const { t } = useTranslation();
+  const { t, locale, language } = useTranslation();
   const { emit } = useFeedbackStore();
+  const dockScrollProps = useDockScrollHandler();
+  const [tab, setTab] = useState<InboxTab>('all');
 
-  const [filterTab, setFilterTab] = useState<'all' | 'unread' | 'actionable'>('all');
-  const [confirmAction, setConfirmAction] = useState<{
-    notificationId: string;
-    actionCode: TaskActionCode;
-    title: string;
-  } | null>(null);
+  const { data, isLoading, isError, error, isRefetching, refetch } = useNotificationInboxQuery(
+    tab === 'unread'
+  );
+  const markRead = useMarkNotificationsReadMutation();
 
-  const { data: notifications = [], isLoading, refetch } = useNotificationsQuery(filterTab, {
-    unreadOnly: filterTab === 'unread',
-    actionableOnly: filterTab === 'actionable',
-  });
+  const onMutationError = (err: unknown) =>
+    emit('error', { message: getLocalizedErrorMessage(err, language) });
 
-  const markAllRead = useMarkAllNotificationsReadMutation();
-  const markAllMutation = {
-    isPending: markAllRead.isPending,
-    mutate: () =>
-      markAllRead.mutate(undefined, {
-        onSuccess: () => {
-          emit('comment.posted', { message: t('notifications.markedAllRead') });
-        },
-      }),
+  const handleOpen = (item: NotificationItem) => {
+    if (!item.isRead) markRead.mutate(item.id, { onError: onMutationError });
+    if (item.workItemId) onSelectTask(item.workItemId);
   };
 
-  const notifAction = useNotificationActionMutation();
-  const actionMutation = {
-    isPending: notifAction.isPending,
-    mutate: (variables: { id: string; actionCode: TaskActionCode }) =>
-      notifAction.mutate(variables, {
-        onSuccess: () => {
-          setConfirmAction(null);
-          emit('task.closed', {
-            message: t('notifications.actionProcessed', { action: variables.actionCode }),
-          });
-        },
-      }),
+  const handleMarkAll = () =>
+    markRead.mutate(undefined, {
+      onSuccess: () => emit('comment.posted', { message: t('notifications.markedAllRead') }),
+      onError: onMutationError,
+    });
+
+  const formatTime = (iso: string) => {
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime())
+      ? ''
+      : date.toLocaleString(locale, {
+          day: 'numeric',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
   };
 
-  const filteredList = notifications.filter((item) => {
-    if (filterTab === 'unread') return !item.isRead;
-    if (filterTab === 'actionable') return item.actionable;
-    return true;
-  });
-
-  const renderNotificationCard = ({ item }: { item: NotificationItem }) => {
-    const isUnread = !item.isRead;
-
-    return (
-      <Pressable
-        onPress={() => {
-          if (item.entityType === 'Task') {
-            onSelectTask(item.entityId);
-          }
-        }}
-        style={[
-          styles.card,
-          {
-            backgroundColor: isUnread ? theme.surfaceElevated : theme.surface,
-            borderColor: isUnread ? theme.primary : theme.border,
-            borderRadius: radius.md,
-          },
-        ]}
-      >
-        <View style={styles.cardHeader}>
-          <View style={styles.badgeRow}>
-            {isUnread && <View style={[styles.unreadDot, { backgroundColor: theme.primary }]} />}
-            <Badge
-              label={item.type.replace(/([A-Z])/g, ' $1').trim()}
-              tone={item.actionable ? 'warning' : 'default'}
-            />
-          </View>
-          <AppText variant="caption" tone="muted">
-            {new Date(item.createdAtUtc).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
-          </AppText>
-        </View>
-
+  const renderItem = ({ item }: { item: NotificationItem }) => (
+    <Pressable
+      testID={`notification-${item.id}`}
+      onPress={() => handleOpen(item)}
+      accessibilityRole="button"
+      accessibilityLabel={item.isRead ? item.title : `${t('notifications.unread')}: ${item.title}`}
+      style={[
+        styles.card,
+        {
+          backgroundColor: item.isRead ? theme.surface : theme.surfaceElevated,
+          borderColor: item.isRead ? theme.border : theme.primary,
+          borderRadius: radius.md,
+        },
+      ]}
+    >
+      <View style={styles.cardHeader}>
+        {item.isRead ? null : (
+          <View style={[styles.unreadDot, { backgroundColor: theme.primary }]} />
+        )}
         <AppText variant="bodyMedium" weight="600" style={styles.cardTitle}>
           {item.title}
         </AppText>
-
-        <AppText variant="caption" tone="muted" style={styles.cardBody}>
+        <AppText variant="caption" tone="muted">
+          {formatTime(item.createdAt)}
+        </AppText>
+      </View>
+      {item.body ? (
+        <AppText variant="caption" tone="muted">
           {item.body}
         </AppText>
-
-        {/* Actionable buttons */}
-        {item.actionable && item.allowedActions && item.allowedActions.length > 0 && (
-          <View style={styles.actionRow}>
-            {item.allowedActions.map((action: TaskActionCode) => {
-              const isPositive =
-                action === 'approveReview' || action === 'passQA' || action === 'start';
-              const label =
-                action === 'approveReview'
-                  ? 'Approve'
-                  : action === 'rejectReview'
-                  ? 'Reject'
-                  : action === 'passQA'
-                  ? 'Pass QA'
-                  : action === 'failQA'
-                  ? 'Fail QA'
-                  : action;
-
-              return (
-                <AppButton
-                  key={action}
-                  label={label}
-                  variant={isPositive ? 'primary' : 'danger'}
-                  size="sm"
-                  onPress={() =>
-                    setConfirmAction({
-                      notificationId: item.id,
-                      actionCode: action,
-                      title: label,
-                    })
-                  }
-                  style={styles.actionBtn}
-                />
-              );
-            })}
-          </View>
-        )}
-      </Pressable>
-    );
-  };
+      ) : null}
+    </Pressable>
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      {/* Top Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
-          <Pressable onPress={onBack} hitSlop={8}>
+          <Pressable onPress={onBack} hitSlop={8} accessibilityRole="button">
             <AppText variant="body" tone="primary" weight="600">
               ← {t('common.back')}
             </AppText>
           </Pressable>
-          <Pressable onPress={() => markAllMutation.mutate()} hitSlop={8}>
-            <AppText variant="captionMedium" tone="primary">
-              {t('notifications.markAllRead')}
-            </AppText>
-          </Pressable>
+          {data && data.unreadCount > 0 ? (
+            <Pressable
+              testID="notifications-mark-all"
+              onPress={handleMarkAll}
+              disabled={markRead.isPending}
+              hitSlop={8}
+              accessibilityRole="button"
+            >
+              <AppText variant="captionMedium" tone="primary">
+                {t('notifications.markAllRead')}
+              </AppText>
+            </Pressable>
+          ) : null}
         </View>
         <AppText variant="h1" weight="700">
           {t('notifications.title')}
         </AppText>
       </View>
 
-      {/* Segmented Filter Tabs */}
       <SegmentedTabs
         tabs={[
           { key: 'all', label: t('common.all') },
           { key: 'unread', label: t('notifications.unread') },
-          { key: 'actionable', label: t('notifications.actionable') },
         ]}
-        activeKey={filterTab}
-        onChange={(tab) => setFilterTab(tab as any)}
+        activeKey={tab}
+        onChange={(key) => setTab(key as InboxTab)}
       />
 
-      {/* Notification List */}
       {isLoading ? (
-        <View style={styles.loadingContainer}>
-          <Skeleton height={80} style={styles.skeleton} />
-          <Skeleton height={80} style={styles.skeleton} />
-          <Skeleton height={80} style={styles.skeleton} />
+        <View style={styles.listContent}>
+          <Skeleton height={80} />
+          <Skeleton height={80} />
+          <Skeleton height={80} />
         </View>
+      ) : isError && !data ? (
+        <ErrorState title={t('notifications.unableToLoad')} error={error} onRetry={refetch} />
       ) : (
         <FlatList
-          data={filteredList}
+          data={data?.items ?? []}
+          {...dockScrollProps}
           keyExtractor={(item) => item.id}
-          renderItem={renderNotificationCard}
+          renderItem={renderItem}
           contentContainerStyle={styles.listContent}
-          refreshing={isLoading}
+          refreshing={isRefetching}
           onRefresh={refetch}
           ListEmptyComponent={
             <EmptyState
               title={t('notifications.emptyTitle')}
               description={
-                filterTab === 'unread'
+                tab === 'unread'
                   ? t('notifications.emptyUnreadDesc')
-                  : filterTab === 'actionable'
-                  ? t('notifications.emptyActionableDesc')
                   : t('notifications.emptyInboxDesc')
               }
             />
           }
         />
       )}
-
-      {/* Confirmation Dialog before high-risk action execution */}
-      <ConfirmationDialog
-        visible={!!confirmAction}
-        title={t('notifications.confirmActionTitle', { action: confirmAction?.title || t('common.actions') })}
-        message={t('notifications.confirmActionMsg', { action: confirmAction?.title || '' })}
-        confirmLabel={actionMutation.isPending ? t('notifications.processing') : t('common.confirm')}
-        onConfirm={() => {
-          if (confirmAction) {
-            actionMutation.mutate({
-              id: confirmAction.notificationId,
-              actionCode: confirmAction.actionCode,
-            });
-          }
-        }}
-        onCancel={() => setConfirmAction(null)}
-      />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingTop: 16,
-  },
-  header: {
-    paddingHorizontal: 16,
-    marginBottom: 12,
-    gap: 8,
-  },
-  headerTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  listContent: {
-    padding: 16,
-    gap: 12,
-  },
-  card: {
-    padding: 14,
-    borderWidth: 1,
-    gap: 8,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  unreadDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  cardTitle: {
-    marginTop: 2,
-  },
-  cardBody: {
-    lineHeight: 18,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#E8E6DF',
-  },
-  actionBtn: {
-    flex: 1,
-  },
-  loadingContainer: {
-    padding: 16,
-    gap: 12,
-  },
-  skeleton: {
-    borderRadius: 8,
-  },
+  container: { flex: 1, paddingTop: 16 },
+  header: { paddingHorizontal: 16, marginBottom: 12, gap: 8 },
+  headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  listContent: { padding: 16, gap: 12 },
+  card: { padding: 14, borderWidth: 1, gap: 8 },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  cardTitle: { flex: 1 },
+  unreadDot: { width: 8, height: 8, borderRadius: 4 },
 });

@@ -18,9 +18,22 @@ import { CompareScreen } from '@/features/analytics/screens/CompareScreen';
 import { TrendsScreen } from '@/features/analytics/screens/TrendsScreen';
 import { AppIcon } from '@/design-system/primitives/AppIcon';
 import { useNotificationStore } from '@/engines/notifications/notification.service';
+import { useNotificationInboxQuery } from '@/features/notifications/hooks/useNotifications';
 import { useTranslation } from '@/i18n';
 
+/** Keeps the unread badge in step with the server without re-rendering the navigator. */
+const UnreadBadgeSync: React.FC = () => {
+  useNotificationInboxQuery();
+  return null;
+};
+
 const Tab = createBottomTabNavigator<MainTabParamList>();
+
+const HomeRoute: React.FC = () => (
+  <RouteGuard routeName="HomeTab">
+    <HomeNavigator />
+  </RouteGuard>
+);
 
 const CompareRoute: React.FC = () => (
   <RouteGuard routeName="CompareTab">
@@ -41,6 +54,8 @@ export const MainTabNavigator: React.FC = () => {
   const isDesktop = Platform.OS === 'web' && width >= 900;
 
   return (
+    <>
+    <UnreadBadgeSync />
     <Tab.Navigator
       tabBar={(props) => (isDesktop ? <DesktopSidebar {...props} /> : <AdaptiveDockBar {...props} />)}
       screenOptions={{
@@ -50,7 +65,7 @@ export const MainTabNavigator: React.FC = () => {
     >
       <Tab.Screen
         name="HomeTab"
-        component={HomeNavigator}
+        component={HomeRoute}
         options={{
           tabBarLabel: t('nav.home'),
           tabBarIcon: ({ color, size }) => <AppIcon name="Home" color={color} size={size} />,
@@ -222,5 +237,6 @@ export const MainTabNavigator: React.FC = () => {
         }}
       />
     </Tab.Navigator>
+    </>
   );
 };

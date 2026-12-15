@@ -1,31 +1,41 @@
-import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, FlatList, Pressable, ScrollView } from 'react-native';
-import { useAppTheme } from '@/design-system/themes/ThemeContext';
-import { AppText } from '@/design-system/primitives/AppText';
-import { ListLayout } from '@/design-system/layouts/ListLayout';
-import { PeriodSelector, PeriodPreset } from '@/design-system/components/PeriodSelector';
-import { KpiStrip, KpiItem } from '@/design-system/components/KpiStrip';
-import { SearchBar } from '@/design-system/components/SearchBar';
-import { Badge } from '@/design-system/primitives/Badge';
+import React, { useEffect, useMemo, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import type { AttendanceRecord } from '@/contracts/models';
+import { BottomSheet } from '@/design-system/components/BottomSheet';
 import { Avatar } from '@/design-system/components/Avatar';
-import { Skeleton } from '@/design-system/components/Skeleton';
+import { ChoiceChips } from '@/design-system/components/ChoiceChips';
 import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
-import { BottomSheet } from '@/design-system/components/BottomSheet';
-import { useDashboardHomeQuery } from '@/features/dashboard/hooks/useDashboard';
+import { KpiItem, KpiStrip } from '@/design-system/components/KpiStrip';
+import { PeriodPreset, PeriodSelector } from '@/design-system/components/PeriodSelector';
+import { SearchBar } from '@/design-system/components/SearchBar';
+import { Skeleton } from '@/design-system/components/Skeleton';
+import { ListLayout } from '@/design-system/layouts/ListLayout';
+import { AppText } from '@/design-system/primitives/AppText';
+import { Badge } from '@/design-system/primitives/Badge';
+import { useAppTheme } from '@/design-system/themes/ThemeContext';
+import { useSessionStore } from '@/engines/session/session.service';
 import { useSyncStore } from '@/engines/sync/sync.service';
-import {
-  useAttendanceSummaryQuery,
-  useInfiniteAttendanceRecordsQuery,
-} from '../hooks/useAttendance';
-import { AttendanceRecord } from '@/contracts/models';
+import { useDashboardHomeQuery } from '@/features/dashboard/hooks/useDashboard';
 import { useTranslation } from '@/i18n';
+import { useAttendanceSummaryQuery, useInfiniteAttendanceRecordsQuery } from '../hooks/useAttendance';
+
+type FilterableStatus = Exclude<AttendanceRecord['status'], 'Unknown'>;
 
 export interface AttendanceScreenProps {
   initialPeriod?: PeriodPreset;
   initialDivisionId?: string | null;
-  initialStatusFilter?: 'Present' | 'Late' | 'Absent' | 'Leave' | 'Off';
+  initialStatusFilter?: FilterableStatus;
 }
+
+const STATUS_META = {
+  Present: { labelKey: 'attendance.present', tone: 'success' },
+  Late: { labelKey: 'attendance.late', tone: 'warning' },
+  Absent: { labelKey: 'attendance.absent', tone: 'danger' },
+  Leave: { labelKey: 'attendance.onLeave', tone: 'default' },
+  Off: { labelKey: 'attendance.off', tone: 'default' },
+  Unknown: { labelKey: 'attendance.unknown', tone: 'default' },
+} as const;
 
 export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
   initialPeriod = 'today',
@@ -33,114 +43,76 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
   initialStatusFilter,
 }) => {
   const { theme, radius } = useAppTheme();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const isOnline = useSyncStore((s) => s.isOnline);
+  const accountId = useSessionStore((s) => s.accountId);
+  // Without oversight rights the user sees only their own records, never colleagues'.
+  const canViewOthers = useSessionStore((s) => s.canSee)('attendance.read_scope');
+
   const [period, setPeriod] = useState<PeriodPreset>(initialPeriod);
-  const [divisionId, setDivisionId] = useState<string | null>(initialDivisionId);
-  const [filterStatus, setFilterStatus] = useState<string | undefined>(initialStatusFilter);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedRecord, setSelectedRecord] = useState<AttendanceRecord | null>(null);
+  const [divisionId, setDivisionId] = useState<string | undefined>(initialDivisionId ?? undefined);
+  const [status, setStatus] = useState<FilterableStatus | undefined>(initialStatusFilter);
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<AttendanceRecord | null>(null);
 
-  useEffect(() => {
-    setPeriod(initialPeriod);
-  }, [initialPeriod]);
+  useEffect(() => setPeriod(initialPeriod), [initialPeriod]);
+  useEffect(() => setDivisionId(initialDivisionId ?? undefined), [initialDivisionId]);
+  useEffect(() => setStatus(initialStatusFilter), [initialStatusFilter]);
 
-  useEffect(() => {
-    setDivisionId(initialDivisionId);
-  }, [initialDivisionId]);
+  const { data: homeData } = useDashboardHomeQuery('today', null, canViewOthers);
+  const divisions = homeData?.divisions ?? [];
+  const scopedDivisionId = canViewOthers ? divisionId : undefined;
 
-  useEffect(() => {
-    setFilterStatus(initialStatusFilter);
-  }, [initialStatusFilter]);
-
-  const { data: homeData } = useDashboardHomeQuery('today', null);
-  const authorisedDivisions = homeData?.divisions ?? [];
-
-  const summaryFilters = {
-    divisionId: divisionId || undefined,
-    status: filterStatus,
-    query: searchQuery || undefined,
-  };
-  const { data: summary, isError: isSummaryError } = useAttendanceSummaryQuery(
-    period,
-    summaryFilters
+  const { data: summary } = useAttendanceSummaryQuery(
+    { period, divisionId: scopedDivisionId },
+    canViewOthers
   );
-
-  const {
-    data: recordsPage,
-    isLoading,
-    isError,
-    error,
-    refetch,
-    hasNextPage,
-    isFetchingNextPage,
-    fetchNextPage,
-  } = useInfiniteAttendanceRecordsQuery({
+  const records = useInfiniteAttendanceRecordsQuery({
     period,
-    status: filterStatus,
-    divisionId: divisionId || undefined,
-    query: searchQuery || undefined,
+    status,
+    divisionId: scopedDivisionId,
+    userId: canViewOthers ? undefined : accountId,
   });
 
-  const records: AttendanceRecord[] = recordsPage?.pages.flatMap((p) => p.items) ?? [];
+  const rows = useMemo(() => {
+    const all = records.data?.pages.flatMap((p) => p.items) ?? [];
+    const term = search.trim().toLowerCase();
+    return term ? all.filter((r) => r.employeeName.toLowerCase().includes(term)) : all;
+  }, [records.data?.pages, search]);
 
-  const summaryAvailable = Boolean(summary) && !isSummaryError;
-  const kpis = summaryAvailable ? summary! : null;
+  const kpiItem = (key: FilterableStatus, value?: number): KpiItem => {
+    const { labelKey, tone } = STATUS_META[key];
+    return {
+      key,
+      label: t(labelKey),
+      value: value ?? '--',
+      tone: tone === 'default' ? undefined : tone,
+      onPress: () => setStatus(status === key ? undefined : key),
+    };
+  };
 
-  const attKpiItems: KpiItem[] = [
-    {
-      key: 'present',
-      label: t('attendance.present'),
-      value: kpis ? kpis.present : '--',
-      tone: 'success',
-      onPress: () => setFilterStatus(filterStatus === 'Present' ? undefined : 'Present'),
-    },
-    {
-      key: 'late',
-      label: t('attendance.late'),
-      value: kpis ? kpis.late : '--',
-      tone: 'warning',
-      onPress: () => setFilterStatus(filterStatus === 'Late' ? undefined : 'Late'),
-    },
-    {
-      key: 'absent',
-      label: t('attendance.absent'),
-      value: kpis ? kpis.absent : '--',
-      tone: 'danger',
-      onPress: () => setFilterStatus(filterStatus === 'Absent' ? undefined : 'Absent'),
-    },
-    {
-      key: 'leave',
-      label: t('attendance.onLeave'),
-      value: kpis ? kpis.leave : '--',
-      tone: 'info',
-      onPress: () => setFilterStatus(filterStatus === 'Leave' ? undefined : 'Leave'),
-    },
-    {
-      key: 'off',
-      label: t('attendance.off'),
-      value: kpis ? kpis.off : '--',
-      onPress: () => setFilterStatus(filterStatus === 'Off' ? undefined : 'Off'),
-    },
-  ];
+  const formatTime = (value?: string) => {
+    const date = value ? new Date(value) : null;
+    return date && !Number.isNaN(date.getTime())
+      ? date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+      : null;
+  };
 
-  const filtered = filterStatus
-    ? records.filter((r) => r.status === filterStatus)
-    : records;
+  const summaryText = !canViewOthers
+    ? t('attendance.ownRecordsOnly')
+    : !summary
+      ? t('attendance.summaryTitle')
+      : summary.unit === 'employees'
+        ? `${summary.uniqueEmployeeCount} ${t('attendance.unitEmployees')}`
+        : `${summary.totalRecords} ${t('attendance.unitEmployeeDays')}`;
 
   return (
     <ListLayout
       header={
         <View style={styles.header}>
           <View style={styles.titleRow}>
-            <AppText variant="h1" weight="700">
-              {t('attendance.title')}
-            </AppText>
-            <AppText variant="captionMedium" tone="muted">
-              {summary
-                ? `${summary.uniqueEmployeeCount ?? summary.totalRecords ?? 0} ${summary.unit || t('attendance.recordsUnit')}`
-                : t('attendance.summaryTitle')}
-            </AppText>
+            <AppText variant="h1" weight="700">{t('attendance.title')}</AppText>
+            <AppText testID="attendance-scope" variant="captionMedium" tone="muted">{summaryText}</AppText>
           </View>
           {!isOnline ? (
             <View style={[styles.offlineBanner, { backgroundColor: theme.warningLight, borderRadius: radius.md }]}>
@@ -150,152 +122,107 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
             </View>
           ) : null}
           <PeriodSelector selected={period} onSelect={setPeriod} />
-          <SearchBar
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder={t('attendance.searchPlaceholder')}
-          />
-          {authorisedDivisions.length > 1 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.divChipsRow}>
-              <Pressable
-                onPress={() => setDivisionId(null)}
-                style={[
-                  styles.divChip,
-                  {
-                    backgroundColor: !divisionId ? theme.primary : theme.surface,
-                    borderColor: !divisionId ? theme.primary : theme.border,
-                    borderRadius: radius.full,
-                  },
+          {canViewOthers ? (
+            <>
+              <SearchBar
+                value={search}
+                onChangeText={setSearch}
+                placeholder={t('attendance.searchLoadedPlaceholder')}
+              />
+              {divisions.length > 1 ? (
+                <ChoiceChips
+                  options={divisions}
+                  selectedId={divisionId}
+                  allLabel={t('home.allDivisions')}
+                  onSelect={setDivisionId}
+                />
+              ) : null}
+              <KpiStrip
+                items={[
+                  kpiItem('Present', summary?.present),
+                  kpiItem('Late', summary?.late),
+                  kpiItem('Absent', summary?.absent),
+                  kpiItem('Leave', summary?.leave),
+                  kpiItem('Off', summary?.off),
                 ]}
-              >
-                <AppText variant="captionMedium" color={!divisionId ? '#FFFFFF' : theme.textMuted} weight={!divisionId ? '700' : '500'}>
-                  {t('home.allDivisions')}
-                </AppText>
-              </Pressable>
-              {authorisedDivisions.map((div) => {
-                const active = divisionId === div.id;
-                return (
-                  <Pressable
-                    key={div.id}
-                    onPress={() => setDivisionId(active ? null : div.id)}
-                    style={[
-                      styles.divChip,
-                      {
-                        backgroundColor: active ? theme.primary : theme.surface,
-                        borderColor: active ? theme.primary : theme.border,
-                        borderRadius: radius.full,
-                      },
-                    ]}
-                  >
-                    <AppText variant="captionMedium" color={active ? '#FFFFFF' : theme.textMuted} weight={active ? '700' : '500'}>
-                      {div.name}
-                    </AppText>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+              />
+            </>
           ) : null}
-          <KpiStrip items={attKpiItems} />
         </View>
       }
     >
       <FlatList
-        data={filtered}
+        data={rows}
         keyExtractor={(item) => item.id}
         initialNumToRender={15}
-        maxToRenderPerBatch={12}
         windowSize={7}
-        removeClippedSubviews
-        renderItem={({ item }) => (
-          <Pressable
-            onPress={() => setSelectedRecord(item)}
-            style={[
-              styles.recordCard,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                borderRadius: radius.md,
-              },
-            ]}
-          >
-            <Avatar name={item.employeeName} size={40} />
-            <View style={styles.recordInfo}>
-              <View style={styles.nameRow}>
-                <AppText variant="bodyMedium" weight="700">
-                  {item.employeeName}
+        renderItem={({ item }) => {
+          const meta = STATUS_META[item.status];
+          const checkIn = formatTime(item.checkInTime);
+          const checkOut = formatTime(item.checkOutTime);
+          return (
+            <Pressable
+              onPress={() => setSelected(item)}
+              accessibilityRole="button"
+              style={[
+                styles.recordCard,
+                { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: radius.md },
+              ]}
+            >
+              <Avatar name={item.employeeName} size={40} />
+              <View style={styles.recordInfo}>
+                <View style={styles.nameRow}>
+                  <AppText variant="bodyMedium" weight="700">{item.employeeName}</AppText>
+                  <Badge label={t(meta.labelKey)} tone={meta.tone} size="sm" />
+                </View>
+                <AppText variant="caption" tone="muted">
+                  {item.businessDate}
+                  {checkIn ? ` · ${t('attendance.checkIn')}: ${checkIn}` : ''}
+                  {checkOut ? ` · ${t('attendance.checkOut')}: ${checkOut}` : ''}
                 </AppText>
-                <Badge
-                  label={item.status}
-                  tone={
-                    item.status === 'Present'
-                      ? 'success'
-                      : item.status === 'Late'
-                      ? 'warning'
-                      : 'danger'
-                  }
-                  size="sm"
-                />
               </View>
-              <AppText variant="caption" tone="muted">
-                {item.employeeCode} · {item.teamName}
-              </AppText>
-              {(item.checkInTime || item.checkOutTime) && (
-                <AppText variant="caption" tone="secondary" style={styles.timeText}>
-                  {item.checkInTime ? `In: ${item.checkInTime}` : ''}
-                  {item.checkInTime && item.checkOutTime ? ' · ' : ''}
-                  {item.checkOutTime ? `Out: ${item.checkOutTime}` : ''}
-                </AppText>
-              )}
-            </View>
-          </Pressable>
-        )}
+            </Pressable>
+          );
+        }}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
-        refreshing={isLoading}
-        onRefresh={refetch}
+        refreshing={records.isRefetching}
+        onRefresh={records.refetch}
         onEndReached={() => {
-          if (hasNextPage && !isFetchingNextPage) {
-            fetchNextPage();
-          }
+          if (records.hasNextPage && !records.isFetchingNextPage) void records.fetchNextPage();
         }}
         onEndReachedThreshold={0.4}
         ListEmptyComponent={
-          isLoading ? (
-            <View style={{ gap: 10, paddingTop: 8 }}>
+          records.isLoading ? (
+            <View style={styles.skeletons}>
               <Skeleton height={68} />
               <Skeleton height={68} />
             </View>
-          ) : isError ? (
+          ) : records.isError ? (
             <ErrorState
               title={t('attendance.unableToLoad')}
-              error={error}
-              onRetry={refetch}
+              error={records.error}
+              onRetry={records.refetch}
             />
           ) : (
-            <EmptyState
-              title={t('attendance.noRecordsTitle')}
-              description={t('attendance.noRecordsDesc')}
-            />
+            <EmptyState title={t('attendance.noRecordsTitle')} description={t('attendance.noRecordsDesc')} />
           )
         }
       />
 
       <BottomSheet
-        visible={Boolean(selectedRecord)}
-        title={selectedRecord?.employeeName || t('attendance.detailsTitle')}
-        onClose={() => setSelectedRecord(null)}
+        visible={Boolean(selected)}
+        title={selected?.employeeName || t('attendance.detailsTitle')}
+        onClose={() => setSelected(null)}
       >
-        {selectedRecord ? (
-          <View style={{ gap: 8, paddingVertical: 8 }}>
-            <AppText variant="captionMedium" tone="muted">
-              {selectedRecord.employeeCode} · {selectedRecord.divisionName} · {selectedRecord.teamName}
-            </AppText>
+        {selected ? (
+          <View style={styles.details}>
             <AppText variant="body" weight="600">
-              {t('attendance.statusLabel')}: {selectedRecord.status} ({selectedRecord.businessDate})
+              {t('attendance.statusLabel')}: {t(STATUS_META[selected.status].labelKey)} ({selected.businessDate})
             </AppText>
             <AppText variant="caption" tone="secondary">
-              {t('attendance.checkIn')}: {selectedRecord.checkInTime || t('attendance.notRecorded')} · {t('attendance.checkOut')}:{' '}
-              {selectedRecord.checkOutTime || t('attendance.notRecorded')}
+              {t('attendance.checkIn')}: {formatTime(selected.checkInTime) ?? t('attendance.notRecorded')} ·{' '}
+              {t('attendance.checkOut')}: {formatTime(selected.checkOutTime) ?? t('attendance.notRecorded')}
             </AppText>
           </View>
         ) : null}
@@ -305,51 +232,13 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
-  header: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    gap: 10,
-    marginBottom: 8,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-  },
-  listContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 40,
-    gap: 8,
-  },
-  recordCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    borderWidth: 1,
-    gap: 12,
-  },
-  recordInfo: {
-    flex: 1,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 2,
-  },
-  timeText: {
-    marginTop: 2,
-  },
-  offlineBanner: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  divChipsRow: {
-    gap: 8,
-  },
-  divChip: {
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
+  header: { paddingHorizontal: 16, paddingTop: 8, gap: 10, marginBottom: 8 },
+  titleRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  listContent: { paddingHorizontal: 16, paddingBottom: 40, gap: 8 },
+  recordCard: { flexDirection: 'row', alignItems: 'center', padding: 12, borderWidth: 1, gap: 12 },
+  recordInfo: { flex: 1 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 },
+  offlineBanner: { paddingHorizontal: 10, paddingVertical: 6 },
+  skeletons: { gap: 10, paddingTop: 8 },
+  details: { gap: 8, paddingVertical: 8 },
 });

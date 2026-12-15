@@ -14,7 +14,6 @@ import { PeriodPreset } from '@/design-system/components/PeriodSelector';
 import { tabularNums } from '@/design-system/tokens/typography';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { useTranslation } from '@/i18n';
-import { AIInsightsCard } from './AIInsightsCard';
 import { DailySummaryRow } from './DailySummaryRow';
 import { HomeExecutiveHero } from './HomeExecutiveHero';
 import {
@@ -28,7 +27,6 @@ import { QuickActionCard } from './QuickActionCard';
 
 export interface HomeExecutiveWorkspaceProps {
   homeData?: DashboardResponse;
-  insightsData?: any;
   period: PeriodPreset;
   onSelectPeriod: (p: PeriodPreset) => void;
   scopedDivisions: DivisionItem[];
@@ -46,7 +44,6 @@ export interface HomeExecutiveWorkspaceProps {
   canViewDivisions: boolean;
   canViewAttendance: boolean;
   canReviewWorkload: boolean;
-  canViewInsights: boolean;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onMicPress: () => void;
@@ -71,7 +68,6 @@ export interface HomeExecutiveWorkspaceProps {
 
 export const HomeExecutiveWorkspace: React.FC<HomeExecutiveWorkspaceProps> = ({
   homeData,
-  insightsData,
   period,
   onSelectPeriod,
   scopedDivisions,
@@ -89,7 +85,6 @@ export const HomeExecutiveWorkspace: React.FC<HomeExecutiveWorkspaceProps> = ({
   canViewDivisions,
   canViewAttendance,
   canReviewWorkload,
-  canViewInsights,
   searchQuery,
   onSearchChange,
   onMicPress,
@@ -124,7 +119,7 @@ export const HomeExecutiveWorkspace: React.FC<HomeExecutiveWorkspaceProps> = ({
       {isDesktop && canAssign ? (
         <View style={styles.desktopActions}>
           <AppButton
-            label={t('home.assignedByMe')}
+            label={t('tasks.leadTasks')}
             variant="secondary"
             size="sm"
             onPress={() => onNavigateTasks({ tab: 'assignedByMe', divisionId: activeDivisionId, period })}
@@ -212,7 +207,7 @@ export const HomeExecutiveWorkspace: React.FC<HomeExecutiveWorkspaceProps> = ({
           employees={recentEmployees}
           canAssign={canAssign}
           assignLabel={t('home.assignTask')}
-          myTasksLabel={t('home.assignedByMe')}
+          myTasksLabel={t('tasks.leadTasks')}
           myTasksCount={homeData?.dailySummary?.myActions ?? 0}
           searchPlaceholder={t('home.searchEmployeePlaceholder')}
         />
@@ -238,9 +233,6 @@ export const HomeExecutiveWorkspace: React.FC<HomeExecutiveWorkspaceProps> = ({
             {attendanceBlock}
             {dailySummaryBlock}
             {peopleBlock}
-            {canViewInsights && insightsData ? (
-              <AIInsightsCard title={t('home.aiInsights')} insights={insightsData} />
-            ) : null}
           </View>
         </View>
       ) : (
@@ -250,9 +242,6 @@ export const HomeExecutiveWorkspace: React.FC<HomeExecutiveWorkspaceProps> = ({
           {tasksBlock}
           {divisionsBlock}
           {peopleBlock}
-          {canViewInsights && insightsData ? (
-            <AIInsightsCard title={t('home.aiInsights')} insights={insightsData} />
-          ) : null}
         </>
       )}
     </View>

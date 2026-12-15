@@ -84,11 +84,11 @@ export function useAuthorizedNavigation(
 
   // Safe fallback if the currently active tab's permissions are revoked mid-session
   useEffect(() => {
-    if (!isAuthenticated || isRestoring || resolved.allAuthorised.length === 0 || !activeRouteName) {
+    if (!isAuthenticated || isRestoring || !activeRouteName || !resolved.safeFallbackRoute) {
       return;
     }
     const stillAuthorised = resolved.allAuthorised.some((item) => item.id === activeRouteName);
-    if (!stillAuthorised) {
+    if (!stillAuthorised && resolved.safeFallbackRoute !== activeRouteName) {
       onSafeRedirect?.(resolved.safeFallbackRoute);
     }
   }, [activeRouteName, isAuthenticated, isRestoring, onSafeRedirect, resolved]);

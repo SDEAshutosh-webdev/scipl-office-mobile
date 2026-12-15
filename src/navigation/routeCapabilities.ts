@@ -1,5 +1,6 @@
 import type { ScreenPermissionDto } from '@/contracts/backendAuth';
 import type { MainTabParamList } from './navigation.types';
+import { SCREEN_CODES } from './screenCodes';
 
 export type DockScopeType = 'organisation' | 'division' | 'team' | 'project' | 'self';
 export type DockDestinationId = keyof MainTabParamList;
@@ -56,7 +57,9 @@ export const ROUTE_CAPABILITY_MATRIX: Record<string, string[] | null> = {
     'tasks.assign.bulk',
     'tasks.manage',
   ],
-  AssignTask: ['tasks.assign', 'tasks.create', 'tasks.manage'],
+  // Squad roles (e.g. LEAD) can create tasks without a system-level create flag, so the route
+  // follows task visibility; AssignTaskScreen enforces the create permission itself.
+  AssignTask: ['tasks.create', 'tasks.read', 'tasks.assign', 'tasks.manage'],
   BulkAssign: ['tasks.assign.bulk', 'tasks.assign_bulk', 'tasks.assign'],
   RecurringAssign: ['tasks.assign', 'tasks.schedule', 'tasks.manage'],
 
@@ -151,14 +154,40 @@ const SUPER_ADMIN_ONLY_ROUTES = new Set<string>([
   'RoleScreenPermissions',
 ]);
 
-const UNAVAILABLE_ROUTES = new Set<string>();
+const UNAVAILABLE_ROUTES = new Set<string>(['EmployeeManagement']);
 const BASELINE_AUTHENTICATED_ROUTES = new Set<string>([
   'HomeTab',
   'Home',
   'ProfileTab',
   'ProfileSettings',
   'ComponentPlayground',
+  // GET /api/Notifications only ever returns the signed-in user's own inbox.
+  'NotificationInbox',
 ]);
+
+const ROUTE_SCREEN_CODE_MAP: Record<string, string[]> = {
+  HomeTab: SCREEN_CODES.home,
+  Home: SCREEN_CODES.home,
+  ProfileTab: SCREEN_CODES.profile,
+  ProfileSettings: SCREEN_CODES.profile,
+  TasksTab: SCREEN_CODES.tasks,
+  TaskList: SCREEN_CODES.tasks,
+  TaskDetail: SCREEN_CODES.tasks,
+  TeamsTab: SCREEN_CODES.teams,
+  TeamList: SCREEN_CODES.teams,
+  TeamDetail: SCREEN_CODES.teams,
+  ProjectsTab: SCREEN_CODES.projects,
+  ProjectList: SCREEN_CODES.projects,
+  ProjectDetail: SCREEN_CODES.projects,
+  AttendanceTab: SCREEN_CODES.attendance,
+  Attendance: SCREEN_CODES.attendance,
+  PeopleTab: SCREEN_CODES.people,
+  EmployeeDirectory: SCREEN_CODES.people,
+  EmployeeDetail: SCREEN_CODES.people,
+  AlertsTab: SCREEN_CODES.alerts,
+  CompareTab: SCREEN_CODES.compare,
+  TrendsTab: SCREEN_CODES.trends,
+};
 
 /**
  * Independent route-level capability guard (never relies on dock visibility).
@@ -172,6 +201,16 @@ export function canAccessRoute(routeName: string, auth: DockAuthSnapshot): boole
     return false;
   }
   if (BASELINE_AUTHENTICATED_ROUTES.has(routeName)) {
+    const mappedCodes = ROUTE_SCREEN_CODE_MAP[routeName];
+    if (mappedCodes && auth.screenPermissions && auth.screenPermissions.length > 0) {
+      const codeSet = new Set(mappedCodes);
+      const matches = auth.screenPermissions.filter((p) =>
+        codeSet.has(p.screenCode?.trim().toUpperCase())
+      );
+      if (matches.length > 0 && !matches.some((m) => m.canView)) {
+        return false;
+      }
+    }
     return true;
   }
   if (SUPER_ADMIN_ONLY_ROUTES.has(routeName)) {
@@ -187,6 +226,14 @@ export function canAccessRoute(routeName: string, auth: DockAuthSnapshot): boole
   if (routeName === 'MastersTab') {
     const isAdmin = auth.sessionSource === 'real' && Boolean(auth.isMasterAdmin ?? auth.isSuperAdmin);
     if (isAdmin) return true;
+  }
+  const mappedCodes = ROUTE_SCREEN_CODE_MAP[routeName];
+  if (mappedCodes && auth.screenPermissions) {
+    const codeSet = new Set(mappedCodes);
+    const hasScreenView = auth.screenPermissions.some(
+      (p) => codeSet.has(p.screenCode?.trim().toUpperCase()) && p.canView
+    );
+    if (hasScreenView) return true;
   }
   return required.some((cap) => auth.canSee(cap));
 }

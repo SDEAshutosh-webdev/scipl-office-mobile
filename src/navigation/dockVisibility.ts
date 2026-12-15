@@ -1,5 +1,6 @@
-import { useCallback } from 'react';
-import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native';
+import { useCallback, useContext } from 'react';
+import { Platform, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { NavigationContext } from '@react-navigation/native';
 import { create } from 'zustand';
 import { usePreferencesStore } from '@/engines/preferences/preferences.service';
 
@@ -166,9 +167,16 @@ export const useDockVisibilityStore = create<DockVisibilityState>((set, get) => 
  */
 export function useDockScrollHandler() {
   const handleScrollOffset = useDockVisibilityStore((s) => s.handleScrollOffset);
+  const nav = useContext(NavigationContext);
+  const { width } = useWindowDimensions();
+  const isDesktop = Platform.OS === 'web' && width >= 900;
 
   const onScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      if (isDesktop) return;
+      if (nav && typeof nav.isFocused === 'function' && !nav.isFocused()) {
+        return;
+      }
       const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
       handleScrollOffset(
         contentOffset?.y ?? 0,
@@ -176,7 +184,7 @@ export function useDockScrollHandler() {
         layoutMeasurement?.height ?? 0
       );
     },
-    [handleScrollOffset]
+    [handleScrollOffset, isDesktop, nav]
   );
 
   return {

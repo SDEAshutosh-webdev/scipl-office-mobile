@@ -56,6 +56,7 @@ export const TaskNavigator: React.FC = () => {
               initialDivisionId={props.route.params?.divisionId}
               initialTeamId={props.route.params?.teamId}
               initialProjectId={props.route.params?.projectId}
+              initialParentWorkItemId={props.route.params?.parentWorkItemId}
               onBack={() => props.navigation.goBack()}
               onSuccess={(taskId) => {
                 props.navigation.goBack();

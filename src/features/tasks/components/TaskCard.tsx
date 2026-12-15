@@ -8,14 +8,28 @@ import { Avatar } from '@/design-system/components/Avatar';
 import { tabularNums } from '@/design-system/tokens/typography';
 import { TaskItem } from '@/contracts/models';
 import { useTranslation } from '@/i18n';
+import type { ResolvedTaskAction, ResolvedTaskActions } from '../hooks/taskActionResolver';
+import { TaskCardQuickActions } from './TaskCardQuickActions';
 
 export interface TaskCardProps {
   task: TaskItem;
   showAssignee?: boolean;
+  quickActions?: ResolvedTaskActions;
+  onQuickAction?: (action: ResolvedTaskAction) => void;
+  onOpenOverflow?: () => void;
+  actionPending?: boolean;
   onPress: () => void;
 }
 
-export const TaskCard: React.FC<TaskCardProps> = ({ task, showAssignee = true, onPress }) => {
+export const TaskCard: React.FC<TaskCardProps> = ({
+  task,
+  showAssignee = true,
+  quickActions,
+  onQuickAction,
+  onOpenOverflow,
+  actionPending = false,
+  onPress,
+}) => {
   const { theme, radius, motion } = useAppTheme();
   const { t, language } = useTranslation();
 
@@ -66,19 +80,22 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, showAssignee = true, o
         ? theme.primary
         : theme.border;
 
+  const canOpenTask = quickActions ? quickActions.canOpen : true;
+
   return (
     <Pressable
+      disabled={!canOpenTask}
       style={({ pressed }) => [
         styles.row,
         {
           backgroundColor: theme.surface,
           borderColor: theme.border,
           borderRadius: radius.card,
-          opacity: pressed ? 0.9 : 1,
-          transform: [{ scale: pressed ? motion.pressScale : 1 }],
+          opacity: !canOpenTask ? 0.65 : pressed ? 0.9 : 1,
+          transform: [{ scale: canOpenTask && pressed ? motion.pressScale : 1 }],
         },
       ]}
-      onPress={onPress}
+      onPress={canOpenTask ? onPress : undefined}
       accessibilityRole="button"
       accessibilityLabel={`${task.title}, ${task.status}`}
     >
@@ -166,7 +183,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, showAssignee = true, o
           ) : null}
 
           <View style={styles.trailingIcons}>
-            {task.attachmentsCount > 0 ? (
+            {(task.attachmentsCount ?? 0) > 0 ? (
               <View style={styles.iconCount}>
                 <AppIcon name="Paperclip" size={12} color={theme.textMuted} />
                 <AppText variant="caption" tone="muted" style={tabularNums}>
@@ -174,7 +191,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, showAssignee = true, o
                 </AppText>
               </View>
             ) : null}
-            {task.commentsCount > 0 ? (
+            {(task.commentsCount ?? 0) > 0 ? (
               <View style={styles.iconCount}>
                 <AppIcon name="MessageSquare" size={12} color={theme.textMuted} />
                 <AppText variant="caption" tone="muted" style={tabularNums}>
@@ -185,6 +202,17 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, showAssignee = true, o
             <StatusBadge status={task.status} size="sm" />
           </View>
         </View>
+
+        {quickActions && onQuickAction ? (
+          <TaskCardQuickActions
+            taskId={task.id}
+            quickActions={quickActions}
+            actionPending={actionPending}
+            onOpen={onPress}
+            onQuickAction={onQuickAction}
+            onOpenOverflow={onOpenOverflow}
+          />
+        ) : null}
       </View>
     </Pressable>
   );

@@ -1,34 +1,33 @@
 import { useQuery } from '@tanstack/react-query';
-import { CompareDimension } from '@/contracts/models';
 import { useSessionStore } from '@/engines/session/session.service';
 import { analyticsRepository } from '../repositories/analytics.repository';
 
-export const useCompareAnalyticsQuery = (
-  dimension: CompareDimension = 'division',
-  period: string = 'month',
-  enabled: boolean = true
-) => {
+function useAnalyticsKey() {
   const organisationId = useSessionStore((s) => s.organisationId);
-  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
+  const accountId = useSessionStore((s) => s.accountId || 'anon');
   const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
+  return {
+    organisationId,
+    key: (...parts: string[]) => [
+      'org', organisationId, 'analytics', ...parts, accountId, `perm:${permissionGeneration}`,
+    ],
+  };
+}
+
+export const useCompareAnalyticsQuery = (period: string) => {
+  const { organisationId, key } = useAnalyticsKey();
   return useQuery({
-    queryKey: ['org', organisationId, 'analytics', 'compare', dimension, period, accountId, `perm:${permissionGeneration}`],
-    queryFn: () => analyticsRepository.getCompare({ dimension, period }),
-    enabled,
+    queryKey: key('compare', 'division', period),
+    queryFn: () => analyticsRepository.getDivisionCompare(period),
+    enabled: Boolean(organisationId),
   });
 };
 
-export const useTrendAnalyticsQuery = (
-  period: string = 'week',
-  divisionId?: string,
-  enabled: boolean = true
-) => {
-  const organisationId = useSessionStore((s) => s.organisationId);
-  const accountId = useSessionStore((s) => s.accountId || s.user?.accountId || 'anon');
-  const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
+export const useTrendAnalyticsQuery = (period: string, divisionId?: string) => {
+  const { organisationId, key } = useAnalyticsKey();
   return useQuery({
-    queryKey: ['org', organisationId, 'analytics', 'trends', period, divisionId ?? 'all', accountId, `perm:${permissionGeneration}`],
+    queryKey: key('trends', period, divisionId ?? 'all'),
     queryFn: () => analyticsRepository.getTrends({ period, divisionId }),
-    enabled,
+    enabled: Boolean(organisationId),
   });
 };

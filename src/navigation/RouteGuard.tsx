@@ -26,6 +26,7 @@ export const RouteGuard: React.FC<RouteGuardProps> = ({
   const organisationId = useSessionStore((s) => s.organisationId);
   const permissionGeneration = useSessionStore((s) => s.permissionGeneration);
   const roleAssignments = useSessionStore((s) => s.roleAssignments);
+  const profile = useSessionStore((s) => s.profile);
   const canSee = useSessionStore((s) => s.canSee);
   const canAccess = useSessionStore((s) => s.canAccess);
 
@@ -46,6 +47,7 @@ export const RouteGuard: React.FC<RouteGuardProps> = ({
     sessionSource,
     isMasterAdmin,
     isSuperAdmin,
+    screenPermissions: profile?.screenPermissions,
     canSee,
     canAccess,
   });

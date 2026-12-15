@@ -29,6 +29,7 @@ class ApiClient {
   private organisationId: string | null = null;
   private scopedAbortControllers: Map<string, Set<AbortController>> = new Map();
   private unauthorizedHandler: (() => Promise<string | null>) | null = null;
+  private forbiddenHandler: (() => void) | null = null;
 
   constructor() {
     this.instance = axios.create({
@@ -53,6 +54,11 @@ class ApiClient {
 
   public setUnauthorizedHandler(handler: (() => Promise<string | null>) | null) {
     this.unauthorizedHandler = handler;
+  }
+
+  /** Called when the server answers 403, i.e. the user's permissions may have changed. */
+  public setForbiddenHandler(handler: (() => void) | null) {
+    this.forbiddenHandler = handler;
   }
 
   public setActiveUserId(userId: string | undefined) {
@@ -202,6 +208,7 @@ class ApiClient {
         }
         const originalRequest = error.config as TrackedRequestConfig | undefined;
         const status = error.response?.status;
+        if (status === 403) this.forbiddenHandler?.();
         if (
           status === 401 &&
           originalRequest &&

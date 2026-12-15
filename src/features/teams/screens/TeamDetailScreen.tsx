@@ -9,6 +9,7 @@ import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { useSessionStore } from '@/engines/session/session.service';
+import { useCanCreateTask } from '@/features/tasks/hooks/useTaskRbacGuard';
 import { useLanguageStore, useTranslation } from '@/i18n';
 import { TeamDetailHeaderCard } from '../components/TeamDetailHeaderCard';
 import { TeamFormSheet } from '../components/TeamFormSheet';
@@ -43,7 +44,7 @@ export const TeamDetailScreen: React.FC = () => {
   const isAdmin = isAuthorizedMasterAdmin({ isAuthenticated, sessionSource, roleAssignments });
   const canEditTeam = isAdmin || canSee('teams.edit') || canSee('teams.manage');
   const canDeleteTeam = isAdmin || canSee('teams.delete') || canSee('teams.manage');
-  const canAssignTask = canSee('tasks.assign');
+  const canAssignTask = useCanCreateTask();
 
   const teamQuery = useTeamDetailQuery(teamId);
   const membersQuery = useTeamMembersQuery(teamId);

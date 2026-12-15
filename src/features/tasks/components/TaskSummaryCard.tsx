@@ -84,7 +84,7 @@ export const TaskSummaryCard: React.FC<TaskSummaryCardProps> = ({ task }) => {
           </AppText>
         </View>
         <ProgressBar
-          progress={task.progressPercentage}
+          progress={task.progressPercentage ?? 0}
           height={6}
           color={
             task.status === 'Closed'

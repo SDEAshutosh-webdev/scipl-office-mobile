@@ -1,38 +1,28 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, Pressable, ScrollView } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { useAppTheme } from '@/design-system/themes/ThemeContext';
-import { AppText } from '@/design-system/primitives/AppText';
+import { ChoiceChips } from '@/design-system/components/ChoiceChips';
 import { AppButton } from '@/design-system/primitives/AppButton';
-import { useDashboardHomeQuery } from '@/features/dashboard/hooks/useDashboard';
-import { useSessionStore } from '@/engines/session/session.service';
+import { AppText } from '@/design-system/primitives/AppText';
+import { useAppTheme } from '@/design-system/themes/ThemeContext';
+import { useDivisionsQuery } from '@/features/divisions/hooks/useDivisions';
+import { useCanCreateTask } from '@/features/tasks/hooks/useTaskRbacGuard';
+import { useTranslation } from '@/i18n';
 import { ScopedEmployeeSearchPicker } from '../components/ScopedEmployeeSearchPicker';
-import { TranslationKey, useTranslation } from '@/i18n';
 
 export const EmployeeDirectoryScreen: React.FC = () => {
-  const { theme, radius } = useAppTheme();
+  const { theme } = useAppTheme();
   const { t } = useTranslation();
   const navigation = useNavigation<any>();
-  const canAssign = useSessionStore((s) => s.canSee)('tasks.assign');
-  const [selectedStatus, setSelectedStatus] = useState<string | undefined>();
-  const [selectedDivisionId, setSelectedDivisionId] = useState<string | undefined>();
-  const { data: homeData } = useDashboardHomeQuery('today', null);
-  const authorisedDivisions = homeData?.divisions ?? [];
-
-  const statusFilters: Array<{ key: string; labelKey: TranslationKey }> = [
-    { key: 'All', labelKey: 'common.all' },
-    { key: 'Present', labelKey: 'attendance.present' },
-    { key: 'Late', labelKey: 'attendance.late' },
-    { key: 'Absent', labelKey: 'attendance.absent' },
-  ];
+  const canAssign = useCanCreateTask();
+  const [divisionId, setDivisionId] = useState<string | undefined>();
+  const { data: divisions = [] } = useDivisionsQuery();
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <View style={styles.header}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <AppText variant="h1" weight="700">
-            {t('org.employeesTitle')}
-          </AppText>
+        <View style={styles.titleRow}>
+          <AppText variant="h1" weight="700">{t('org.employeesTitle')}</AppText>
           {canAssign ? (
             <AppButton
               label={`+ ${t('tasks.assignTask')}`}
@@ -41,95 +31,23 @@ export const EmployeeDirectoryScreen: React.FC = () => {
             />
           ) : null}
         </View>
-        <View style={styles.filterRow}>
-          {statusFilters.map((st) => {
-            const active =
-              (st.key === 'All' && !selectedStatus) || selectedStatus === st.key;
-            return (
-              <Pressable
-                key={st.key}
-                onPress={() => setSelectedStatus(st.key === 'All' ? undefined : st.key)}
-                style={[
-                  styles.filterChip,
-                  {
-                    backgroundColor: active ? theme.accent : theme.surface,
-                    borderColor: active ? theme.accent : theme.border,
-                    borderRadius: radius.full,
-                  },
-                ]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-              >
-                <AppText
-                  variant="captionMedium"
-                  color={active ? '#FFFFFF' : theme.textMuted}
-                  weight={active ? '700' : '500'}
-                >
-                  {t(st.labelKey)}
-                </AppText>
-              </Pressable>
-            );
-          })}
-        </View>
-        {authorisedDivisions.length > 1 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-            <Pressable
-              onPress={() => setSelectedDivisionId(undefined)}
-              style={[
-                styles.filterChip,
-                {
-                  backgroundColor: !selectedDivisionId ? theme.primary : theme.surface,
-                  borderColor: !selectedDivisionId ? theme.primary : theme.border,
-                  borderRadius: radius.full,
-                },
-              ]}
-            >
-              <AppText
-                variant="captionMedium"
-                color={!selectedDivisionId ? '#FFFFFF' : theme.textMuted}
-                weight={!selectedDivisionId ? '700' : '500'}
-              >
-                {t('home.allDivisions')}
-              </AppText>
-            </Pressable>
-            {authorisedDivisions.map((div) => {
-              const active = selectedDivisionId === div.id;
-              return (
-                <Pressable
-                  key={div.id}
-                  onPress={() => setSelectedDivisionId(active ? undefined : div.id)}
-                  style={[
-                    styles.filterChip,
-                    {
-                      backgroundColor: active ? theme.primary : theme.surface,
-                      borderColor: active ? theme.primary : theme.border,
-                      borderRadius: radius.full,
-                    },
-                  ]}
-                >
-                  <AppText
-                    variant="captionMedium"
-                    color={active ? '#FFFFFF' : theme.textMuted}
-                    weight={active ? '700' : '500'}
-                  >
-                    {div.name}
-                  </AppText>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+        {divisions.length > 1 ? (
+          <ChoiceChips
+            options={divisions}
+            selectedId={divisionId}
+            allLabel={t('home.allDivisions')}
+            onSelect={setDivisionId}
+          />
         ) : null}
       </View>
-
       <View style={styles.listWrap}>
         <ScopedEmployeeSearchPicker
-          divisionId={selectedDivisionId}
-          statusFilter={selectedStatus}
+          divisionId={divisionId}
           onPressEmployee={(emp) =>
-            navigation.navigate('EmployeeDetail', { employeeId: emp.id })
-          }
-          onViewEmployeeTasks={(emp) =>
-            navigation.navigate('EmployeeDetail', { employeeId: emp.id })
+            navigation.navigate('EmployeeDetail', {
+              employeeId: emp.id,
+              employeeCode: emp.employeeCode,
+            })
           }
         />
       </View>
@@ -138,25 +56,8 @@ export const EmployeeDirectoryScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-  },
-  header: {
-    gap: 10,
-    marginBottom: 10,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  filterChip: {
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  listWrap: {
-    flex: 1,
-  },
+  container: { flex: 1, paddingHorizontal: 16, paddingTop: 12 },
+  header: { gap: 10, marginBottom: 10 },
+  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  listWrap: { flex: 1 },
 });

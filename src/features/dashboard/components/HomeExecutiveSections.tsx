@@ -10,7 +10,7 @@ import { tabularNums } from '@/design-system/tokens/typography';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { useTranslation } from '@/i18n';
 import { formatNumber } from '@/shared/utilities/formatting';
-import { TaskCard } from '@/features/tasks/components/TaskCard';
+import { QuickActionTaskList } from '@/features/tasks/components/QuickActionTaskList';
 import { DivisionCard } from './DivisionCard';
 
 export const ExecutiveDivisionsSection: React.FC<{
@@ -62,11 +62,7 @@ export const ExecutiveTasksSection: React.FC<{
       {needsAttentionList === null ? (
         <EmptyState title={t('home.needsAttentionUnavailableTitle')} description={t('home.needsAttentionUnavailableDesc')} />
       ) : priorityTasks.length > 0 ? (
-        <View style={styles.taskList}>
-          {priorityTasks.map((task) => (
-            <TaskCard key={task.id} task={task} onPress={() => onSelectTask(task.id)} />
-          ))}
-        </View>
+        <QuickActionTaskList tasks={priorityTasks} onSelectTask={onSelectTask} />
       ) : (
         <EmptyState title={t('home.allCaughtUpTitle')} description={t('home.allCaughtUpDesc')} />
       )}

@@ -11,6 +11,7 @@ import { StartupRecoveryScreen } from '@/features/auth/screens/StartupRecoverySc
 import { useSessionStore } from '@/engines/session/session.service';
 import { useLanguageStore } from '@/i18n';
 import { realtimeService } from '@/engines/realtime/realtime.service';
+import { usePermissionRefresh } from '@/engines/session/usePermissionRefresh';
 import { appLockService } from '@/engines/app-lock/appLock.service';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -41,6 +42,8 @@ export const RootNavigator: React.FC = () => {
     restoreSession,
     signOut,
   } = useSessionStore();
+
+  usePermissionRefresh();
 
   useEffect(() => {
     void useLanguageStore.getState().hydrateLanguage();

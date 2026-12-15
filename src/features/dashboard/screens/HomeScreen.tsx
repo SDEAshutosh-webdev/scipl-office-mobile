@@ -14,9 +14,10 @@ import { ErrorState } from '@/design-system/components/ErrorState';
 import { HomeEmployeeExperience } from '../components/HomeEmployeeExperience';
 import { HomeExecutiveWorkspace } from '../components/HomeExecutiveWorkspace';
 import { useReviewQueueSummaryQuery } from '@/features/tasks/hooks/useTasks';
-import { useDashboardHomeQuery, useDashboardInsightsQuery } from '../hooks/useDashboard';
+import { useDashboardHomeQuery } from '../hooks/useDashboard';
 import { useDashboardFilterStore } from '../stores/dashboardFilter.store';
 import { useSessionStore } from '@/engines/session/session.service';
+import { useCanCreateTask } from '@/features/tasks/hooks/useTaskRbacGuard';
 import { useSyncStore } from '@/engines/sync/sync.service';
 import { TaskItem, DivisionItem, EmployeeItem, TaskStatus } from '@/contracts/models';
 import { useNotificationStore } from '@/engines/notifications/notification.service';
@@ -83,18 +84,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [voiceFeedback, setVoiceFeedback] = useState<string | null>(null);
 
-  const isExecutive =
-    canAccess('dashboard.view', 'organisation', organisationId, organisationId) ||
-    canAccess('divisions.view', 'organisation', organisationId, organisationId);
-  const canAssign = canSee('tasks.assign');
+  const isExecutive = canAccess('divisions.view', 'organisation', organisationId, organisationId);
+  const canAssign = useCanCreateTask();
   const canViewDivisions = canSee('divisions.view');
   const canViewAttendance = canSee('attendance.view') || canSee('attendance.read_scope');
   const canViewPeople = canSee('employees.read') || canSee('employees.view');
   const canReviewWorkload =
     canSee('tasks.review') || canSee('tasks.qa') || canSee('tasks.approve');
-  const canViewInsights =
-    canSee('ai.insights.view') ||
-    canAccess('dashboard.view', 'organisation', organisationId, organisationId);
 
   const {
     data: homeData,
@@ -108,12 +104,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     teamId,
     projectId,
   });
-
-  const { data: insightsData } = useDashboardInsightsQuery(
-    period as PeriodPreset,
-    divisionId,
-    Boolean(homeData) && canViewInsights
-  );
 
   const { data: reviewQueueSummary } = useReviewQueueSummaryQuery(
     { divisionId: divisionId || undefined },
@@ -309,7 +299,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {isExecutive ? (
         <HomeExecutiveWorkspace
           homeData={homeData}
-          insightsData={insightsData}
           period={period as PeriodPreset}
           onSelectPeriod={setPeriod}
           scopedDivisions={scopedDivisions}
@@ -327,7 +316,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           canViewDivisions={canViewDivisions}
           canViewAttendance={canViewAttendance}
           canReviewWorkload={canReviewWorkload}
-          canViewInsights={canViewInsights}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onMicPress={() => {

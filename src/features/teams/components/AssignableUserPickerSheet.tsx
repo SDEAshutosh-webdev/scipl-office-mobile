@@ -13,12 +13,13 @@ import { AppText } from '@/design-system/primitives/AppText';
 import { Badge } from '@/design-system/primitives/Badge';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { useLanguageStore, useTranslation } from '@/i18n';
-import { useInfiniteAssignableUsersQuery } from '../hooks/useTeamMembers';
+import { useInfiniteAssignableUsersQuery, useTeamMembersQuery } from '../hooks/useTeamMembers';
 
 export interface AssignableUserPickerSheetProps {
   visible: boolean;
   title?: string;
   divisionId?: number;
+  teamId?: number;
   selectedUserId?: number | null;
   existingMemberUserIds?: number[];
   onSelect: (user: AssignableUserDto) => void;
@@ -29,6 +30,7 @@ export const AssignableUserPickerSheet: React.FC<AssignableUserPickerSheetProps>
   visible,
   title,
   divisionId,
+  teamId,
   selectedUserId,
   existingMemberUserIds = [],
   onSelect,
@@ -54,6 +56,9 @@ export const AssignableUserPickerSheet: React.FC<AssignableUserPickerSheetProps>
     }
   }, [visible]);
 
+  const hasTeamScope = typeof teamId === 'number' && teamId > 0;
+  const teamMembersQuery = useTeamMembersQuery(teamId, visible && hasTeamScope);
+
   const usersQuery = useInfiniteAssignableUsersQuery(
     {
       search: debouncedSearch || undefined,
@@ -63,12 +68,19 @@ export const AssignableUserPickerSheet: React.FC<AssignableUserPickerSheetProps>
     visible
   );
 
+  const activeTeamUserIds = useMemo(() => {
+    if (!hasTeamScope || !teamMembersQuery.data) return null;
+    return new Set(teamMembersQuery.data.filter((m) => m.isActive).map((m) => m.userId));
+  }, [hasTeamScope, teamMembersQuery.data]);
+
   const items = useMemo(() => {
+    if (hasTeamScope && (teamMembersQuery.isLoading || teamMembersQuery.isError)) return [];
     const pages = usersQuery.data?.pages ?? [];
     const seen = new Set<number>();
     const deduped: AssignableUserDto[] = [];
     for (const page of pages) {
       for (const user of page.items) {
+        if (activeTeamUserIds && !activeTeamUserIds.has(user.userId)) continue;
         if (!seen.has(user.userId)) {
           seen.add(user.userId);
           deduped.push(user);
@@ -76,7 +88,7 @@ export const AssignableUserPickerSheet: React.FC<AssignableUserPickerSheetProps>
       }
     }
     return deduped;
-  }, [usersQuery.data?.pages]);
+  }, [activeTeamUserIds, hasTeamScope, teamMembersQuery.isError, teamMembersQuery.isLoading, usersQuery.data?.pages]);
 
   const handleEndReached = () => {
     if (
@@ -142,10 +154,15 @@ export const AssignableUserPickerSheet: React.FC<AssignableUserPickerSheetProps>
           onClear={() => setSearchInput('')}
         />
 
-        {usersQuery.isLoading ? (
+        {usersQuery.isLoading || (hasTeamScope && teamMembersQuery.isLoading) ? (
           <View style={styles.centered}>
             <ActivityIndicator color={theme.primary} size="large" />
           </View>
+        ) : hasTeamScope && teamMembersQuery.isError ? (
+          <ErrorState
+            message={getLocalizedErrorMessage(teamMembersQuery.error, language)}
+            onRetry={() => void teamMembersQuery.refetch()}
+          />
         ) : usersQuery.isError ? (
           <ErrorState
             message={getLocalizedErrorMessage(usersQuery.error, language)}

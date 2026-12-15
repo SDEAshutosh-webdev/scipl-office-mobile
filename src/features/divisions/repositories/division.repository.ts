@@ -1,21 +1,32 @@
 import { apiClient } from '@/core/api/client';
+import { unwrapApiResponse } from '@/core/api/backendEnvelope';
 import { PeriodPreset, resolvePeriodQueryParams } from '@/core/api/periodParams';
-import { DivisionItem, DivisionOverviewResponse } from '@/contracts/models';
+import type { DivisionOverview, TaskKpis } from '@/contracts/models';
+
+/** Mirrors TaskApp.Application.DTOs.Dashboard.ScopeOverviewDto. */
+interface ScopeOverviewDto {
+  scopeId: number;
+  name: string;
+  taskKpis: TaskKpis;
+  memberCount: number;
+}
 
 export class DivisionRepository {
-  public async getDivisions(): Promise<DivisionItem[]> {
-    return apiClient.get<DivisionItem[]>('/divisions');
-  }
-
   public async getDivisionOverview(
     divisionId: string,
-    period: PeriodPreset = 'today',
-    customRange?: { from?: string; to?: string; timeZone?: string }
-  ): Promise<DivisionOverviewResponse> {
-    const params = resolvePeriodQueryParams(period, customRange);
-    return apiClient.get<DivisionOverviewResponse>(`/divisions/${divisionId}/overview`, {
-      params,
+    period: PeriodPreset = 'today'
+  ): Promise<DivisionOverview> {
+    const { from, to } = resolvePeriodQueryParams(period);
+    const raw = await apiClient.get<unknown>(`/api/Dashboard/divisions/${divisionId}/overview`, {
+      params: { period, from, to },
     });
+    const dto = unwrapApiResponse<ScopeOverviewDto>(raw);
+    return {
+      id: String(dto.scopeId),
+      name: dto.name,
+      peopleCount: dto.memberCount,
+      taskSummary: dto.taskKpis,
+    };
   }
 }
 

@@ -1,32 +1,51 @@
 import { apiClient } from '@/core/api/client';
-import { NotificationItem, TaskActionCode, TaskItem } from '@/contracts/models';
+import { unwrapApiResponse } from '@/core/api/backendEnvelope';
+import type { NotificationInbox } from '@/contracts/models';
 
-export interface NotificationFilterParams {
-  unreadOnly?: boolean;
-  actionableOnly?: boolean;
+/** Mirrors TaskApp.Application.DTOs.Notifications.NotificationInboxDto. */
+interface NotificationInboxDto {
+  unreadCount: number;
+  items: Array<{
+    id: number;
+    eventType: string;
+    title: string;
+    body?: string | null;
+    resourceType?: string | null;
+    resourceId?: number | null;
+    readAt?: string | null;
+    createdDate: string;
+  }>;
 }
 
 export class NotificationRepository {
-  public async getNotifications(params?: NotificationFilterParams): Promise<NotificationItem[]> {
-    return apiClient.get<NotificationItem[]>('/notifications', { params });
+  public async getInbox(unreadOnly: boolean = false): Promise<NotificationInbox> {
+    const raw = await apiClient.get<unknown>('/api/Notifications', { params: { unreadOnly } });
+    const dto = unwrapApiResponse<NotificationInboxDto>(raw);
+    return {
+      unreadCount: dto.unreadCount,
+      items: dto.items.map((n) => ({
+        id: String(n.id),
+        eventType: n.eventType,
+        title: n.title,
+        body: n.body ?? '',
+        workItemId:
+          n.resourceType?.toLowerCase() === 'workitem' && n.resourceId ? String(n.resourceId) : null,
+        createdAt: n.createdDate,
+        isRead: Boolean(n.readAt),
+      })),
+    };
   }
 
   public async markAsRead(id: string): Promise<void> {
-    await apiClient.patch<void>(`/notifications/${id}/read`);
+    unwrapApiResponse(await apiClient.post<unknown>(`/api/Notifications/${id}/read`), {
+      allowNullData: true,
+    });
   }
 
-  public async markAllAsRead(): Promise<{ count: number }> {
-    return apiClient.post<{ count: number }>('/notifications/read-all');
-  }
-
-  public async executeAction(
-    id: string,
-    actionCode: TaskActionCode
-  ): Promise<{ notification: NotificationItem; task: TaskItem }> {
-    return apiClient.post<{ notification: NotificationItem; task: TaskItem }>(
-      `/notifications/${id}/action`,
-      { actionCode }
-    );
+  public async markAllAsRead(): Promise<void> {
+    unwrapApiResponse(await apiClient.post<unknown>('/api/Notifications/read-all'), {
+      allowNullData: true,
+    });
   }
 }
 

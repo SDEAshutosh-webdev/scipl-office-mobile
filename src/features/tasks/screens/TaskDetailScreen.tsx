@@ -1,35 +1,36 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, Pressable, TextInput, ScrollView } from 'react-native';
-import { useAppTheme } from '@/design-system/themes/ThemeContext';
-import { AppText } from '@/design-system/primitives/AppText';
-import { AppIcon } from '@/design-system/primitives/AppIcon';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { DetailLayout } from '@/design-system/layouts/DetailLayout';
-import { SegmentedTabs } from '@/design-system/components/SegmentedTabs';
-import { AttachmentList, AttachmentItem } from '@/design-system/components/AttachmentList';
-import { ConfirmationDialog } from '@/design-system/components/ConfirmationDialog';
-import { BottomSheet } from '@/design-system/components/BottomSheet';
-import { AppButton } from '@/design-system/primitives/AppButton';
 import { EmptyState } from '@/design-system/components/EmptyState';
-import { TaskSummaryCard } from '../components/TaskSummaryCard';
-import { WorkflowSummaryPanel } from '../components/WorkflowSummaryPanel';
-import { resolveTaskWorkflowSnapshot } from '../workflow';
-import { TaskActionBar } from '../components/TaskActionBar';
-import { TaskTimeline } from '../components/TaskTimeline';
-import { TaskComments } from '../components/TaskComments';
 import { ErrorState } from '@/design-system/components/ErrorState';
-import { attachmentService } from '@/engines/attachments/attachment.service';
-import { createAttachmentUploadProvider } from '@/engines/attachments/attachmentUpload.provider';
-import { useEmployeesQuery } from '@/features/employees/hooks/useEmployees';
-import {
-  useAddTaskCommentMutation,
-  useInfiniteTaskCommentsQuery,
-  useInfiniteTaskTimelineQuery,
-  useTaskActionMutation,
-  useTaskDetailQuery,
-} from '../hooks/useTasks';
-import { TaskActionCode, TaskActionRequest, TaskComment, TimelineEvent } from '@/contracts/models';
+import { SegmentedTabs } from '@/design-system/components/SegmentedTabs';
+import { FormError } from '@/design-system/forms/FormError';
+import { FormTextInput } from '@/design-system/forms/FormTextInput';
+import { AppButton } from '@/design-system/primitives/AppButton';
+import { AppIcon } from '@/design-system/primitives/AppIcon';
+import { AppText } from '@/design-system/primitives/AppText';
+import { Badge } from '@/design-system/primitives/Badge';
+import { useAppTheme } from '@/design-system/themes/ThemeContext';
+import { tabularNums } from '@/design-system/tokens/typography';
 import { getLocalizedErrorMessage } from '@/core/errors/AppError';
 import { useTranslation } from '@/i18n';
+import { WorkItemAssignSheet } from '../components/WorkItemAssignSheet';
+import { WorkItemChecklistSection } from '../components/WorkItemChecklistSection';
+import { WorkItemDependenciesSection } from '../components/WorkItemDependenciesSection';
+import { WorkItemEditSheet } from '../components/WorkItemEditSheet';
+import { WorkItemProgressSheet } from '../components/WorkItemProgressSheet';
+import { WorkItemSubtasksSection } from '../components/WorkItemSubtasksSection';
+import { WorkItemWorkflowSheet, type WorkflowSheetMode } from '../components/WorkItemWorkflowSheet';
+import { useTaskRbacGuard, useTaskPermissionContext } from '../hooks/useTaskRbacGuard';
+import { resolveTaskQuickActions, type QuickTaskActionId } from '../hooks/taskActionResolver';
+import { revalidateQuickActionBeforeMutation } from '../hooks/useTaskQuickActionsController';
+import {
+  useAddWorkItemCommentMutation,
+  useWorkItemCatalogsQuery,
+  useWorkItemCommentsQuery,
+  useWorkItemDetailQuery,
+} from '../hooks/useWorkItems';
 
 export interface TaskDetailScreenProps {
   taskId: string;
@@ -37,612 +38,352 @@ export interface TaskDetailScreenProps {
   onActionComplete?: (action: string) => void;
 }
 
-export const CONSEQUENTIAl_ACTIONS: ReadonlySet<TaskActionCode> = new Set<TaskActionCode>([
-  'block',
-  'rejectReview',
-  'failQA',
-  'requestChanges',
-  'close',
-  'reopen',
-]);
+function formatMetric(value?: number | null): string {
+  if (value === null || value === undefined) return '—';
+  return String(value);
+}
 
-export const REASON_ACTION_CODES: ReadonlySet<TaskActionCode> = new Set<TaskActionCode>([
-  'reject',
-  'rejectReview',
-  'failQA',
-  'requestChanges',
-  'hold',
-  'requestHold',
-  'block',
-  'cancel',
-  'reopen',
-  'remind',
-]);
+function formatDate(value?: string | null): string {
+  if (!value) return '—';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+}
 
-export const REQUEST_DECISION_CODES: ReadonlySet<TaskActionCode> = new Set<TaskActionCode>([
-  'approveHold',
-  'denyHold',
-  'approveExtension',
-  'denyExtension',
-]);
-
-export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({
-  taskId,
-  onBack,
-  onActionComplete,
-}) => {
-  const { theme, radius } = useAppTheme();
+export const TaskDetailScreen: React.FC<TaskDetailScreenProps> = ({ taskId, onBack }) => {
+  const { theme } = useAppTheme();
   const { t, language } = useTranslation();
-  const [activeTab, setActiveTab] = useState<'overview' | 'timeline' | 'comments' | 'files'>('overview');
-  const [pendingConfirmAction, setPendingConfirmAction] = useState<TaskActionCode | null>(null);
-  const [showProgressSheet, setShowProgressSheet] = useState(false);
-  const [reasonSheetAction, setReasonSheetAction] = useState<TaskActionCode | null>(null);
-  const [reasonInput, setReasonInput] = useState('');
-  const [extensionSheetAction, setExtensionSheetAction] = useState<'requestExtension' | 'extend' | null>(null);
-  const [extensionDateInput, setExtensionDateInput] = useState('');
-  const [extensionReasonInput, setExtensionReasonInput] = useState('');
-  const [showReassignSheet, setShowReassignSheet] = useState(false);
-  const [showAttachSheet, setShowAttachSheet] = useState(false);
-  const [attachBusy, setAttachBusy] = useState(false);
-  const [actionErrorValue, setActionErrorValue] = useState<unknown>(null);
-  const actionError = actionErrorValue ? getLocalizedErrorMessage(actionErrorValue, language) : null;
+  const navigation = useNavigation<any>();
+  const numericId = Number(taskId);
 
-  // Queries
-  const { data: task, isError, error, refetch: refetchTask } = useTaskDetailQuery(taskId);
-  const { data: employees = [] } = useEmployeesQuery(undefined);
+  const [activeTab, setActiveTab] = useState<'overview' | 'comments' | 'history'>('overview');
+  const [editVisible, setEditVisible] = useState(false);
+  const [assignMode, setAssignMode] = useState<'lead' | 'developer' | null>(null);
+  const [progressVisible, setProgressVisible] = useState(false);
+  const [workflowMode, setWorkflowMode] = useState<WorkflowSheetMode | null>(null);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [commentError, setCommentError] = useState<string | null>(null);
 
-  const { data: timelinePages } = useInfiniteTaskTimelineQuery(
-    taskId,
-    activeTab === 'timeline'
+  const { data: workItem, isLoading, isError, error, refetch } = useWorkItemDetailQuery(numericId);
+  const permCtx = useTaskPermissionContext();
+  const { capabilities: backlogCaps, effective: backlogEffective, assertActionAllowed: assertBacklogAllowed } = useTaskRbacGuard(
+    'BACKLOG',
+    workItem?.teamId ?? undefined
   );
-  const timeline: TimelineEvent[] = timelinePages?.pages.flatMap((p) => p.items) ?? [];
+  const { data: catalogs } = useWorkItemCatalogsQuery();
+  const { data: comments = [] } = useWorkItemCommentsQuery(numericId, activeTab === 'comments');
+  const addComment = useAddWorkItemCommentMutation(numericId);
 
-  const { data: commentPages } = useInfiniteTaskCommentsQuery(
-    taskId,
-    activeTab === 'comments'
-  );
-  const comments: TaskComment[] = commentPages?.pages.flatMap((p) => p.items) ?? [];
-
-  // Action mutation
-  const actionMutation = useTaskActionMutation(taskId);
-  const addCommentMutation = useAddTaskCommentMutation(taskId);
-
-  const executeActionPayload = (req: TaskActionRequest) => {
-    if (!task) return;
-    setActionErrorValue(null);
-    actionMutation.mutate(
-      { req, rowVersion: task.rowVersion },
-      {
-        onSuccess: () => {
-          setPendingConfirmAction(null);
-          setShowProgressSheet(false);
-          setReasonSheetAction(null);
-          setReasonInput('');
-          setExtensionSheetAction(null);
-          setExtensionReasonInput('');
-          setShowReassignSheet(false);
-          setShowAttachSheet(false);
-          if (onActionComplete) {
-            onActionComplete(req.code);
-          }
-        },
-        onError: (err: unknown) => {
-          setPendingConfirmAction(null);
-          setShowProgressSheet(false);
-          setActionErrorValue(err);
-        },
-      }
-    );
-  };
-
-  const executeConfirmedAction = (actionCode: TaskActionCode, progress?: number) => {
-    executeActionPayload({
-      code: actionCode,
-      ...(progress !== undefined ? { progress } : {}),
-    });
-  };
-
-  const handleAction = (actionCode: TaskActionCode) => {
-    if (!task) return;
-    if (actionCode === 'progress') {
-      setShowProgressSheet(true);
-      return;
-    }
-    if (REASON_ACTION_CODES.has(actionCode)) {
-      setReasonInput('');
-      setReasonSheetAction(actionCode);
-      return;
-    }
-    if (actionCode === 'requestExtension' || actionCode === 'extend') {
-      const baseMs = Date.parse(task.dueAtUtc) || Date.now();
-      const suggested = new Date(baseMs + 3 * 24 * 3600 * 1000).toISOString().split('T')[0];
-      setExtensionDateInput(suggested);
-      setExtensionReasonInput('');
-      setExtensionSheetAction(actionCode);
-      return;
-    }
-    if (actionCode === 'reassign') {
-      setShowReassignSheet(true);
-      return;
-    }
-    if (actionCode === 'attach') {
-      setShowAttachSheet(true);
-      return;
-    }
-    if (REQUEST_DECISION_CODES.has(actionCode) || CONSEQUENTIAl_ACTIONS.has(actionCode)) {
-      setPendingConfirmAction(actionCode);
-      return;
-    }
-    executeConfirmedAction(actionCode);
-  };
-
-  const handleAddComment = async (content: string) => {
-    await addCommentMutation.mutateAsync(content);
-  };
-
-  if (isError && !task) {
+  if (isError && !workItem) {
     return (
       <DetailLayout
         header={
           <View style={styles.header}>
-            <Pressable onPress={onBack} hitSlop={10} style={styles.backBtn} accessibilityRole="button" accessibilityLabel={t('common.back')}>
-              <AppIcon name="ArrowLeft" size={18} color={theme.primary} />
-              <AppText variant="bodyMedium" color={theme.primary} weight="500">{t('common.back')}</AppText>
-            </Pressable>
-            <AppText variant="h3" weight="500">{t('tasks.taskDetailsTitle')}</AppText>
+            <Pressable onPress={onBack} hitSlop={8}><AppIcon name="ArrowLeft" size={20} color={theme.text} /></Pressable>
+            <AppText variant="h2" weight="600">{t('tasks.detailTitle')}</AppText>
           </View>
         }
       >
-        <ErrorState
-          title={t('tasks.unableToLoadTask')}
-          error={error}
-          onRetry={refetchTask}
-        />
+        <ErrorState title={t('tasks.unableToLoad')} error={error} onRetry={refetch} />
       </DetailLayout>
     );
   }
 
-  if (!task) return null;
+  if (isLoading || !workItem) {
+    return (
+      <DetailLayout
+        header={
+          <View style={styles.header}>
+            <Pressable onPress={onBack} hitSlop={8}><AppIcon name="ArrowLeft" size={20} color={theme.text} /></Pressable>
+            <AppText variant="h2" weight="600">{t('tasks.detailTitle')}</AppText>
+          </View>
+        }
+      >
+        <EmptyState title={t('common.loading')} description={t('tasks.loadingDetail')} />
+      </DetailLayout>
+    );
+  }
 
-  const taskAttachments: AttachmentItem[] = (task.attachments ?? []).map((att) => ({
-    id: att.id,
-    name: att.name,
-    sizeBytes: att.sizeBytes,
-    mimeType: att.mimeType,
-    scanStatus: att.scanStatus,
-  }));
+  const statusUpper = (workItem.statusCode || workItem.statusName || '').toUpperCase();
+  const isTerminal = statusUpper.includes('CLOSED') || statusUpper.includes('CANCEL') || statusUpper.includes('COMPLETE');
+  const isOverdue = !isTerminal && Boolean(workItem.dueDate) && new Date(workItem.dueDate).getTime() < Date.now();
+  const quickActions = resolveTaskQuickActions({
+    task: {
+      id: workItem.id,
+      statusCode: workItem.statusCode,
+      statusName: workItem.statusName,
+      teamId: workItem.teamId,
+      projectId: workItem.projectId,
+      assigneeUserId: workItem.assigneeUserId,
+      leadUserId: workItem.leadUserId,
+      testerUserId: workItem.testerUserId,
+      reporterUserId: workItem.reporterUserId,
+      isLeadOwnTask: workItem.isLeadOwnTask,
+      isBlocked: workItem.isBlocked,
+      hasIncompleteChecklist: (workItem.checklists ?? []).some((c) => !c.isCompleted),
+    },
+    isAuthenticated: permCtx.isAuthenticated,
+    sessionSource: permCtx.sessionSource,
+    currentUserId: permCtx.accountId,
+    isMasterAdmin: permCtx.isMasterAdmin,
+    hasSystemScreenView: permCtx.hasSystemScreenView,
+    effective: backlogEffective,
+  });
+  const workflowActions = [
+    ...(quickActions.primaryAction ? [quickActions.primaryAction] : []),
+    ...quickActions.overflowActions,
+  ];
+  const hasIncompleteChecklist = (workItem.checklists ?? []).some((c) => !c.isCompleted);
+
+  const revalidateDetailAction = (expectedAction: QuickTaskActionId) =>
+    revalidateQuickActionBeforeMutation({
+      workItemId: workItem.id,
+      expectedAction,
+      assertSessionStable: permCtx.assertSessionStable,
+      isAuthenticated: permCtx.isAuthenticated,
+      sessionSource: permCtx.sessionSource,
+      currentUserId: permCtx.accountId,
+      isMasterAdmin: permCtx.isMasterAdmin,
+      hasSystemScreenView: permCtx.hasSystemScreenView,
+      accessDeniedMessage: t('errors.accessDenied'),
+      checklistIncompleteMessage: t('tasks.workflow.checklistIncompleteError'),
+    });
 
   return (
     <DetailLayout
       header={
         <View style={styles.header}>
-          <Pressable onPress={onBack} hitSlop={10} style={styles.backBtn} accessibilityRole="button" accessibilityLabel={t('common.back')}>
-            <AppIcon name="ArrowLeft" size={18} color={theme.primary} />
-            <AppText variant="bodyMedium" color={theme.primary} weight="500">{t('common.back')}</AppText>
-          </Pressable>
-          <AppText variant="h3" weight="500">{t('tasks.taskDetailsTitle')}</AppText>
+          <Pressable onPress={onBack} hitSlop={8}><AppIcon name="ArrowLeft" size={20} color={theme.text} /></Pressable>
+          <View style={styles.flexOne}>
+            <AppText variant="caption" tone="muted">
+              {workItem.itemKey || `#${workItem.id}`} · {workItem.projectKey || workItem.projectName || '—'}
+            </AppText>
+            <AppText variant="h2" weight="600" numberOfLines={2}>
+              {workItem.title || '—'}
+            </AppText>
+          </View>
+          {backlogCaps.canEdit ? (
+            <AppButton testID="workitem-edit-btn" label={t('common.edit')} size="sm" variant="secondary" onPress={() => setEditVisible(true)} />
+          ) : null}
         </View>
       }
       tabs={
-        <View style={styles.tabsWrapper}>
-          <SegmentedTabs
-            tabs={[
-              { key: 'overview', label: 'Overview' },
-              { key: 'timeline', label: 'Timeline', count: timeline.length },
-              { key: 'comments', label: 'Comments', count: task.commentsCount },
-              { key: 'files', label: 'Files', count: task.attachmentsCount },
-            ]}
-            activeKey={activeTab}
-            onChange={(k) => setActiveTab(k as any)}
-          />
-        </View>
-      }
-      footer={
-        <TaskActionBar
-          allowedActions={task.allowedActions}
-          onExecuteAction={handleAction}
-          loading={actionMutation.isPending}
+        <SegmentedTabs
+          tabs={[
+            { key: 'overview', label: t('tasks.overview') },
+            { key: 'comments', label: t('tasks.comments'), count: comments.length },
+            { key: 'history', label: t('tasks.timeline'), count: workItem.histories?.length ?? 0 },
+          ]}
+          activeKey={activeTab}
+          onChange={(k) => setActiveTab(k as 'overview' | 'comments' | 'history')}
         />
       }
     >
-      {activeTab === 'overview' && (
-        <View style={styles.overviewContainer}>
-          <TaskSummaryCard task={task} />
-          <WorkflowSummaryPanel
-            snapshot={resolveTaskWorkflowSnapshot(task)}
-            onToggleChecklistItem={(checklistItemId, completed) => {
-              if (
-                task.allowedActions.includes('check') ||
-                task.workflowSnapshot?.allowedActions?.includes('check')
-              ) {
-                executeActionPayload({ code: 'check', checklistItemId, completed });
-              }
-            }}
+      {activeTab === 'overview' ? (
+        <View style={styles.stack}>
+          <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <View style={styles.badgeRow}>
+              <Badge label={workItem.statusName || workItem.statusCode || '—'} tone="blue" size="sm" />
+              <Badge label={workItem.priorityName || workItem.priorityCode || '—'} tone="yellow" size="sm" />
+              {workItem.severityName ? <Badge label={workItem.severityName} tone="coral" size="sm" /> : null}
+              {isOverdue ? <Badge label={t('tasks.overdue')} tone="coral" size="sm" /> : null}
+            </View>
+
+            <AppText variant="body" tone={workItem.description ? 'primary' : 'muted'}>
+              {workItem.description || t('tasks.noDescription')}
+            </AppText>
+
+            <View style={styles.metaGrid}>
+              <AppText variant="caption" tone="secondary">{t('tasks.assignee')}: {workItem.assigneeName || '—'}</AppText>
+              <AppText variant="caption" tone="secondary">{t('tasks.lead')}: {workItem.leadName || '—'}</AppText>
+              <AppText variant="caption" tone="secondary">{t('tasks.reporter')}: {workItem.reporterName || '—'}</AppText>
+              <AppText variant="caption" tone="secondary">{t('nav.teams')}: {workItem.teamName || '—'}</AppText>
+              <AppText variant="caption" tone="secondary" style={tabularNums}>{t('tasks.dueDateLabel')}: {formatDate(workItem.dueDate)}</AppText>
+              <AppText variant="caption" tone="secondary" style={tabularNums}>
+                {t('tasks.estimatedHours')}: {formatMetric(workItem.estimatedHours)} / {formatMetric(workItem.actualHours)}
+              </AppText>
+              {workItem.reopenReason ? (
+                <AppText variant="caption" color={theme.warning}>
+                  {t('tasks.workflow.reasonLabel')}: {workItem.reopenReason}
+                </AppText>
+              ) : null}
+              {workItem.parentItemKey ? (
+                <AppText variant="caption" tone="secondary">{t('tasks.parentTask')}: {workItem.parentItemKey}</AppText>
+              ) : null}
+            </View>
+
+            {workflowActions.length > 0 ? (
+              <View style={styles.actionRow}>
+                {workflowActions.map((action) => (
+                  <AppButton
+                    key={action.id}
+                    testID={`workitem-action-${action.id}-btn`}
+                    label={t(action.labelKey)}
+                    size="sm"
+                    variant={action.variant === 'primary' ? 'primary' : 'secondary'}
+                    onPress={() => {
+                      if (action.id === 'assignLead') setAssignMode('lead');
+                      else if (action.id === 'assignAndStart' || action.id === 'startWork') setAssignMode('developer');
+                      else if (action.id === 'updateProgress') setProgressVisible(true);
+                      else if (
+                        action.id === 'sendToLead' ||
+                        action.id === 'sendToQa' ||
+                        action.id === 'returnForCorrection' ||
+                        action.id === 'verify' ||
+                        action.id === 'reopen' ||
+                        action.id === 'close'
+                      ) {
+                        setWorkflowMode(action.id);
+                      }
+                    }}
+                  />
+                ))}
+              </View>
+            ) : null}
+          </View>
+
+          <WorkItemSubtasksSection
+            subTasks={workItem.subTasks ?? []}
+            canCreate={backlogCaps.canCreate}
+            onSelectSubtask={(id) => navigation.push('TaskDetail', { taskId: id })}
+            onAddSubtask={() =>
+              navigation.navigate('AssignTask', {
+                projectId: String(workItem.projectId),
+                teamId: workItem.teamId ? String(workItem.teamId) : undefined,
+                parentWorkItemId: workItem.id,
+              })
+            }
           />
 
-          {actionError ? (
-            <View style={[styles.errorBanner, { backgroundColor: theme.dangerLight, borderRadius: radius.md }]}>
-              <AppText variant="captionMedium" color={theme.danger} weight="600">
-                {actionError}
-              </AppText>
-            </View>
-          ) : null}
+          <WorkItemChecklistSection
+            workItemId={workItem.id}
+            items={workItem.checklists ?? []}
+            canEdit={backlogCaps.canEdit}
+            onAssertEdit={() => assertBacklogAllowed('canEdit')}
+          />
 
-          <View style={[styles.descSection, { borderColor: theme.border, backgroundColor: theme.surface }]}>
-            <AppText variant="title" weight="500" style={styles.sectionTitle}>
-              {t('tasks.descriptionLabel')}
-            </AppText>
-            <AppText variant="body" tone="secondary" style={styles.descText}>
-              {task.description}
-            </AppText>
-          </View>
-
-          <View style={[styles.filesSection, { borderColor: theme.border, backgroundColor: theme.surface }]}>
-            <AppText variant="title" weight="500" style={styles.sectionTitle}>
-              {t('tasks.attachmentsLabel')} ({taskAttachments.length})
-            </AppText>
-            {taskAttachments.length > 0 ? (
-              <AttachmentList attachments={taskAttachments} />
-            ) : (
-              <AppText variant="caption" tone="muted">
-                No attachments uploaded yet.
-              </AppText>
-            )}
-          </View>
+          <WorkItemDependenciesSection
+            workItemId={workItem.id}
+            predecessors={workItem.predecessors ?? []}
+            successors={workItem.successors ?? []}
+            dependencyTypes={catalogs?.dependencyTypes ?? []}
+            canEdit={backlogCaps.canEdit}
+            onAssertEdit={() => assertBacklogAllowed('canEdit')}
+          />
         </View>
-      )}
+      ) : null}
 
-      {activeTab === 'timeline' && <TaskTimeline events={timeline} />}
-
-      {activeTab === 'comments' && (
-        <TaskComments comments={comments} onAddComment={handleAddComment} />
-      )}
-
-      {activeTab === 'files' && (
-        <View style={[styles.filesSection, { borderColor: theme.border, backgroundColor: theme.surface }]}>
-          <AppText variant="h3" weight="700" style={styles.sectionTitle}>
-            Attached Files & Documents ({taskAttachments.length})
-          </AppText>
-          {taskAttachments.length > 0 ? (
-            <AttachmentList attachments={taskAttachments} />
-          ) : (
-            <EmptyState
-              title="No files attached"
-              description="Use 'Add evidence' from the action bar when permitted to attach files."
+      {activeTab === 'comments' ? (
+        <View style={styles.stack}>
+          <FormError error={commentError} />
+          <View style={styles.commentAddRow}>
+            <View style={styles.flexOne}>
+              <FormTextInput label="" value={commentDraft} onChangeText={setCommentDraft} placeholder={t('tasks.commentPlaceholder')} />
+            </View>
+            <AppButton
+              label={t('common.send')}
+              size="sm"
+              loading={addComment.isPending}
+              onPress={async () => {
+                const body = commentDraft.trim();
+                if (!body) return;
+                setCommentError(null);
+                try {
+                  assertBacklogAllowed('canView');
+                  await addComment.mutateAsync({ body });
+                  setCommentDraft('');
+                } catch (err) {
+                  setCommentError(getLocalizedErrorMessage(err, language));
+                }
+              }}
             />
+          </View>
+          {comments.length === 0 ? (
+            <EmptyState title={t('tasks.noComments')} description={t('tasks.noCommentsDesc')} />
+          ) : (
+            comments.map((c) => (
+              <View key={c.id} style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                <AppText variant="captionMedium" weight="600">{c.authorName || '—'} · {formatDate(c.createdDate)}</AppText>
+                <AppText variant="body">{c.body || '—'}</AppText>
+              </View>
+            ))
           )}
         </View>
-      )}
+      ) : null}
 
-      <ConfirmationDialog
-        visible={Boolean(pendingConfirmAction)}
-        title={`Confirm "${pendingConfirmAction || ''}"`}
-        message={
-          pendingConfirmAction === 'approveHold' || pendingConfirmAction === 'denyHold'
-            ? `Resolve pending hold request (${task.workflowSnapshot?.pendingRequests.holdRequest?.reason || 'No reason provided'})?`
-            : pendingConfirmAction === 'approveExtension' || pendingConfirmAction === 'denyExtension'
-              ? `Resolve extension to ${task.workflowSnapshot?.pendingRequests.extensionRequest?.requestedDueAtUtc?.split('T')[0] || ''} (${task.workflowSnapshot?.pendingRequests.extensionRequest?.reason || 'No reason'})?`
-              : `Are you sure you want to execute "${pendingConfirmAction || ''}" on task #${task.id}?`
-        }
-        confirmLabel="Confirm"
-        isDestructive={
-          pendingConfirmAction === 'block' ||
-          pendingConfirmAction === 'rejectReview' ||
-          pendingConfirmAction === 'failQA' ||
-          pendingConfirmAction === 'denyHold' ||
-          pendingConfirmAction === 'denyExtension'
-        }
-        onConfirm={() => {
-          if (!pendingConfirmAction) return;
-          if (pendingConfirmAction === 'approveHold' || pendingConfirmAction === 'denyHold') {
-            const requestId = task.workflowSnapshot?.pendingRequests.holdRequest?.requestId;
-            executeActionPayload({ code: pendingConfirmAction, requestId });
-          } else if (
-            pendingConfirmAction === 'approveExtension' ||
-            pendingConfirmAction === 'denyExtension'
-          ) {
-            const requestId = task.workflowSnapshot?.pendingRequests.extensionRequest?.requestId;
-            executeActionPayload({ code: pendingConfirmAction, requestId });
-          } else {
-            executeConfirmedAction(pendingConfirmAction);
-          }
-        }}
-        onCancel={() => setPendingConfirmAction(null)}
+      {activeTab === 'history' ? (
+        <View style={styles.stack}>
+          {(workItem.histories ?? []).length === 0 ? (
+            <EmptyState title={t('tasks.noTimeline')} description={t('tasks.noTimelineDesc')} />
+          ) : (
+            (workItem.histories ?? []).map((h) => (
+              <View key={h.id} style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                <AppText variant="captionMedium" weight="600">
+                  {h.changeTypeName || h.changeTypeCode || '—'} · {h.changedByName || '—'}
+                </AppText>
+                <AppText variant="caption" tone="secondary">{formatDate(h.changedDate)}</AppText>
+                {h.changeNote ? <AppText variant="body">{h.changeNote}</AppText> : null}
+              </View>
+            ))
+          )}
+        </View>
+      ) : null}
+
+      <WorkItemEditSheet
+        visible={editVisible}
+        workItem={workItem}
+        catalogs={catalogs}
+        onAssertEdit={() => assertBacklogAllowed('canEdit')}
+        onClose={() => setEditVisible(false)}
       />
-
-      <BottomSheet
-        visible={Boolean(reasonSheetAction)}
-        title={reasonSheetAction === 'remind' ? 'Send Task Reminder' : `Reason for "${reasonSheetAction || ''}"`}
-        onClose={() => setReasonSheetAction(null)}
-      >
-        <View style={styles.sheetForm}>
-          <TextInput
-            value={reasonInput}
-            onChangeText={setReasonInput}
-            placeholder={
-              reasonSheetAction === 'remind'
-                ? 'Optional reminder message...'
-                : 'Enter reason (required)...'
-            }
-            placeholderTextColor={theme.textMuted}
-            multiline
-            style={[
-              styles.textInput,
-              { borderColor: theme.border, color: theme.text, backgroundColor: theme.surfaceSubtle },
-            ]}
-          />
-          <AppButton
-            label="Submit"
-            variant="primary"
-            disabled={
-              actionMutation.isPending ||
-              (reasonSheetAction !== 'remind' && !reasonInput.trim())
-            }
-            onPress={() => {
-              if (!reasonSheetAction) return;
-              executeActionPayload({
-                code: reasonSheetAction,
-                reason: reasonInput.trim() || undefined,
-              });
-            }}
-          />
-        </View>
-      </BottomSheet>
-
-      <BottomSheet
-        visible={Boolean(extensionSheetAction)}
-        title={extensionSheetAction === 'extend' ? 'Extend Due Date' : 'Request Deadline Extension'}
-        onClose={() => setExtensionSheetAction(null)}
-      >
-        <View style={styles.sheetForm}>
-          <AppText variant="captionMedium" weight="600">
-            New Due Date (YYYY-MM-DD)
-          </AppText>
-          <TextInput
-            value={extensionDateInput}
-            onChangeText={setExtensionDateInput}
-            placeholder="2026-12-10"
-            placeholderTextColor={theme.textMuted}
-            style={[
-              styles.textInput,
-              { borderColor: theme.border, color: theme.text, backgroundColor: theme.surfaceSubtle },
-            ]}
-          />
-          <AppText variant="captionMedium" weight="600">
-            Reason
-          </AppText>
-          <TextInput
-            value={extensionReasonInput}
-            onChangeText={setExtensionReasonInput}
-            placeholder="Reason for extension..."
-            placeholderTextColor={theme.textMuted}
-            multiline
-            style={[
-              styles.textInput,
-              { borderColor: theme.border, color: theme.text, backgroundColor: theme.surfaceSubtle },
-            ]}
-          />
-          <AppButton
-            label="Submit Extension"
-            variant="primary"
-            disabled={
-              actionMutation.isPending ||
-              !extensionDateInput.trim() ||
-              !extensionReasonInput.trim()
-            }
-            onPress={() => {
-              if (!extensionSheetAction) return;
-              const iso = extensionDateInput.includes('T')
-                ? extensionDateInput.trim()
-                : `${extensionDateInput.trim()}T18:00:00Z`;
-              executeActionPayload({
-                code: extensionSheetAction,
-                requestedDueAtUtc: iso,
-                reason: extensionReasonInput.trim(),
-              });
-            }}
-          />
-        </View>
-      </BottomSheet>
-
-      <BottomSheet
-        visible={showReassignSheet}
-        title="Reassign Task"
-        onClose={() => setShowReassignSheet(false)}
-      >
-        <ScrollView style={styles.reassignList}>
-          {employees.slice(0, 20).map((emp) => (
-            <Pressable
-              key={emp.id}
-              onPress={() =>
-                executeActionPayload({
-                  code: 'reassign',
-                  recipient: {
-                    employeeId: emp.id,
-                    divisionId: emp.divisionId,
-                    teamId: emp.teamId,
-                  },
-                })
-              }
-              style={[styles.reassignRow, { borderColor: theme.border }]}
-            >
-              <AppText variant="body" weight="600">
-                {emp.name}
-              </AppText>
-              <AppText variant="caption" tone="muted">
-                {emp.designation} · {emp.divisionName}
-              </AppText>
-            </Pressable>
-          ))}
-        </ScrollView>
-      </BottomSheet>
-
-      <BottomSheet
-        visible={showAttachSheet}
-        title="Add Evidence Attachment"
-        onClose={() => {
-          if (!attachBusy) setShowAttachSheet(false);
-        }}
-      >
-        <View style={styles.sheetForm}>
-          <AppText variant="caption" tone="secondary">
-            Select a document or capture a photo via the native attachment engine. Upload must verify before linking.
-          </AppText>
-          <AppButton
-            label={attachBusy ? t('tasks.uploading') : t('tasks.chooseDocument')}
-            variant="primary"
-            disabled={attachBusy || actionMutation.isPending}
-            onPress={async () => {
-              setActionErrorValue(null);
-              setAttachBusy(true);
-              try {
-                const picked = await attachmentService.pickDocumentForCurrentSession();
-                if (!picked) return;
-                const session = attachmentService.createUploadSession({
-                  id: picked.id,
-                  name: picked.name,
-                  sizeBytes: picked.sizeBytes,
-                  mimeType: picked.mimeType,
-                  localUri: picked.localUri,
-                  sha256: picked.sha256,
-                });
-                const uploadProvider = createAttachmentUploadProvider();
-                const completed = await attachmentService.executeUploadWithProvider(
-                  session.sessionId,
-                  uploadProvider
-                );
-                executeActionPayload({
-                  code: 'attach',
-                  attachmentId: completed.file.serverAttachmentId,
-                });
-              } catch (err: unknown) {
-                setActionErrorValue(err);
-              } finally {
-                setAttachBusy(false);
-              }
-            }}
-          />
-          <AppButton
-            label={attachBusy ? t('tasks.uploading') : t('tasks.capturePhoto')}
-            variant="secondary"
-            disabled={attachBusy || actionMutation.isPending}
-            onPress={async () => {
-              setActionErrorValue(null);
-              setAttachBusy(true);
-              try {
-                const captured = await attachmentService.capturePhotoForCurrentSession();
-                if (!captured) return;
-                const session = attachmentService.createUploadSession({
-                  id: captured.id,
-                  name: captured.name,
-                  sizeBytes: captured.sizeBytes,
-                  mimeType: captured.mimeType,
-                  localUri: captured.localUri,
-                  sha256: captured.sha256,
-                });
-                const uploadProvider = createAttachmentUploadProvider();
-                const completed = await attachmentService.executeUploadWithProvider(
-                  session.sessionId,
-                  uploadProvider
-                );
-                executeActionPayload({
-                  code: 'attach',
-                  attachmentId: completed.file.serverAttachmentId,
-                });
-              } catch (err: unknown) {
-                setActionErrorValue(err);
-              } finally {
-                setAttachBusy(false);
-              }
-            }}
-          />
-        </View>
-      </BottomSheet>
-
-      <BottomSheet
-        visible={showProgressSheet}
-        title={t('tasks.updateProgress')}
-        onClose={() => setShowProgressSheet(false)}
-      >
-        <View style={styles.progressSheetGrid}>
-          {[25, 50, 75, 100].map((pct) => (
-            <AppButton
-              key={pct}
-              label={`${pct}%`}
-              variant={task.progressPercentage === pct ? 'primary' : 'secondary'}
-              size="md"
-              onPress={() => executeConfirmedAction('progress', pct)}
-              disabled={actionMutation.isPending}
-            />
-          ))}
-        </View>
-      </BottomSheet>
+      <WorkItemAssignSheet
+        visible={assignMode !== null}
+        mode={assignMode ?? 'developer'}
+        workItemId={workItem.id}
+        taskTitle={workItem.title || undefined}
+        currentAssigneeName={workItem.assigneeName}
+        currentLeadName={workItem.leadName}
+        teamName={workItem.teamName}
+        teamId={workItem.teamId}
+        selectedUserId={assignMode === 'lead' ? workItem.leadUserId : workItem.assigneeUserId}
+        onAssertAssign={() =>
+          revalidateDetailAction(assignMode === 'lead' ? 'assignLead' : 'assignAndStart')
+        }
+        onClose={() => setAssignMode(null)}
+      />
+      <WorkItemProgressSheet
+        visible={progressVisible}
+        workItemId={workItem.id}
+        taskTitle={workItem.title || undefined}
+        initialActualHours={workItem.actualHours}
+        initialCompletedQuantity={workItem.completedQuantity}
+        estimatedHours={workItem.estimatedHours}
+        targetQuantity={workItem.targetQuantity}
+        onAssertAction={() => revalidateDetailAction('updateProgress')}
+        onClose={() => setProgressVisible(false)}
+      />
+      {workflowMode ? (
+        <WorkItemWorkflowSheet
+          visible={Boolean(workflowMode)}
+          mode={workflowMode}
+          workItemId={workItem.id}
+          taskTitle={workItem.title || undefined}
+          teamId={workItem.teamId}
+          hasIncompleteChecklist={hasIncompleteChecklist}
+          onAssertAction={() => revalidateDetailAction(workflowMode)}
+          onClose={() => setWorkflowMode(null)}
+        />
+      ) : null}
     </DetailLayout>
   );
 };
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    gap: 12,
-  },
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 6,
-    paddingRight: 6,
-  },
-  tabsWrapper: {
-    paddingHorizontal: 16,
-  },
-  overviewContainer: {
-    gap: 12,
-  },
-  descSection: {
-    padding: 16,
-    borderWidth: 1,
-    borderRadius: 12,
-  },
-  filesSection: {
-    padding: 16,
-    borderWidth: 1,
-    borderRadius: 12,
-  },
-  sectionTitle: {
-    marginBottom: 8,
-  },
-  descText: {
-    lineHeight: 22,
-  },
-  errorBanner: {
-    padding: 10,
-  },
-  progressSheetGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    paddingVertical: 8,
-  },
-  sheetForm: {
-    gap: 10,
-    paddingVertical: 8,
-  },
-  textInput: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-  },
-  reassignList: {
-    maxHeight: 280,
-  },
-  reassignRow: {
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-  },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  flexOne: { flex: 1 },
+  stack: { gap: 12 },
+  card: { borderRadius: 14, borderWidth: 1, padding: 14, gap: 10 },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  metaGrid: { gap: 4 },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  commentAddRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
 });

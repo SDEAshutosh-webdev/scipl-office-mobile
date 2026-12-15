@@ -158,7 +158,7 @@ export const QuickActionCard: React.FC<QuickActionCardProps> = ({
                       {emp.name}
                     </AppText>
                     <AppText variant="caption" tone="muted" numberOfLines={1}>
-                      {emp.divisionName} · {emp.openTasksCount} open
+                      {emp.divisionName}
                     </AppText>
                   </View>
                 </Pressable>

@@ -1,6 +1,6 @@
 # Bounded Milestone Queue (Full-Stack Delivery)
 
-**Current Authorised Scope:** **M7 — System Configuration & Dynamic Adaptive Navigation Dock — IMPLEMENTED — Pending Technical Lead Acceptance**. M0–M3, Development Stabilisation, M5, M6 & UX V3.2 accepted; **M4 (Admin User Management) permanently removed from scope** by Product Owner (employee info is read-only from Payroll).
+**Current Authorised Scope:** **M9 — Task Execution & Workflow Lifecycle — IMPLEMENTED — Pending Technical Lead Acceptance**. M0–M8, Stabilisation, UX V3.2, and M7 completed; **M4 (Admin User Management) permanently removed from scope**.
 
 ## Completed / Submitted Milestones
 
@@ -15,7 +15,7 @@
 ## Scope Decision & Future Milestones
 
 - **M4 — Users and Access Management (REMOVED FROM SCOPE):** Product Owner confirmed employee information is read-only and sourced from the existing Payroll integration.
-- **M7 — System Configuration & Dynamic Adaptive Navigation Dock (Pending Acceptance):** Backend-driven `ScreenPermissionDto` navigation (`navigationRegistry.ts`, `routeCapabilities.ts`, `useAuthorizedNavigation.ts`), centralized scroll-aware auto-collapsible mobile dock (`dockVisibility.ts`, `AdaptiveDockBar.tsx`, `dockItemButton.tsx`, `dockOverflowSheet.tsx`), adaptive desktop sidebar (`DesktopSidebar.tsx`, `sidebarNavItem.tsx`), account+company scoped preferences (`preferences.service.ts`, `NavigationPreferencesSection.tsx`), `TeamsTab`/`ProjectsTab`/`MastersTab` navigators, EN/MR parity, and 9 new M7 unit/component regression tests (`m7-dynamic-adaptive-dock.test.tsx`). No remaining undocumented System Configuration endpoints in `API-READINESS-REGISTER.md` (operational `WorkItems/catalogs` deferred to Task Management).
+- **M9 — Task Execution & Workflow Lifecycle (Pending Acceptance):** Integrated live M9 Swagger contracts (`workItemWorkflow.ts`, `workItems.repository.ts`, `useWorkItems.ts`, `taskActionResolver.ts`, `useTaskQuickActionsController.ts`, `WorkItemProgressSheet.tsx`, `WorkItemWorkflowSheet.tsx`, fail-closed `AssignableUserPickerSheet.tsx`, `TaskListScreen.tsx`, `TaskDetailScreen.tsx`, EN/MR parity, **45/45** Jest suites / **292/292** tests PASS). Blocked backend transitions (`Hold`, `Resume`, `Cancel`, status-preserving `Reassign`) remain gated off.
 
 ## Outstanding Backend RBAC Security & Lifecycle Defects (Reported Separately)
 
@@ -25,6 +25,8 @@
 4. **`TeamsController.cs` (Lines 20, 38–39):** Uses class-level `[Authorize]` without role/resource authorization on `POST`/`PUT`/`DELETE` or member mutations, and `GetCurrentUserId()` falls back to user ID `1` (`int.TryParse(_currentUserService.UserId, out var id) ? id : 1`).
 5. **`WorkProjectsController.cs` (Line 19):** Uses class-level `[Authorize]` without role/resource authorization on `POST`/`PUT`/`DELETE` mutations.
 6. **`TeamService.cs` & `TeamMappingProfile.cs`:** `UpdateTeamDto.Status` (`ACTIVE`/`ARCHIVED`) is not mapped to `Team.IsActive` in `BeforeUpdateAsync` or `TeamMappingProfile`, so `PUT /api/Teams/{id}` does not persist archive/activate status changes.
+7. **`WorkItemsController` (`GET /api/WorkItems`, `POST /api/WorkItems`, `POST /api/WorkItems/{id}/dependencies`):** Server-side `SortBy` ordering, `Idempotency-Key` support, and full transitive dependency cycle validation require backend verification; affected frontend sorting options are disabled until verified.
+8. **`WorkItemsController` & `WorkItemService` (Identity Fallback & Resource Authorization):** `GetCurrentUserId` fallback to user ID `1` on missing/invalid claims and missing resource-level authorization checks on `WorkItems` endpoints (`GET`/`PUT`/`DELETE`/`assign-lead`/`start`/checklists/dependencies/comments) remain outstanding backend security defects.
 
 ## Historical Unresolved Findings & Release Gates (Preserved)
 

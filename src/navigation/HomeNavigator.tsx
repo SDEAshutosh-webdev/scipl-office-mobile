@@ -82,7 +82,6 @@ export const HomeNavigator: React.FC = () => {
               onAssignToDivision={() =>
                 props.navigation.navigate('AssignTask', { divisionId: props.route.params.divisionId })
               }
-              onSelectTask={(taskId) => props.navigation.navigate('TaskDetail', { taskId })}
             />
           </RouteGuard>
         )}

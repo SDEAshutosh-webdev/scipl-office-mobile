@@ -190,6 +190,7 @@ jest.mock('@/features/teams/hooks/useTeams', () => ({
 }));
 
 jest.mock('@/features/teams/hooks/useTeamMembers', () => ({
+  useTeamMembersQuery: () => ({ data: undefined, isLoading: false }),
   useInfiniteAssignableUsersQuery: () => ({
     data: { pages: [], pageParams: [] },
     isLoading: false,

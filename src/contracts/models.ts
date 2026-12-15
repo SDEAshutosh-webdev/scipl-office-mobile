@@ -13,7 +13,7 @@ export type TaskStatus =
   | 'QAPassed'
   | 'Closed'
   | 'Cancelled'
-  | 'Reopened';
+  | 'Reopened' | 'Unknown';
 
 export type TaskPriority = 'Low' | 'Normal' | 'High' | 'Urgent';
 
@@ -140,24 +140,18 @@ export interface TaskItem {
   organisationId?: string;
   title: string;
   description: string;
-  status: TaskStatus;
-  priority: TaskPriority;
-  progressPercentage: number;
+  status: TaskStatus; priority: TaskPriority;
+  statusLabel?: string; statusCode?: string; priorityLabel?: string; itemKey?: string;
+  progressPercentage?: number;
   assignedBy: TaskActor;
   assignedTo: TaskActor;
-  divisionId?: string;
-  teamId?: string;
-  projectId?: string;
-  teamName?: string;
-  projectName?: string;
-  divisionName?: string;
-  dueAtUtc: string;
-  assignedAtUtc: string;
-  estimatedDurationMinutes?: number;
+  leadUserId?: number | null; leadName?: string | null; testerUserId?: number | null; testerName?: string | null;
+  reporterUserId?: number | null; isLeadOwnTask?: boolean; isBlocked?: boolean;
+  divisionId?: string; teamId?: string; projectId?: string;
+  teamName?: string; projectName?: string; divisionName?: string;
+  dueAtUtc: string; assignedAtUtc: string; estimatedDurationMinutes?: number;
   allowedActions: TaskActionCode[];
-  attachmentsCount: number;
-  attachments?: TaskAttachment[];
-  commentsCount: number;
+  attachmentsCount?: number; attachments?: TaskAttachment[]; commentsCount?: number;
   rowVersion: string;
   isQueued?: boolean;
   recurrenceLabel?: string;
@@ -252,44 +246,25 @@ export interface ReviewQueueSummaryResponse {
   pendingExtensionRequestsCount: number;
 }
 
-export type CompareDimension = 'division' | 'team' | 'project';
-
-export interface CompareMetricDefinition {
-  key: string;
-  label: string;
-  unit: '%' | 'count' | 'hrs';
-  targetValue?: number | null;
-}
-
 export interface CompareEntityRow {
   entityId: string;
   entityName: string;
-  subtitle?: string;
-  metrics: Record<string, number | null>;
+  totalTasks: number | null;
+  completionPercentage: number | null;
 }
 
 export interface CompareAnalyticsResponse {
-  dimension: CompareDimension;
   period: string;
-  isProvisionalDevFixture: boolean;
-  sourceLabel: string;
-  metricsCatalog: CompareMetricDefinition[];
   rows: CompareEntityRow[];
 }
 
 export interface TrendPoint {
-  label: string;
+  date: string;
   value: number | null;
-  target?: number | null;
 }
 
 export interface TrendSeriesResponse {
   period: string;
-  unit: '%' | 'count';
-  metricLabel: string;
-  targetLabel?: string;
-  isProvisionalDevFixture: boolean;
-  sourceLabel: string;
   points: TrendPoint[];
 }
 
@@ -374,8 +349,8 @@ export interface EmployeeItem {
   teamIds?: string[];
   projectIds?: string[];
   todayAttendance?: 'Present' | 'Late' | 'Absent' | 'Leave' | 'Off' | 'Unknown';
-  openTasksCount: number;
-  closedTasksCount: number;
+  openTasksCount?: number;
+  closedTasksCount?: number;
   phone?: string;
   email?: string;
 }
@@ -395,16 +370,10 @@ export interface AttendanceRecord {
   organisationId?: string;
   employeeId: string;
   employeeName: string;
-  employeeCode: string;
-  divisionId?: string;
-  teamId?: string;
-  projectId?: string;
-  teamName: string;
-  divisionName: string;
   businessDate: string;
   checkInTime?: string;
   checkOutTime?: string;
-  status: 'Present' | 'Late' | 'Absent' | 'Leave' | 'Off';
+  status: 'Present' | 'Late' | 'Absent' | 'Leave' | 'Off' | 'Unknown';
 }
 
 export interface ProblemDetails {
@@ -444,27 +413,21 @@ export interface RecurringTaskCreateRequest {
   attachmentIds?: string[];
 }
 
-export type NotificationType =
-  | 'TaskAssigned'
-  | 'ReviewRequired'
-  | 'QARequired'
-  | 'TaskReopened'
-  | 'TaskDueSoon'
-  | 'CommentAdded';
-
 export interface NotificationItem {
   id: string;
-  organisationId?: string;
-  recipientEmployeeId?: string;
-  type: NotificationType;
+  /** Backend event code, e.g. `task.due_soon`. */
+  eventType: string;
   title: string;
   body: string;
-  entityType: 'Task' | 'Attendance' | 'Division';
-  entityId: string;
-  createdAtUtc: string;
+  /** Set only when the notification points at a work item. */
+  workItemId: string | null;
+  createdAt: string;
   isRead: boolean;
-  actionable?: boolean;
-  allowedActions?: TaskActionCode[];
+}
+
+export interface NotificationInbox {
+  unreadCount: number;
+  items: NotificationItem[];
 }
 
 export interface PerformerCategoryItem {
@@ -531,19 +494,11 @@ export interface DashboardResponse {
   surveyQcSummary?: SurveyQcSummaryDto;
 }
 
-export interface DivisionOverviewResponse {
-  resource: DivisionItem;
-  period: 'today' | 'week' | 'month' | 'custom';
-  asOfUtc: string;
-  taskSummary: TaskKpis | null;
-  attendanceSummary: AttendanceKpis | null;
-  isTasksRestricted?: boolean;
-  isAttendanceRestricted?: boolean;
-  leaders: EmployeeItem[];
-  people: EmployeeItem[];
-  teams: TeamItem[];
-  projects: ProjectItem[];
-  tasks: TaskItem[];
+export interface DivisionOverview {
+  id: string;
+  name: string;
+  peopleCount: number;
+  taskSummary: TaskKpis;
 }
 
 export interface SignalREvent {

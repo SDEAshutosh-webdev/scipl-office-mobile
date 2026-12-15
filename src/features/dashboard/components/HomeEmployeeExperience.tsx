@@ -10,7 +10,7 @@ import { tabularNums } from '@/design-system/tokens/typography';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { useTranslation } from '@/i18n';
 import { formatNumber } from '@/shared/utilities/formatting';
-import { TaskCard } from '@/features/tasks/components/TaskCard';
+import { QuickActionTaskList } from '@/features/tasks/components/QuickActionTaskList';
 
 export interface HomeEmployeeExperienceProps {
   homeData?: DashboardResponse;
@@ -156,16 +156,11 @@ export const HomeEmployeeExperience: React.FC<HomeEmployeeExperienceProps> = ({
       />
 
       {todayTasks.length > 0 ? (
-        <View style={styles.taskList}>
-          {todayTasks.slice(0, 5).map((task) => (
-            <TaskCard
-              key={task.id}
-              task={task}
-              showAssignee={false}
-              onPress={() => onSelectTask(task.id)}
-            />
-          ))}
-        </View>
+        <QuickActionTaskList
+          tasks={todayTasks.slice(0, 5)}
+          showAssignee={false}
+          onSelectTask={onSelectTask}
+        />
       ) : (
         children ?? (
           <EmptyState

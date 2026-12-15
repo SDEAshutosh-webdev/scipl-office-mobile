@@ -8,6 +8,7 @@ import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
 import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { useSessionStore } from '@/engines/session/session.service';
+import { useCanCreateTask } from '@/features/tasks/hooks/useTaskRbacGuard';
 import { useLanguageStore, useTranslation } from '@/i18n';
 import { ProjectDetailCard } from '../components/ProjectDetailCard';
 import { ProjectFormSheet } from '../components/ProjectFormSheet';
@@ -35,7 +36,7 @@ export const ProjectDetailScreen: React.FC = () => {
   const isAdmin = isAuthorizedMasterAdmin({ isAuthenticated, sessionSource, roleAssignments });
   const canEditProject = isAdmin || canSee('projects.edit') || canSee('projects.manage');
   const canDeleteProject = isAdmin || canSee('projects.delete') || canSee('projects.manage');
-  const canAssignTask = canSee('tasks.assign');
+  const canAssignTask = useCanCreateTask();
 
   const projectQuery = useProjectDetailQuery(projectId);
   const statusesQuery = useProjectWorkStatusesQuery(canEditProject);

@@ -64,6 +64,7 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
   const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   const activeRouteName = state.routes[state.index]?.name as DockDestinationId | undefined;
+  const activeNestedRouteName = getActiveNestedRouteName(state);
   const handleSafeRedirect = useCallback(
     (fallback: DockDestinationId) => {
       setMoreOpen(false);
@@ -103,7 +104,7 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
 
   useEffect(() => {
     resetScrollTracking();
-  }, [activeRouteName, resetScrollTracking]);
+  }, [activeRouteName, activeNestedRouteName, resetScrollTracking]);
 
   const effectiveCollapsed =
     isCollapsed && !alwaysShowDock && autoCollapseDock && activeOverlayCount === 0 && !moreOpen;
@@ -121,7 +122,6 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
     }).start();
   }, [collapseAnim, effectiveCollapsed, reduceMotion]);
 
-  const activeNestedRouteName = getActiveNestedRouteName(state);
   const isFormRouteActive = Boolean(
     activeNestedRouteName && FULLSCREEN_FORM_ROUTES.has(activeNestedRouteName)
   );
@@ -197,6 +197,9 @@ export const AdaptiveDockBar: React.FC<BottomTabBarProps> = ({
         <Animated.View
           testID="adaptive-dock-bar"
           pointerEvents={effectiveCollapsed ? 'none' : 'auto'}
+          accessibilityElementsHidden={effectiveCollapsed}
+          importantForAccessibility={effectiveCollapsed ? 'no-hide-descendants' : 'auto'}
+          aria-hidden={effectiveCollapsed}
           style={[
             styles.container,
             {

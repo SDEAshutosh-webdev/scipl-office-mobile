@@ -1,813 +1,378 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, Pressable } from 'react-native';
-import { useAppTheme } from '@/design-system/themes/ThemeContext';
-import { AppText } from '@/design-system/primitives/AppText';
-import { FormLayout } from '@/design-system/layouts/FormLayout';
-import { FormTextInput } from '@/design-system/forms/FormTextInput';
-import { FormTextArea } from '@/design-system/forms/FormTextArea';
-import { FormSelect } from '@/design-system/forms/FormSelect';
+import React, { useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/core/query/keys';
+import { useSessionStore } from '@/engines/session/session.service';
 import { FormDatePicker } from '@/design-system/forms/FormDatePicker';
-import { FormAttachmentPicker } from '@/design-system/forms/FormAttachmentPicker';
-import { FormVoiceRecorder } from '@/design-system/forms/FormVoiceRecorder';
-import { FormFooter } from '@/design-system/forms/FormFooter';
 import { FormError } from '@/design-system/forms/FormError';
-import { AttachmentItem } from '@/design-system/components/AttachmentList';
-import { attachmentService } from '@/engines/attachments/attachment.service';
-import { ScopedEmployeeSearchPicker } from '@/features/employees/components/ScopedEmployeeSearchPicker';
-import { useEmployeeDetailQuery } from '@/features/employees/hooks/useEmployees';
-import { EmployeeItem } from '@/features/employees/types/employee.types';
-import {
-  useBulkCreateTasksMutation,
-  useCreateRecurringTasksMutation,
-  useCreateTaskMutation,
-  useEligibleReviewersQuery,
-} from '../hooks/useTasks';
-import { RecurrenceFrequency, TaskPriority } from '@/contracts/models';
-import {
-  getLatestWorkflowTemplate,
-  WORKFLOW_TEMPLATE_REGISTRY,
-  WorkflowStageCode,
-  WorkflowTemplateCode,
-} from '../workflow';
+import { FormFooter } from '@/design-system/forms/FormFooter';
+import { FormSelect } from '@/design-system/forms/FormSelect';
+import { FormTextArea } from '@/design-system/forms/FormTextArea';
+import { FormTextInput } from '@/design-system/forms/FormTextInput';
+import { FormLayout } from '@/design-system/layouts/FormLayout';
+import { AppButton } from '@/design-system/primitives/AppButton';
+import { AppIcon } from '@/design-system/primitives/AppIcon';
+import { AppText } from '@/design-system/primitives/AppText';
+import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { getLocalizedErrorMessage } from '@/core/errors/AppError';
+import type { WorkProjectDto } from '@/contracts/projects';
+import type { AssignableUserDto, TeamDto } from '@/contracts/teams';
+import { createWorkItemSchema } from '@/contracts/workItems';
+import { AssignableUserPickerSheet } from '@/features/teams/components/AssignableUserPickerSheet';
 import { useTranslation } from '@/i18n';
+import { ProjectPickerSheet, TeamPickerSheet } from '../components/WorkItemLookupSheets';
+import { useTaskRbacGuard } from '../hooks/useTaskRbacGuard';
+import { useCreateWorkItemMutation, useWorkItemCatalogsQuery } from '../hooks/useWorkItems';
+import { workItemsRepository } from '../repositories/workItems.repository';
 
 export interface AssignTaskScreenProps {
   initialRecipientId?: string;
   initialDivisionId?: string;
   initialTeamId?: string;
   initialProjectId?: string;
+  initialParentWorkItemId?: number;
   onBack: () => void;
   onSuccess: (taskId: string) => void;
   onSwitchToBulk?: () => void;
   onSwitchToRecurring?: () => void;
 }
 
-const DAYS_PRESETS = [1, 2, 3, 4, 7] as const;
-
-function addDaysToIsoDate(days: number): string {
-  const safeDays = Number.isFinite(days) && days > 0 ? Math.min(days, 365) : 1;
-  const target = new Date(Date.now() + safeDays * 24 * 3600 * 1000);
-  return target.toISOString().split('T')[0];
-}
-
-function isValidHttpUrl(value: string): boolean {
-  if (!value.trim()) return true;
-  return /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(value.trim());
-}
-
 export const AssignTaskScreen: React.FC<AssignTaskScreenProps> = ({
   initialRecipientId,
-  initialDivisionId,
   initialTeamId,
   initialProjectId,
+  initialParentWorkItemId,
   onBack,
   onSuccess,
-  onSwitchToBulk,
-  onSwitchToRecurring,
 }) => {
-  const { theme, radius } = useAppTheme();
+  const { theme } = useAppTheme();
   const { t, language } = useTranslation();
-  const { data: initialEmployee } = useEmployeeDetailQuery(initialRecipientId || '');
-  const createTaskMutation = useCreateTaskMutation();
-  const bulkCreateMutation = useBulkCreateTasksMutation();
-  const recurringCreateMutation = useCreateRecurringTasksMutation();
+  const qc = useQueryClient();
+  const organisationId = useSessionStore((s) => s.organisationId);
+  const createMutation = useCreateWorkItemMutation();
   const submittingRef = useRef(false);
 
-  const [selectedRecipients, setSelectedRecipients] = useState<EmployeeItem[]>([]);
+  const { data: catalogs } = useWorkItemCatalogsQuery();
+  const activeItemTypes = useMemo(() => (catalogs?.itemTypes ?? []).filter((x) => x.isActive), [catalogs?.itemTypes]);
+  const activePriorities = useMemo(() => (catalogs?.priorities ?? []).filter((x) => x.isActive), [catalogs?.priorities]);
+  const activeSeverities = useMemo(() => (catalogs?.severities ?? []).filter((x) => x.isActive), [catalogs?.severities]);
+
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [priority, setPriority] = useState<TaskPriority>('Normal');
-  const [workflowTemplateCode, setWorkflowTemplateCode] = useState<WorkflowTemplateCode>('general');
-  const [stageReviewers, setStageReviewers] = useState<Partial<Record<WorkflowStageCode, EmployeeItem>>>({});
-  const [checklistItems, setChecklistItems] = useState<string[]>([]);
+  const [acceptanceCriteria, setAcceptanceCriteria] = useState('');
+  const [selectedProject, setSelectedProject] = useState<WorkProjectDto | null>(
+    initialProjectId && Number(initialProjectId) > 0
+      ? ({ id: Number(initialProjectId), projectKey: `#${initialProjectId}`, projectName: '' } as WorkProjectDto)
+      : null
+  );
+  const [selectedTeam, setSelectedTeam] = useState<TeamDto | null>(
+    initialTeamId && Number(initialTeamId) > 0
+      ? ({ id: Number(initialTeamId), teamName: `#${initialTeamId}` } as TeamDto)
+      : null
+  );
+  const { assertActionAllowed } = useTaskRbacGuard('BACKLOG', selectedTeam?.id);
+
+  const [itemTypeId, setItemTypeId] = useState<string>('');
+  const [priorityId, setPriorityId] = useState<string>('');
+  const [severityId, setSeverityId] = useState<string>('');
+  const [dueDate, setDueDate] = useState('');
+  const [estimatedHours, setEstimatedHours] = useState('');
+  const [tags, setTags] = useState('');
+  const [leadUser, setLeadUser] = useState<AssignableUserDto | null>(null);
+  const [assigneeUser, setAssigneeUser] = useState<AssignableUserDto | null>(
+    initialRecipientId && Number(initialRecipientId) > 0
+      ? ({ userId: Number(initialRecipientId), employeeCode: '', fullName: `#${initialRecipientId}` } as AssignableUserDto)
+      : null
+  );
+  const [pickerTarget, setPickerTarget] = useState<'lead' | 'assignee' | 'project' | 'team' | null>(null);
   const [checklistDraft, setChecklistDraft] = useState('');
-  const [daysRequired, setDaysRequired] = useState('2');
-  const [dueDate, setDueDate] = useState(() => addDaysToIsoDate(2));
-  const [duration, setDuration] = useState('60');
-  const [recurrenceFreq, setRecurrenceFreq] = useState<'Once' | 'Daily' | 'Weekly' | 'Monthly'>('Once');
-  const [recurrenceEndDate, setRecurrenceEndDate] = useState('');
-  const [referenceLink, setReferenceLink] = useState('');
-  const [files, setFiles] = useState<AttachmentItem[]>([]);
-  const [voiceUri, setVoiceUri] = useState<string | undefined>(undefined);
-  const [voiceDuration, setVoiceDuration] = useState<number | undefined>(undefined);
-  const [errorState, setErrorState] = useState<
-    | { kind: 'titleRequired' }
-    | { kind: 'recipientRequired' }
-    | { kind: 'invalidDeadline' }
-    | { kind: 'invalidReferenceUrl' }
-    | { kind: 'attachmentsUploadRequired' }
-    | { kind: 'api'; err: unknown }
-    | null
-  >(null);
+  const [checklists, setChecklists] = useState<Array<{ title: string; displayOrder: number }>>([]);
+  const [nextOrder, setNextOrder] = useState(1);
+  const [createdWorkItemId, setCreatedWorkItemId] = useState<number | null>(null);
+  const [checklistBusy, setChecklistBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const error =
-    errorState === null
-      ? null
-      : errorState.kind === 'api'
-        ? getLocalizedErrorMessage(errorState.err, language)
-        : t(`tasks.${errorState.kind}`);
+  const isTaskLocked = createdWorkItemId !== null;
 
-  useEffect(() => {
-    if (initialEmployee) {
-      setSelectedRecipients((prev) =>
-        prev.some((e) => e.id === initialEmployee.id) ? prev : [initialEmployee, ...prev]
-      );
-    }
-  }, [initialEmployee]);
-
-  const handleToggleRecipient = (employee: EmployeeItem) => {
-    setSelectedRecipients((prev) => {
-      if (prev.some((e) => e.id === employee.id)) {
-        return prev.filter((e) => e.id !== employee.id);
+  const saveRemainingChecklists = async (
+    targetId: number,
+    items: Array<{ title: string; displayOrder: number }>
+  ) => {
+    setChecklistBusy(true);
+    let remaining = [...items];
+    try {
+      for (const item of items) {
+        assertActionAllowed('canCreate');
+        await workItemsRepository.createChecklist(targetId, {
+          title: item.title,
+          displayOrder: item.displayOrder,
+        });
+        remaining = remaining.slice(1);
+        setChecklists(remaining);
       }
-      return [...prev, employee];
-    });
-  };
-
-  const handleRemoveRecipient = (employeeId: string) => {
-    setSelectedRecipients((prev) => prev.filter((e) => e.id !== employeeId));
-  };
-
-  const handleDaysChange = (raw: string) => {
-    setDaysRequired(raw);
-    const parsed = parseInt(raw, 10);
-    if (!Number.isNaN(parsed) && parsed > 0) {
-      setDueDate(addDaysToIsoDate(parsed));
+      qc.invalidateQueries({ queryKey: [...queryKeys.tasks(organisationId), 'workitem', targetId] });
+      qc.invalidateQueries({ queryKey: queryKeys.tasks(organisationId) });
+      onSuccess(String(targetId));
+    } catch (err) {
+      qc.invalidateQueries({ queryKey: [...queryKeys.tasks(organisationId), 'workitem', targetId] });
+      setErrorMsg(`${t('tasks.partialCreateChecklistFailed')} (${getLocalizedErrorMessage(err, language)})`);
+    } finally {
+      setChecklistBusy(false);
     }
   };
 
-  const nextOccurrencePreview = useMemo(() => {
-    if (recurrenceFreq === 'Once') return null;
-    const base = new Date(`${dueDate}T09:00:00Z`);
-    if (Number.isNaN(base.getTime())) return null;
-    if (recurrenceFreq === 'Daily') {
-      base.setUTCDate(base.getUTCDate() + 1);
-    } else if (recurrenceFreq === 'Weekly') {
-      base.setUTCDate(base.getUTCDate() + 7);
-    } else if (recurrenceFreq === 'Monthly') {
-      base.setUTCMonth(base.getUTCMonth() + 1);
-    }
-    return base.toISOString().split('T')[0];
-  }, [dueDate, recurrenceFreq]);
-
-  const isPending =
-    createTaskMutation.isPending ||
-    bulkCreateMutation.isPending ||
-    recurringCreateMutation.isPending;
-
-  const handleSubmit = () => {
-    if (submittingRef.current || isPending) {
-      return;
-    }
-    if (!title.trim()) {
-      setErrorState({ kind: 'titleRequired' });
-      return;
-    }
-    if (selectedRecipients.length === 0) {
-      setErrorState({ kind: 'recipientRequired' });
-      return;
-    }
-    const parsedDue = new Date(`${dueDate}T18:00:00Z`);
-    if (Number.isNaN(parsedDue.getTime())) {
-      setErrorState({ kind: 'invalidDeadline' });
-      return;
-    }
-    if (!isValidHttpUrl(referenceLink)) {
-      setErrorState({ kind: 'invalidReferenceUrl' });
+  const handleSubmit = async () => {
+    if (submittingRef.current || createMutation.isPending || checklistBusy) return;
+    setErrorMsg(null);
+    try {
+      assertActionAllowed('canCreate');
+    } catch (err) {
+      setErrorMsg(getLocalizedErrorMessage(err, language));
       return;
     }
 
-    let attachmentIds: string[] = [];
-    if (files.length > 0) {
+    if (createdWorkItemId !== null) {
+      submittingRef.current = true;
       try {
-        attachmentIds = attachmentService.getSubmittableServerAttachmentIds(files);
-      } catch {
-        setErrorState({ kind: 'attachmentsUploadRequired' });
+        await saveRemainingChecklists(createdWorkItemId, checklists);
+      } finally {
+        submittingRef.current = false;
+      }
+      return;
+    }
+
+    const parsedHours = estimatedHours.trim() ? Number(estimatedHours.trim()) : null;
+    if (parsedHours !== null && (!Number.isFinite(parsedHours) || parsedHours < 0)) {
+      setErrorMsg(t('errors.validationFailed'));
+      return;
+    }
+
+    let parsedDueDate: string | null = null;
+    if (dueDate.trim()) {
+      const d = new Date(dueDate.trim());
+      if (Number.isNaN(d.getTime())) {
+        setErrorMsg(t('errors.validationFailed'));
         return;
       }
+      parsedDueDate = d.toISOString();
     }
 
-    setErrorState(null);
+    const parsed = createWorkItemSchema.safeParse({
+      projectId: selectedProject?.id ?? 0,
+      parentWorkItemId: initialParentWorkItemId ?? null,
+      itemTypeId: Number(itemTypeId),
+      title,
+      description: description.trim() || null,
+      acceptanceCriteria: acceptanceCriteria.trim() || null,
+      priorityId: Number(priorityId),
+      severityId: severityId ? Number(severityId) : null,
+      estimatedHours: parsedHours,
+      teamId: selectedTeam?.id ?? null,
+      leadUserId: leadUser?.userId ?? null,
+      assigneeUserId: assigneeUser?.userId ?? null,
+      dueDate: parsedDueDate,
+      tags: tags.trim() || null,
+    });
+
+    if (!parsed.success) {
+      setErrorMsg(t('errors.validationFailed'));
+      return;
+    }
+
     submittingRef.current = true;
-    const dueAtUtc = parsedDue.toISOString();
-    const combinedDescription = referenceLink.trim()
-      ? `${description.trim()}\nReference: ${referenceLink.trim()}`.trim()
-      : description.trim();
-    const estimatedDurationMinutes = parseInt(duration, 10) || 60;
-
-    const releaseGuard = () => {
-      submittingRef.current = false;
-    };
-
-    const activeTemplate = getLatestWorkflowTemplate(workflowTemplateCode);
-    const gateStages = activeTemplate.stages.filter((s) =>
-      ['review', 'qa', 'qc', 'approval', 'verification'].includes(s)
-    );
-    const designatedReviewers: Partial<Record<WorkflowStageCode, string>> | undefined =
-      gateStages.length > 0
-        ? gateStages.reduce<Partial<Record<WorkflowStageCode, string>>>((acc, s) => {
-            const emp = stageReviewers[s];
-            if (emp) acc[s] = emp.id;
-            return acc;
-          }, {})
-        : undefined;
-    const hasDesignatedReviewers =
-      designatedReviewers && Object.keys(designatedReviewers).length > 0;
-
-    if (recurrenceFreq !== 'Once') {
-      recurringCreateMutation.mutate(
-        {
-          title: title.trim(),
-          description: combinedDescription,
-          priority,
-          workflowTemplateCode,
-          designatedReviewers: hasDesignatedReviewers ? designatedReviewers : undefined,
-          checklistItems: checklistItems.length > 0 ? checklistItems : undefined,
-          attachmentIds,
-          recipients: selectedRecipients.map((r) => ({
-            employeeId: r.id,
-            divisionId: initialDivisionId || r.divisionId,
-            teamId: initialTeamId || r.teamId,
-            projectId: initialProjectId,
-          })),
-          schedule: {
-            frequency: recurrenceFreq as RecurrenceFrequency,
-            interval: 1,
-            startTime: '09:00',
-            ...(recurrenceEndDate.trim() ? { endDateUtc: `${recurrenceEndDate.trim()}T18:00:00Z` } : {}),
-          },
-          estimatedDurationMinutes,
-        },
-        {
-          onSuccess: (data) => {
-            releaseGuard();
-            onSuccess(data.result.scheduleId || 'recurring');
-          },
-          onError: (err: unknown) => {
-            releaseGuard();
-            setErrorState({ kind: 'api', err });
-          },
-        }
-      );
-      return;
-    }
-
-    if (selectedRecipients.length > 1) {
-      bulkCreateMutation.mutate(
-        {
-          title: title.trim(),
-          description: combinedDescription,
-          priority,
-          dueAtUtc,
-          estimatedDurationMinutes,
-          attachmentIds,
-          workflowTemplateCode,
-          designatedReviewers: hasDesignatedReviewers ? designatedReviewers : undefined,
-          checklistItems: checklistItems.length > 0 ? checklistItems : undefined,
-          recipients: selectedRecipients.map((r) => ({
-            employeeId: r.id,
-            divisionId: initialDivisionId || r.divisionId,
-            teamId: initialTeamId || r.teamId,
-            projectId: initialProjectId,
-          })),
-        },
-        {
-          onSuccess: ({ result: createdTasks }) => {
-            releaseGuard();
-            onSuccess(createdTasks[0]?.id || 'bulk');
-          },
-          onError: (err: unknown) => {
-            releaseGuard();
-            setErrorState({ kind: 'api', err });
-          },
-        }
-      );
-      return;
-    }
-
-    const single = selectedRecipients[0];
-    createTaskMutation.mutate(
-      {
-        title: title.trim(),
-        description: combinedDescription,
-        priority,
-        dueAtUtc,
-        estimatedDurationMinutes,
-        attachmentIds,
-        workflowTemplateCode,
-        designatedReviewers: hasDesignatedReviewers ? designatedReviewers : undefined,
-        checklistItems: checklistItems.length > 0 ? checklistItems : undefined,
-        recipient: {
-          employeeId: single.id,
-          divisionId: initialDivisionId || single.divisionId,
-          teamId: initialTeamId || single.teamId,
-          projectId: initialProjectId,
-        },
-      },
-      {
-        onSuccess: ({ result: createdTask }) => {
-          releaseGuard();
-          onSuccess(createdTask.id);
-        },
-        onError: (err: unknown) => {
-          releaseGuard();
-          setErrorState({ kind: 'api', err });
-        },
+    try {
+      const created = await createMutation.mutateAsync({ dto: parsed.data });
+      setCreatedWorkItemId(created.id);
+      if (checklists.length > 0) {
+        await saveRemainingChecklists(created.id, checklists);
+      } else {
+        onSuccess(String(created.id));
       }
-    );
+    } catch (err) {
+      setErrorMsg(getLocalizedErrorMessage(err, language));
+    } finally {
+      submittingRef.current = false;
+    }
   };
 
   return (
     <FormLayout
       header={
         <View style={styles.header}>
-          <View style={styles.headerRow}>
-            <Pressable onPress={onBack} hitSlop={10}>
-              <AppText variant="label" color={theme.primary} weight="600">
-                {t('common.cancel')}
-              </AppText>
-            </Pressable>
-            <AppText variant="h3" weight="700">
-              {t('tasks.assignTask')}
-            </AppText>
-            <View style={styles.headerActions}>
-              {onSwitchToBulk && (
-                <Pressable onPress={onSwitchToBulk} hitSlop={8}>
-                  <AppText variant="label" color={theme.primary} weight="600">
-                    {t('tasks.bulkShort')}
-                  </AppText>
-                </Pressable>
-              )}
-              {onSwitchToRecurring && (
-                <Pressable onPress={onSwitchToRecurring} hitSlop={8}>
-                  <AppText variant="label" color={theme.primary} weight="600">
-                    {t('tasks.recurringShort')}
-                  </AppText>
-                </Pressable>
-              )}
-            </View>
-          </View>
+          <Pressable onPress={onBack} style={styles.backBtn} hitSlop={8}>
+            <AppIcon name="ArrowLeft" size={20} color={theme.text} />
+          </Pressable>
+          <AppText variant="h2" weight="600">
+            {initialParentWorkItemId ? t('tasks.addSubtask') : t('tasks.assignTask')}
+          </AppText>
         </View>
       }
       footer={
         <FormFooter
-          submitLabel={
-            selectedRecipients.length > 1
-              ? `Assign to ${selectedRecipients.length} Recipients`
-              : 'Assign Task'
-          }
-          onSubmit={handleSubmit}
-          loading={isPending}
-          cancelLabel="Cancel"
-          onCancel={onBack}
+          submitLabel={createdWorkItemId ? t('tasks.retryChecklist') : t('common.submit')}
+          onSubmit={() => void handleSubmit()}
+          loading={createMutation.isPending || checklistBusy}
+          cancelLabel={createdWorkItemId ? t('tasks.openCreatedTask') : t('common.cancel')}
+          onCancel={createdWorkItemId ? () => onSuccess(String(createdWorkItemId)) : onBack}
         />
       }
     >
-      <FormError error={error} />
+      <FormError error={errorMsg} />
 
-      {/* 1. Scoped Multi-Recipient Selection */}
-      <View style={styles.sectionBlock}>
-        <AppText variant="label" weight="700">
-          1. Recipients ({selectedRecipients.length} selected) *
-        </AppText>
-        <ScopedEmployeeSearchPicker
-          selectionMode
-          selectedRecipients={selectedRecipients}
-          onToggleRecipient={handleToggleRecipient}
-          onRemoveRecipient={handleRemoveRecipient}
-          maxHeight={260}
-          pageSize={15}
+      <FormTextInput
+        label={t('tasks.titleLabel')}
+        required
+        editable={!isTaskLocked}
+        value={title}
+        onChangeText={setTitle}
+        placeholder={t('tasks.titlePlaceholder')}
+      />
+
+      <AppButton
+        testID="assign-pick-project-btn"
+        disabled={isTaskLocked}
+        label={`${t('nav.projects')} *: ${
+          selectedProject
+            ? `${selectedProject.projectKey}${selectedProject.projectName ? ` · ${selectedProject.projectName}` : ''}`
+            : t('common.select')
+        }`}
+        variant="secondary"
+        onPress={() => setPickerTarget('project')}
+      />
+
+      <FormSelect
+        label={t('masters.workItemType.title')}
+        required
+        value={itemTypeId}
+        onSelect={setItemTypeId}
+        options={activeItemTypes.map((it) => ({ value: String(it.id), label: it.typeName || it.typeCode || String(it.id) }))}
+      />
+
+      <FormSelect
+        label={t('tasks.priorityLabel')}
+        required
+        value={priorityId}
+        onSelect={setPriorityId}
+        options={activePriorities.map((p) => ({ value: String(p.id), label: p.priorityName || p.priorityCode || String(p.id) }))}
+      />
+
+      {activeSeverities.length > 0 ? (
+        <FormSelect
+          label={t('masters.workSeverity.title')}
+          value={severityId}
+          onSelect={setSeverityId}
+          options={activeSeverities.map((s) => ({ value: String(s.id), label: s.severityName || s.severityCode || String(s.id) }))}
+        />
+      ) : null}
+
+      <AppButton
+        testID="assign-pick-team-btn"
+        label={`${t('nav.teams')}: ${selectedTeam ? selectedTeam.teamName : t('common.select')}`}
+        variant="secondary"
+        onPress={() => setPickerTarget('team')}
+      />
+
+      <View style={styles.pickerRow}>
+        <AppButton
+          label={`${t('tasks.assignee')}: ${assigneeUser?.fullName || t('common.select')}`}
+          variant="secondary"
+          size="sm"
+          onPress={() => setPickerTarget('assignee')}
+          style={styles.flexOne}
+        />
+        <AppButton
+          label={`${t('tasks.lead')}: ${leadUser?.fullName || t('common.select')}`}
+          variant="secondary"
+          size="sm"
+          onPress={() => setPickerTarget('lead')}
+          style={styles.flexOne}
         />
       </View>
 
-      {/* 2. Task Details & Native Voice */}
+      <FormDatePicker label={t('tasks.dueDateLabel')} value={dueDate} onChange={setDueDate} />
+
       <FormTextInput
-        label="2. Task Title"
-        value={title}
-        onChangeText={setTitle}
-        placeholder="e.g. Inspect culvert desilting at Ward 12"
-        required
+        label={t('tasks.estimatedHours')}
+        value={estimatedHours}
+        onChangeText={setEstimatedHours}
+        keyboardType="numeric"
+        placeholder="0"
       />
 
-      <FormTextArea
-        label="Operational Instructions / Description"
-        value={description}
-        onChangeText={setDescription}
-        placeholder="Provide step-by-step instructions, milestones or requirements..."
-        rows={3}
-      />
+      <FormTextArea label={t('tasks.descriptionLabel')} value={description} onChangeText={setDescription} />
+      <FormTextArea label={t('tasks.acceptanceCriteria')} value={acceptanceCriteria} onChangeText={setAcceptanceCriteria} />
+      <FormTextInput label={t('tasks.tags')} value={tags} onChangeText={setTags} />
 
-      <FormVoiceRecorder
-        recordedUri={voiceUri}
-        recordedDuration={voiceDuration}
-        onRecordingComplete={(uri, sec) => {
-          setVoiceUri(uri);
-          setVoiceDuration(sec);
-        }}
-        onClear={() => {
-          setVoiceUri(undefined);
-          setVoiceDuration(undefined);
-        }}
-      />
-      {voiceUri ? (
-        <AppText variant="caption" tone="muted" style={styles.helperNote}>
-          Audio recorded. Speech-to-text transcription is unavailable; enter or edit task title/description manually.
-        </AppText>
-      ) : null}
-
-      {/* 2B. Workflow Template (Provisional PDR-02 Manual Default) */}
-      <View style={styles.sectionBlock}>
-        <AppText variant="label" weight="700">
-          Workflow Template
-        </AppText>
-        <View style={styles.daysPresetRow}>
-          {(Object.values(WORKFLOW_TEMPLATE_REGISTRY) as Array<{ code: WorkflowTemplateCode; label: string }>).map(
-            (tpl) => {
-              const active = workflowTemplateCode === tpl.code;
-              return (
-                <Pressable
-                  key={tpl.code}
-                  onPress={() => setWorkflowTemplateCode(tpl.code)}
-                  style={[
-                    styles.daysChip,
-                    {
-                      backgroundColor: active ? theme.accent : theme.surface,
-                      borderColor: active ? theme.accent : theme.border,
-                      borderRadius: radius.full,
-                    },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                >
-                  <AppText
-                    variant="captionMedium"
-                    weight={active ? '700' : '500'}
-                    style={{ color: active ? '#FFFFFF' : theme.text }}
-                  >
-                    {tpl.label}
-                  </AppText>
-                </Pressable>
-              );
-            }
-          )}
-        </View>
-        <AppText variant="caption" tone="muted">
-          Stages: {getLatestWorkflowTemplate(workflowTemplateCode).stages.join(' → ')} (PDR-02 provisional)
-        </AppText>
-      </View>
-
-      {/* 2C. Per-Stage Designated Reviewers / Verifiers & Checklist Items */}
-      {(() => {
-        const template = getLatestWorkflowTemplate(workflowTemplateCode);
-        const verificationStages = template.stages.filter((s) =>
-          ['review', 'qa', 'qc', 'approval', 'verification'].includes(s)
-        );
-        if (verificationStages.length === 0) return null;
-        return <StageReviewerSection
-          workflowTemplateCode={workflowTemplateCode}
-          verificationStages={verificationStages}
-          divisionId={initialDivisionId ?? selectedRecipients[0]?.divisionId}
-          teamId={initialTeamId ?? selectedRecipients[0]?.teamId}
-          projectId={initialProjectId}
-          excludeEmployeeId={selectedRecipients.length === 1 ? selectedRecipients[0].id : undefined}
-          stageReviewers={stageReviewers}
-          setStageReviewers={setStageReviewers}
-        />;
-      })()}
-
-      <View style={styles.sectionBlock}>
-        <AppText variant="label" weight="700">
-          Checklist Items (Optional)
-        </AppText>
-        <View style={styles.checklistInputRow}>
-          <View style={styles.checklistInputFlex}>
-            <FormTextInput
-              label=""
-              value={checklistDraft}
-              onChangeText={setChecklistDraft}
-              placeholder="Add verification step..."
-            />
+      <View style={styles.checklistBox}>
+        <AppText variant="captionMedium" weight="500">{t('tasks.checklist')}</AppText>
+        <View style={styles.pickerRow}>
+          <View style={styles.flexOne}>
+            <FormTextInput label="" value={checklistDraft} onChangeText={setChecklistDraft} placeholder={t('tasks.checklistPlaceholder')} />
           </View>
-          <Pressable
+          <AppButton
+            label={t('common.add')}
+            size="sm"
+            variant="secondary"
             onPress={() => {
               const trimmed = checklistDraft.trim();
               if (!trimmed) return;
-              setChecklistItems((prev) => [...prev, trimmed]);
+              setChecklists((prev) => [...prev, { title: trimmed, displayOrder: nextOrder }]);
+              setNextOrder((n) => n + 1);
               setChecklistDraft('');
             }}
-            style={[
-              styles.daysChip,
-              { backgroundColor: theme.primary, borderColor: theme.primary, borderRadius: radius.md },
-            ]}
-          >
-            <AppText variant="captionMedium" weight="700" style={{ color: '#FFFFFF' }}>
-              + Add
-            </AppText>
-          </Pressable>
+          />
         </View>
-        {checklistItems.map((item, idx) => (
-          <View
-            key={`${item}_${idx}`}
-            style={[styles.checklistRow, { borderColor: theme.border, backgroundColor: theme.surfaceSubtle }]}
-          >
-            <AppText variant="captionMedium" style={styles.checklistRowText}>
-              {idx + 1}. {item}
-            </AppText>
-            <Pressable
-              onPress={() =>
-                setChecklistItems((prev) => prev.filter((_, itemIdx) => itemIdx !== idx))
-              }
-            >
-              <AppText variant="captionMedium" color={theme.danger} weight="700">
-                Remove
-              </AppText>
+        {checklists.map((item, idx) => (
+          <View key={`${item.displayOrder}-${item.title}`} style={[styles.checkRow, { borderColor: theme.border }]}>
+            <AppText variant="body" style={styles.flexOne}>{item.displayOrder}. {item.title}</AppText>
+            <Pressable onPress={() => setChecklists((prev) => prev.filter((_, i) => i !== idx))}>
+              <AppIcon name="X" size={16} color={theme.textMuted} />
             </Pressable>
           </View>
         ))}
       </View>
 
-      {/* 3. Days Required, Calculated Due Date & Manual Priority */}
-      <View style={styles.sectionBlock}>
-        <AppText variant="label" weight="700">
-          3. Days Required & Calculated Deadline
-        </AppText>
-        <View style={styles.daysPresetRow}>
-          {DAYS_PRESETS.map((d) => {
-            const active = daysRequired === String(d);
-            return (
-              <Pressable
-                key={d}
-                onPress={() => handleDaysChange(String(d))}
-                style={[
-                  styles.daysChip,
-                  {
-                    backgroundColor: active ? theme.accent : theme.surface,
-                    borderColor: active ? theme.accent : theme.border,
-                    borderRadius: radius.full,
-                  },
-                ]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-              >
-                <AppText
-                  variant="captionMedium"
-                  color={active ? '#FFFFFF' : theme.text}
-                  weight="700"
-                >
-                  {d}d
-                </AppText>
-              </Pressable>
-            );
-          })}
-        </View>
-        <FormTextInput
-          label="Custom Days Required"
-          value={daysRequired}
-          onChangeText={handleDaysChange}
-          keyboardType="numeric"
-          placeholder="e.g. 2"
-        />
-      </View>
-
-      <FormDatePicker
-        label="Calculated Deadline Date"
-        value={dueDate}
-        onChange={setDueDate}
-        required
+      <ProjectPickerSheet
+        visible={pickerTarget === 'project'}
+        selectedId={selectedProject?.id}
+        onSelect={(p) => setSelectedProject(p)}
+        onClose={() => setPickerTarget(null)}
       />
 
-      <FormSelect
-        label="Priority (Manual)"
-        value={priority}
-        options={[
-          { label: 'Low', value: 'Low' },
-          { label: 'Normal', value: 'Normal' },
-          { label: 'High', value: 'High' },
-          { label: 'Urgent', value: 'Urgent' },
-        ]}
-        onSelect={(val) => setPriority(val as TaskPriority)}
-        required
-      />
-      <AppText variant="caption" tone="muted" style={styles.helperNote}>
-        Manual priority active. Proposed auto-rule (1d Urgent, 2–3d High, 4+d Normal) is pending backend approval.
-      </AppText>
-
-      <FormSelect
-        label="Estimated Duration"
-        value={duration}
-        options={[
-          { label: '30 mins', value: '30' },
-          { label: '1 hour', value: '60' },
-          { label: '2 hours', value: '120' },
-          { label: '4 hours', value: '240' },
-          { label: '1 day', value: '480' },
-        ]}
-        onSelect={setDuration}
+      <TeamPickerSheet
+        visible={pickerTarget === 'team'}
+        selectedId={selectedTeam?.id}
+        onSelect={(tm) => setSelectedTeam(tm)}
+        onClose={() => setPickerTarget(null)}
       />
 
-      {/* 4. Recurrence */}
-      <FormSelect
-        label="4. Recurrence Schedule"
-        value={recurrenceFreq}
-        options={[
-          { label: 'Once (One-time task)', value: 'Once' },
-          { label: 'Daily', value: 'Daily' },
-          { label: 'Weekly', value: 'Weekly' },
-          { label: 'Monthly', value: 'Monthly' },
-        ]}
-        onSelect={(val) => setRecurrenceFreq(val as 'Once' | 'Daily' | 'Weekly' | 'Monthly')}
-      />
-      {recurrenceFreq !== 'Once' ? (
-        <View style={styles.sectionBlock}>
-          <FormDatePicker
-            label="Recurrence End Date (Optional)"
-            value={recurrenceEndDate}
-            onChange={setRecurrenceEndDate}
-          />
-          {nextOccurrencePreview ? (
-            <AppText variant="caption" color={theme.accent} weight="600">
-              Next occurrence preview: {nextOccurrencePreview} ({recurrenceFreq})
-            </AppText>
-          ) : null}
-        </View>
-      ) : null}
-
-      {/* 5. Attachments & Validated Link */}
-      <FormAttachmentPicker
-        files={files}
-        onAddFile={(newF) => setFiles((prev) => [...prev, newF])}
-        onRemoveFile={(id) => {
-          setFiles((prev) => prev.filter((f) => f.id !== id));
-          void attachmentService.removeAttachment(id).catch(() => undefined);
+      <AssignableUserPickerSheet
+        visible={pickerTarget === 'lead' || pickerTarget === 'assignee'}
+        title={pickerTarget === 'lead' ? t('tasks.lead') : t('tasks.assignee')}
+        selectedUserId={pickerTarget === 'lead' ? leadUser?.userId : assigneeUser?.userId}
+        onSelect={(user) => {
+          if (pickerTarget === 'lead') setLeadUser(user);
+          else if (pickerTarget === 'assignee') setAssigneeUser(user);
+          setPickerTarget(null);
         }}
-        onPickDocument={() => attachmentService.pickDocumentForCurrentSession()}
-        onCapturePhoto={() => attachmentService.capturePhotoForCurrentSession()}
+        onClose={() => setPickerTarget(null)}
       />
-
-      <FormTextInput
-        label="Reference Link (Optional)"
-        value={referenceLink}
-        onChangeText={setReferenceLink}
-        placeholder="https://..."
-        autoCapitalize="none"
-      />
-
-      {/* 6. Review Summary */}
-      <View
-        style={[
-          styles.reviewCard,
-          {
-            backgroundColor: theme.surfaceSubtle,
-            borderColor: theme.border,
-            borderRadius: radius.card,
-          },
-        ]}
-      >
-        <AppText variant="label" weight="700">
-          Review Summary
-        </AppText>
-        <AppText variant="caption" tone="muted">
-          Recipients: {selectedRecipients.length > 0 ? selectedRecipients.map((r) => r.name).join(', ') : 'None'}
-        </AppText>
-        <AppText variant="caption" tone="muted">
-          Task: {title.trim() || 'Untitled'} · Priority: {priority}
-        </AppText>
-        <AppText variant="caption" tone="muted">
-          Due: {dueDate} ({daysRequired || '—'}d) · Schedule: {recurrenceFreq}
-        </AppText>
-        <AppText variant="caption" tone="muted">
-          Attachments: {files.length} file(s){referenceLink.trim() ? ' · 1 link' : ''}
-        </AppText>
-      </View>
     </FormLayout>
   );
 };
 
 const styles = StyleSheet.create({
-  header: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 8,
-  },
-  headerRow: {
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  backBtn: { padding: 6 },
+  pickerRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  flexOne: { flex: 1 },
+  checklistBox: { gap: 8, marginTop: 4 },
+  checkRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    gap: 12,
-    alignItems: 'center',
-  },
-  sectionBlock: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  daysPresetRow: {
-    flexDirection: 'row',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  daysChip: {
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  helperNote: {
-    marginTop: -6,
-    marginBottom: 10,
-  },
-  reviewCard: {
-    borderWidth: 1,
-    padding: 12,
-    gap: 4,
-    marginTop: 8,
-  },
-  checklistInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  checklistInputFlex: {
-    flex: 1,
-  },
-  checklistRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 8,
-  },
-  checklistRowText: {
-    flex: 1,
+    borderWidth: 1,
+    borderRadius: 8,
   },
 });
-
-const StageReviewerSection: React.FC<{
-  workflowTemplateCode: WorkflowTemplateCode;
-  verificationStages: WorkflowStageCode[];
-  divisionId?: string;
-  teamId?: string;
-  projectId?: string;
-  excludeEmployeeId?: string;
-  stageReviewers: Partial<Record<WorkflowStageCode, EmployeeItem>>;
-  setStageReviewers: React.Dispatch<
-    React.SetStateAction<Partial<Record<WorkflowStageCode, EmployeeItem>>>
-  >;
-}> = ({
-  workflowTemplateCode,
-  verificationStages,
-  divisionId,
-  teamId,
-  projectId,
-  excludeEmployeeId,
-  stageReviewers,
-  setStageReviewers,
-}) => {
-  const { data: eligibleReviewers = [], isLoading } = useEligibleReviewersQuery({
-    workflowTemplateCode,
-    divisionId,
-    teamId,
-    projectId,
-    excludeEmployeeId,
-  });
-
-  return (
-    <>
-      {verificationStages.map((stage) => {
-        const selectedForStage = stageReviewers[stage];
-        const stageEligible = eligibleReviewers.filter((r) => r.eligibleStages.includes(stage));
-        return (
-          <View key={stage} style={styles.sectionBlock}>
-            <AppText variant="label" weight="700">
-              Designated {stage.toUpperCase()} Reviewer (Optional · {stageEligible.length} eligible)
-            </AppText>
-            {!isLoading && stageEligible.length === 0 ? (
-              <AppText variant="caption" tone="danger">
-                No eligible verifier found for {stage} in this scope.
-              </AppText>
-            ) : null}
-            <ScopedEmployeeSearchPicker
-              selectionMode
-              selectedRecipients={selectedForStage ? [selectedForStage] : []}
-              onToggleRecipient={(emp) =>
-                setStageReviewers((prev) => ({
-                  ...prev,
-                  [stage]: prev[stage]?.id === emp.id ? undefined : emp,
-                }))
-              }
-              onRemoveRecipient={() =>
-                setStageReviewers((prev) => ({ ...prev, [stage]: undefined }))
-              }
-              maxHeight={150}
-              pageSize={8}
-            />
-          </View>
-        );
-      })}
-    </>
-  );
-};

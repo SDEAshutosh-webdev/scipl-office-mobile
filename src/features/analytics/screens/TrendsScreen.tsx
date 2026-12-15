@@ -1,226 +1,104 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, ScrollView, Pressable } from 'react-native';
-import { useAppTheme } from '@/design-system/themes/ThemeContext';
-import { AppText } from '@/design-system/primitives/AppText';
-import { ProgressBar } from '@/design-system/primitives/ProgressBar';
-import { ScreenLayout } from '@/design-system/layouts/ScreenLayout';
-import { PeriodSelector, PeriodPreset } from '@/design-system/components/PeriodSelector';
-import { Skeleton } from '@/design-system/components/Skeleton';
+import { StyleSheet, View } from 'react-native';
+import { ChoiceChips } from '@/design-system/components/ChoiceChips';
 import { EmptyState } from '@/design-system/components/EmptyState';
 import { ErrorState } from '@/design-system/components/ErrorState';
+import { PeriodPreset, PeriodSelector } from '@/design-system/components/PeriodSelector';
+import { Skeleton } from '@/design-system/components/Skeleton';
+import { ScreenLayout } from '@/design-system/layouts/ScreenLayout';
+import { AppText } from '@/design-system/primitives/AppText';
+import { ProgressBar } from '@/design-system/primitives/ProgressBar';
+import { useAppTheme } from '@/design-system/themes/ThemeContext';
 import { useDashboardHomeQuery } from '@/features/dashboard/hooks/useDashboard';
-import { useTrendAnalyticsQuery } from '../hooks/useAnalytics';
 import { useFinancialTrendsQuery } from '@/features/finance/hooks/useFinance';
-import { useSessionStore } from '@/engines/session/session.service';
+import type { TrendPoint } from '@/contracts/models';
 import { useTranslation } from '@/i18n';
+import { formatPercent } from '@/shared/utilities/formatting';
+import { useTrendAnalyticsQuery } from '../hooks/useAnalytics';
+
+function averageOf(points: readonly TrendPoint[]): number | null {
+  const values = points.map((p) => p.value).filter((v): v is number => v !== null);
+  return values.length > 0 ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
+}
+
+const SeriesCard: React.FC<{ title: string; points: readonly TrendPoint[] }> = ({ title, points }) => {
+  const { theme, radius } = useAppTheme();
+  const { t, language, locale } = useTranslation();
+
+  const formatDate = (iso: string) => {
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime())
+      ? iso
+      : date.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+  };
+
+  return (
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: theme.surface, borderColor: theme.border, borderRadius: radius.md },
+      ]}
+    >
+      <View style={styles.row}>
+        <AppText variant="bodyMedium" weight="600">{title}</AppText>
+        <AppText variant="captionMedium" tone="secondary">
+          {t('analytics.avg')}: {formatPercent(averageOf(points), language)}
+        </AppText>
+      </View>
+      {points.map((point) => (
+        <View key={point.date} accessible style={styles.point}>
+          <View style={styles.row}>
+            <AppText variant="captionMedium" weight="500">{formatDate(point.date)}</AppText>
+            <AppText variant="captionMedium" weight="600">{formatPercent(point.value, language)}</AppText>
+          </View>
+          {point.value !== null ? (
+            <ProgressBar progress={Math.max(0, Math.min(100, point.value))} color={theme.primary} />
+          ) : null}
+        </View>
+      ))}
+    </View>
+  );
+};
 
 export const TrendsScreen: React.FC = () => {
-  const { theme, radius } = useAppTheme();
   const { t } = useTranslation();
-  const canViewFinanceTrends = useSessionStore((s) => s.canSee('finance.trends'));
   const [period, setPeriod] = useState<PeriodPreset>('week');
   const [divisionId, setDivisionId] = useState<string | undefined>(undefined);
 
   const { data: homeData } = useDashboardHomeQuery('today', null);
-  const authorisedDivisions = homeData?.divisions ?? [];
-
+  const divisions = homeData?.divisions ?? [];
   const { data, isLoading, isError, error, refetch } = useTrendAnalyticsQuery(period, divisionId);
-  const financeTrends = useFinancialTrendsQuery(
-    divisionId ? 'division' : 'organisation',
-    divisionId,
-    period,
-    canViewFinanceTrends
-  );
-
-  const unitLabel = data?.unit ?? '';
-  const metricTitle = data?.metricLabel ?? t('analytics.trendsTitle');
-  const validValues = (data?.points ?? [])
-    .map((p) => p.value)
-    .filter((v): v is number => v !== null && v !== undefined && !Number.isNaN(v));
-  const avgValue =
-    validValues.length > 0
-      ? Math.round(validValues.reduce((a, b) => a + b, 0) / validValues.length)
-      : null;
+  const { data: financePoints = [] } = useFinancialTrendsQuery(divisionId);
 
   return (
     <ScreenLayout>
       <View style={styles.container}>
-        <View style={styles.titleRow}>
-          <AppText variant="h1" weight="500">
-            {t('analytics.trendsTitle')}
-          </AppText>
-        </View>
-
+        <AppText variant="h1" weight="500">{t('analytics.trendsTitle')}</AppText>
         <PeriodSelector selected={period} onSelect={setPeriod} />
-
-        {authorisedDivisions.length > 1 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipsRow}
-          >
-            <Pressable
-              onPress={() => setDivisionId(undefined)}
-              style={[
-                styles.chip,
-                {
-                  backgroundColor: !divisionId ? theme.primary : theme.surface,
-                  borderColor: !divisionId ? theme.primary : theme.border,
-                  borderRadius: radius.full,
-                },
-              ]}
-            >
-              <AppText
-                variant="captionMedium"
-                color={!divisionId ? '#FFFFFF' : theme.textMuted}
-                weight={!divisionId ? '700' : '500'}
-              >
-                All Divisions
-              </AppText>
-            </Pressable>
-            {authorisedDivisions.map((div) => {
-              const active = divisionId === div.id;
-              return (
-                <Pressable
-                  key={div.id}
-                  onPress={() => setDivisionId(active ? undefined : div.id)}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: active ? theme.primary : theme.surface,
-                      borderColor: active ? theme.primary : theme.border,
-                      borderRadius: radius.full,
-                    },
-                  ]}
-                >
-                  <AppText
-                    variant="captionMedium"
-                    color={active ? '#FFFFFF' : theme.textMuted}
-                    weight={active ? '700' : '500'}
-                  >
-                    {div.name}
-                  </AppText>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+        {divisions.length > 1 ? (
+          <ChoiceChips
+            options={divisions}
+            selectedId={divisionId}
+            allLabel={t('home.allDivisions')}
+            onSelect={setDivisionId}
+          />
         ) : null}
 
-        {isLoading && !data ? (
-          <View style={{ gap: 10 }}>
-            <Skeleton height={140} />
-            <Skeleton height={80} />
-          </View>
+        {isLoading ? (
+          <Skeleton height={140} />
         ) : isError ? (
-          <ErrorState
-            title={t('analytics.trendsUnavailable')}
-            error={error}
-            onRetry={refetch}
-          />
+          <ErrorState title={t('analytics.trendsUnavailable')} error={error} onRetry={refetch} />
         ) : !data || data.points.length === 0 ? (
-          <EmptyState
-            title={t('analytics.noTrendsTitle')}
-            description={t('analytics.noTrendsDesc')}
-          />
+          <EmptyState title={t('analytics.noTrendsTitle')} description={t('analytics.noTrendsDesc')} />
         ) : (
-          <View
-            style={[
-              styles.card,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                borderRadius: radius.md,
-              },
-            ]}
-          >
-            <View style={styles.cardHeader}>
-              <AppText variant="bodyMedium" weight="600">
-                {unitLabel ? `${metricTitle} (${unitLabel})` : metricTitle}
-              </AppText>
-              <AppText variant="captionMedium" tone="secondary">
-                Avg: {avgValue !== null ? `${avgValue}${unitLabel}` : '—'}
-              </AppText>
-            </View>
-            {data.targetLabel ? (
-              <AppText variant="caption" tone="muted">
-                {data.targetLabel}
-              </AppText>
-            ) : null}
-            <View style={styles.seriesList}>
-              {data.points.map((pt) => {
-                const hasVal = pt.value !== null && pt.value !== undefined && !Number.isNaN(pt.value);
-                return (
-                  <View
-                    key={pt.label}
-                    accessible
-                    accessibilityLabel={`${pt.label}: ${hasVal ? `${pt.value}${unitLabel}` : 'Unavailable'}`}
-                    style={styles.pointRow}
-                  >
-                    <View style={styles.pointLabelRow}>
-                      <AppText variant="captionMedium" weight="500">
-                        {pt.label}
-                      </AppText>
-                      <AppText variant="captionMedium" weight="600">
-                        {hasVal ? `${pt.value}${unitLabel}` : '—'}
-                    </AppText>
-                  </View>
-                  <ProgressBar
-                    progress={hasVal ? Math.max(0, Math.min(100, pt.value!)) : 0}
-                    color={hasVal && pt.target && pt.value! >= pt.target ? theme.success : theme.primary}
-                  />
-                </View>
-                );
-              })}
-            </View>
-            <AppText variant="caption" tone="muted" style={{ marginTop: 6 }}>
-              {data.sourceLabel}
-            </AppText>
-          </View>
+          <SeriesCard title={t('analytics.completion')} points={data.points} />
         )}
 
-        {canViewFinanceTrends && financeTrends.data && financeTrends.data.points.length > 0 ? (
-          <View
-            style={[
-              styles.card,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                borderRadius: radius.md,
-              },
-            ]}
-          >
-            <View style={styles.cardHeader}>
-              <AppText variant="bodyMedium" weight="700">
-                Financial Trends ({financeTrends.data.currency})
-              </AppText>
-            </View>
-            <View style={styles.seriesList}>
-              {financeTrends.data.points.map((pt) => (
-                <View key={pt.label} style={styles.pointRow}>
-                  <View style={styles.pointLabelRow}>
-                    <AppText variant="caption" tone="muted">
-                      {pt.label}
-                    </AppText>
-                    <AppText variant="captionMedium" weight="700">
-                      {pt.budgetUtilisationPct !== null ? `${pt.budgetUtilisationPct}% budget` : '—'}
-                    </AppText>
-                  </View>
-                  <ProgressBar
-                    progress={
-                      pt.budgetUtilisationPct !== null
-                        ? Math.max(0, Math.min(100, pt.budgetUtilisationPct))
-                        : 0
-                    }
-                    color={
-                      pt.budgetUtilisationPct !== null && pt.budgetUtilisationPct > 100
-                        ? theme.danger
-                        : theme.primary
-                    }
-                  />
-                </View>
-              ))}
-            </View>
-          </View>
+        {financePoints.length > 0 ? (
+          <SeriesCard
+            title={t('analytics.budgetUsed')}
+            points={financePoints.map((p) => ({ date: p.date, value: p.budgetUtilisationPct }))}
+          />
         ) : null}
       </View>
     </ScreenLayout>
@@ -228,43 +106,8 @@ export const TrendsScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    gap: 12,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  chipsRow: {
-    gap: 8,
-  },
-  chip: {
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  card: {
-    borderWidth: 1,
-    padding: 14,
-    gap: 8,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  seriesList: {
-    gap: 10,
-    marginTop: 4,
-  },
-  pointRow: {
-    gap: 4,
-  },
-  pointLabelRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
+  container: { paddingHorizontal: 16, paddingTop: 8, gap: 12 },
+  card: { borderWidth: 1, padding: 14, gap: 10 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  point: { gap: 4 },
 });
